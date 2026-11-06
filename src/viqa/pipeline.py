@@ -22,19 +22,20 @@ class Pipeline:
 
     def run(self, question: str) -> Answer:
         """Consume the stream and return the final Answer (used by the benchmark)."""
-        answer = None
-        for event in self.stream(question):
-            if event.type == "done":
-                answer = Answer.model_validate(event.payload["answer"])
-        assert answer is not None, "stream must end with a done event"
+        answer = Answer(question=question)
+        for _ in self._stream(answer):
+            pass
         return answer
 
     def stream(self, question: str) -> Iterator[Event]:
-        answer = Answer(question=question)
+        yield from self._stream(Answer(question=question))
+
+    def _stream(self, answer: Answer) -> Iterator[Event]:
         started = time.perf_counter()
         try:
             yield from self._stages(answer)
         except LLMError as err:
+            answer.usage.add(err.usage)
             answer.error = str(err)
             yield Event(type="error", payload={"message": answer.error})
         answer.timings_ms["total"] = (time.perf_counter() - started) * 1000

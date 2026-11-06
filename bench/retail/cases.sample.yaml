@@ -1,0 +1,69 @@
+version: 1
+cases:
+  - id: s01
+    question: "Có bao nhiêu khách hàng ở bang SP?"
+    group: single_table
+    split: dev
+    gold_sql: |
+      SELECT COUNT(DISTINCT customer_unique_id) AS so_khach_hang FROM customers WHERE customer_state = 'SP'
+  - id: s02
+    question: "10 danh mục sản phẩm có doanh thu cao nhất năm 2017 là những danh mục nào?"
+    group: aggregate_rank
+    split: dev
+    ordered: true
+    gold_sql: |
+      SELECT pc.product_category_name_english AS danh_muc, SUM(oi.price) AS doanh_thu
+      FROM order_items oi
+      JOIN orders o ON o.order_id = oi.order_id
+      JOIN products p ON p.product_id = oi.product_id
+      JOIN product_categories pc ON pc.product_category_name = p.product_category_name
+      WHERE o.order_status = 'delivered'
+        AND o.order_purchase_timestamp >= TIMESTAMP '2017-01-01'
+        AND o.order_purchase_timestamp < TIMESTAMP '2018-01-01'
+      GROUP BY 1 ORDER BY 2 DESC LIMIT 10
+  - id: s03
+    question: "Số đơn hàng theo từng tháng từ tháng 1 đến tháng 8 năm 2018?"
+    group: time_window
+    split: dev
+    ordered: true
+    gold_sql: |
+      SELECT date_trunc('month', order_purchase_timestamp) AS thang, COUNT(*) AS so_don
+      FROM orders
+      WHERE order_purchase_timestamp >= TIMESTAMP '2018-01-01' AND order_purchase_timestamp < TIMESTAMP '2018-09-01'
+      GROUP BY 1 ORDER BY 1
+  - id: s04
+    question: "Giá trị trung bình của một đơn hàng đã giao là bao nhiêu?"
+    group: multi_table
+    split: dev
+    gold_sql: |
+      SELECT SUM(oi.price) / COUNT(DISTINCT o.order_id) AS gia_tri_tb_don
+      FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+      WHERE o.order_status = 'delivered'
+  - id: s05
+    question: "5 người bán bán được nhiều sản phẩm nhất là ai?"
+    group: aggregate_rank
+    split: dev
+    ordered: true
+    gold_sql: |
+      SELECT oi.seller_id, COUNT(*) AS so_san_pham
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status = 'delivered'
+      GROUP BY 1 ORDER BY 2 DESC LIMIT 5
+  - id: s06
+    question: "Chính sách đổi trả hàng của Olist quy định thế nào?"
+    group: out_of_scope
+    split: dev
+  - id: s07
+    question: "Có bao nhiêu đơn hàng bị hủy?"
+    group: single_table
+    split: dev
+    gold_sql: |
+      SELECT COUNT(*) AS so_don_huy FROM orders WHERE order_status = 'canceled'
+  - id: s08
+    question: "Điểm đánh giá trung bình của các đơn giao trễ so với ngày dự kiến là bao nhiêu?"
+    group: multi_table
+    split: dev
+    gold_sql: |
+      SELECT AVG(r.review_score) AS diem_tb
+      FROM order_reviews r JOIN orders o ON o.order_id = r.order_id
+      WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date > o.order_estimated_delivery_date

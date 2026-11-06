@@ -17,6 +17,10 @@ Messages = list[dict[str, str]]
 class LLMError(RuntimeError):
     """The model could not produce a valid structured answer."""
 
+    def __init__(self, message: str, usage: Usage | None = None):
+        super().__init__(message)
+        self.usage = usage or Usage()
+
 
 class LLMClient(Protocol):
     def complete(self, messages: Messages, schema: type[T]) -> tuple[T, Usage]: ...
@@ -57,7 +61,7 @@ class LiteLLMClient:
                 retry = f"JSON không hợp lệ ({last_error}). Trả lại đúng JSON theo lược đồ."
                 attempt_messages = [*messages, {"role": "assistant", "content": content},
                                     {"role": "user", "content": retry}]
-        raise LLMError(f"Mô hình không trả JSON hợp lệ: {last_error}")
+        raise LLMError(f"Mô hình không trả JSON hợp lệ: {last_error}", usage=usage)
 
 
 class FakeLLM:
