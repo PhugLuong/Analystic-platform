@@ -1,17 +1,27 @@
 from __future__ import annotations
 
 import argparse
+import sys
+from pathlib import Path
 
 import uvicorn
+from dotenv import load_dotenv
+
+from viqa.config import Settings
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m viqa.api")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args(argv)
+    load_dotenv(Path.cwd() / ".env", override=False)
+    if not Settings().db_path:
+        print("Lỗi: chưa đặt VIQA_DB_PATH (trong .env hoặc biến môi trường)", file=sys.stderr)
+        return 2
     uvicorn.run("viqa.api.app:create_app", factory=True, host=args.host, port=args.port)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

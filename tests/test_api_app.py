@@ -40,13 +40,13 @@ def make_registry(tmp_path):
     return ModelRegistry.load(path)
 
 
-def make_client(catalog, monkeypatch, tmp_path, factory=None):
+def make_client(catalog, monkeypatch, tmp_path, factory=None, registry=None):
     monkeypatch.setenv("FAKE_KEY", "sk-test-SECRET")
     monkeypatch.setenv("FAKE_BASE", "https://fake.invalid/v1")
     monkeypatch.delenv("MISSING_KEY", raising=False)
     catalog.manifest["dataset"] = {"name": "Tiny Retail"}
     catalog.manifest["conventions_vi"] = ["Mỗi dòng là một bản ghi thử nghiệm"]
-    registry = make_registry(tmp_path)
+    registry = registry or make_registry(tmp_path)
     if factory is None:
         def factory(_):
             return FakeLLM([SQLCandidate(sql="SELECT SUM(product_id) AS total FROM products")])
@@ -123,6 +123,63 @@ def test_models_response_does_not_expose_secrets_or_private_configuration(catalo
         assert '"model"' not in raw and "requires_env" not in raw and "api_key_env" not in raw
         assert response.json()[0]["available"] is True
         assert response.json()[1]["available"] is False
+
+
+def test_preview_respects_requested_limit(catalog, monkeypatch, tmp_path):
+    with make_client(catalog, monkeypatch, tmp_path) as client:
+        response = client.get("/api/tables/order_products/preview?limit=3")
+
+    assert response.status_code == 200
+    assert len(response.json()["rows"]) == 3
+
+
+def test_ask_internal_error_redacts_model_secrets(catalog, monkeypatch, tmp_path):
+    monkeypatch.setenv("MISTRAL_API_KEY", "sk-test-SECRET")
+    monkeypatch.setenv("VIQA_MISTRAL_API_BASE", "https://fake.invalid/v1")
+    path = tmp_path / "models.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "default": "mistral",
+                "models": [
+                    {
+                        "id": "mistral",
+                        "label": "Mistral",
+                        "model": "openai/fake",
+                        "json_mode": "json_schema",
+                        "api_base_env": "VIQA_MISTRAL_API_BASE",
+                        "api_key_env": "MISTRAL_API_KEY",
+                        "requires_env": ["VIQA_MISTRAL_API_BASE", "MISTRAL_API_KEY"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def broken_factory(_):
+        raise RuntimeError("boom sk-test-SECRET https://fake.invalid/v1")
+
+    registry = ModelRegistry.load(path)
+    with make_client(catalog, monkeypatch, tmp_path, broken_factory, registry) as client:
+        sid = create_session(client)
+        raw = client.post(f"/api/sessions/{sid}/ask", json={"question": "boom"}).text
+
+    assert "sk-test-SECRET" not in raw
+    assert "fake.invalid" not in raw
+
+
+def test_ask_empty_query_result_has_empty_status(catalog, monkeypatch, tmp_path):
+    def factory(_):
+        return FakeLLM([SQLCandidate(sql="SELECT product_id FROM products WHERE FALSE")])
+
+    with make_client(catalog, monkeypatch, tmp_path, factory) as client:
+        sid = create_session(client)
+        stream = events(client.post(f"/api/sessions/{sid}/ask", json={"question": "Không có dòng"}))
+
+    answer = stream[-2][1]
+    assert answer["status"] == "empty"
+    assert answer["row_count"] == 0
 
 
 def test_ask_success_streams_ordered_events_and_stores_results(catalog, monkeypatch, tmp_path):

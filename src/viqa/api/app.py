@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -109,7 +110,15 @@ def create_app(
         registry = ModelRegistry.load(current.models_path)
     store = ResultStore()
 
-    app = FastAPI(title="ViQA API")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            if owns_catalog:
+                catalog.close()
+
+    app = FastAPI(title="ViQA API", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(current.cors_origins),
@@ -117,11 +126,6 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
-
-    if owns_catalog:
-        @app.on_event("shutdown")
-        def close_catalog() -> None:
-            catalog.close()
 
     @app.get("/api/health")
     def health() -> dict[str, object]:

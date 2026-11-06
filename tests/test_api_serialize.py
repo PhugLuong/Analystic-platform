@@ -40,6 +40,17 @@ def test_jsonable_column_kind_and_computed_columns_cover_supported_values():
     assert computed_columns("SELECT a, b FROM t", 1) == [False]
 
 
+def test_computed_columns_unaliases_plain_and_aggregate_expressions():
+    assert computed_columns("SELECT b AS c, SUM(x) AS s FROM t", 2) == [False, True]
+
+
+def test_computed_columns_uses_left_branch_of_set_operation():
+    sql = "SELECT a FROM t UNION ALL SELECT SUM(x) FROM t"
+
+    assert computed_columns(sql, 1) == [False]
+    assert computed_columns("SELECT SUM(x) FROM t UNION ALL SELECT a FROM t", 1) == [True]
+
+
 def test_executor_sets_column_types_and_default_result_remains_valid(catalog):
     result = execute(
         catalog,
