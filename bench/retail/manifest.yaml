@@ -1,0 +1,107 @@
+dataset:
+  name: olist
+  source: "Kaggle olistbr/brazilian-ecommerce, version 2"
+  license: "CC BY-NC-SA 4.0"
+  period_vi: "Đơn hàng từ 04/09/2016 đến 17/10/2018; dữ liệu đầy đủ từ 01/2017 đến 08/2018"
+  description_vi: "Dữ liệu thương mại điện tử Olist tại Brazil, liên kết đơn hàng, khách hàng, sản phẩm, người bán, thanh toán và đánh giá."
+conventions_vi:
+  - "Doanh thu (mặc định) là tổng order_items.price của các đơn có order_status = 'delivered'; không gồm phí vận chuyển (freight_value)."
+  - "Các chỉ số bán hàng (doanh thu, số sản phẩm bán ra, giá trị đơn trung bình) chỉ tính đơn có order_status = 'delivered', trừ khi câu hỏi nêu trạng thái khác."
+  - "Đếm số đơn hàng tính mọi trạng thái, trừ khi câu hỏi nêu trạng thái cụ thể."
+  - "Số sản phẩm bán ra là số dòng order_items (mỗi dòng là một đơn vị sản phẩm)."
+  - "Giá trị đơn trung bình = doanh thu / số đơn delivered có ít nhất một dòng order_items."
+  - "Khách hàng được đếm theo customer_unique_id (người mua thực), không theo customer_id."
+  - "Mốc thời gian của đơn hàng là order_purchase_timestamp; 'tháng', 'quý', 'năm' theo lịch dương của mốc này."
+  - "Số tiền khách thanh toán là tổng order_payments.payment_value (đã gồm phí vận chuyển)."
+  - "Đơn giao trễ là đơn có order_delivered_customer_date > order_estimated_delivery_date; thời gian giao hàng tính bằng số ngày từ order_purchase_timestamp đến order_delivered_customer_date."
+  - "Khi gom theo danh mục sản phẩm, hiển thị tên tiếng Anh product_categories.product_category_name_english; sản phẩm không có danh mục bị loại."
+  - "Tiền tệ là real Brazil (BRL); không quy đổi."
+  - "Dữ liệu đầy đủ từ 01/2017 đến 08/2018; các tháng 09/2016–12/2016 và 09/2018–10/2018 rất ít đơn."
+tables:
+  customers:
+    description_vi: "Khách hàng gắn với từng đơn hàng và định danh người mua thực."
+    primary_key: [customer_id]
+    columns:
+      customer_id: "Mã khách hàng theo từng đơn; mỗi đơn có một mã customer_id riêng."
+      customer_unique_id: "Mã định danh người mua thực, dùng để nhận biết cùng một người qua nhiều đơn."
+      customer_zip_code_prefix: "Năm chữ số đầu của mã bưu chính khách hàng, giữ cả số 0 ở đầu."
+      customer_city: "Tên thành phố của khách hàng."
+      customer_state: "Mã bang Brazil gồm 2 chữ cái, ví dụ SP = São Paulo, RJ = Rio de Janeiro, MG = Minas Gerais."
+  sellers:
+    description_vi: "Người bán cung cấp sản phẩm trên sàn Olist."
+    primary_key: [seller_id]
+    columns:
+      seller_id: "Mã định danh người bán."
+      seller_zip_code_prefix: "Năm chữ số đầu của mã bưu chính người bán, giữ cả số 0 ở đầu."
+      seller_city: "Tên thành phố của người bán."
+      seller_state: "Mã bang Brazil gồm 2 chữ cái, ví dụ SP = São Paulo, RJ = Rio de Janeiro, MG = Minas Gerais."
+  product_categories:
+    description_vi: "Bảng dịch tên danh mục sản phẩm từ tiếng Bồ Đào Nha sang tiếng Anh."
+    primary_key: [product_category_name]
+    columns:
+      product_category_name: "Tên danh mục sản phẩm bằng tiếng Bồ Đào Nha."
+      product_category_name_english: "Tên danh mục sản phẩm bằng tiếng Anh, dùng khi hiển thị kết quả theo danh mục."
+  products:
+    description_vi: "Sản phẩm được bán trên sàn Olist cùng thuộc tính vật lý và nội dung mô tả."
+    primary_key: [product_id]
+    columns:
+      product_id: "Mã định danh sản phẩm."
+      product_category_name: "Tên danh mục bằng tiếng Bồ Đào Nha, có thể NULL; tên tiếng Anh nằm ở product_categories."
+      product_name_length: "Độ dài tên sản phẩm, đơn vị ký tự."
+      product_description_length: "Độ dài phần mô tả sản phẩm, đơn vị ký tự."
+      product_photos_qty: "Số lượng ảnh của sản phẩm."
+      product_weight_g: "Khối lượng sản phẩm, đơn vị gam."
+      product_length_cm: "Chiều dài sản phẩm, đơn vị cm."
+      product_height_cm: "Chiều cao sản phẩm, đơn vị cm."
+      product_width_cm: "Chiều rộng sản phẩm, đơn vị cm."
+  orders:
+    description_vi: "Đơn hàng và các mốc thời gian trong vòng đời xử lý, vận chuyển."
+    primary_key: [order_id]
+    columns:
+      order_id: "Mã định danh đơn hàng."
+      customer_id: "Mã khách hàng theo đơn, liên kết tới customers.customer_id."
+      order_status: "Trạng thái đơn: delivered = đã giao, shipped = đã gửi, canceled = đã hủy, unavailable = không thể đáp ứng, invoiced = đã xuất hóa đơn, processing = đang xử lý, created = đã tạo, approved = đã duyệt."
+      order_purchase_timestamp: "Thời điểm đặt hàng; đây là mốc thời gian chuẩn cho mọi phân tích theo thời gian."
+      order_approved_at: "Thời điểm thanh toán của đơn được duyệt, có thể NULL."
+      order_delivered_carrier_date: "Thời điểm đơn được bàn giao cho đơn vị vận chuyển, có thể NULL."
+      order_delivered_customer_date: "Ngày giờ khách nhận hàng thực tế, NULL nếu chưa giao."
+      order_estimated_delivery_date: "Ngày giao dự kiến đã báo cho khách."
+  order_items:
+    description_vi: "Các món hàng trong đơn; mỗi dòng là một đơn vị sản phẩm trong đơn."
+    primary_key: [order_id, order_item_id]
+    columns:
+      order_id: "Mã đơn hàng chứa món hàng."
+      order_item_id: "Số thứ tự món trong đơn (1, 2, …), không phải số lượng sản phẩm."
+      product_id: "Mã sản phẩm của món hàng."
+      seller_id: "Mã người bán cung cấp món hàng."
+      shipping_limit_date: "Hạn cuối người bán phải bàn giao món hàng cho vận chuyển."
+      price: "Giá một đơn vị sản phẩm, đơn vị real Brazil (BRL), không gồm phí vận chuyển."
+      freight_value: "Phí vận chuyển phân bổ cho món hàng, đơn vị real Brazil (BRL)."
+  order_payments:
+    description_vi: "Các lần thanh toán của đơn; một đơn có thể có nhiều dòng thanh toán."
+    primary_key: [order_id, payment_sequential]
+    columns:
+      order_id: "Mã đơn hàng được thanh toán."
+      payment_sequential: "Số thứ tự lần thanh toán trong đơn; một đơn có thể có nhiều dòng thanh toán."
+      payment_type: "Phương thức: credit_card = thẻ tín dụng, boleto = phiếu thanh toán boleto, voucher = phiếu quà tặng, debit_card = thẻ ghi nợ, not_defined = chưa xác định."
+      payment_installments: "Số kỳ trả góp của lần thanh toán."
+      payment_value: "Số tiền của một lần thanh toán, đơn vị real Brazil (BRL), đã gồm phí vận chuyển."
+  order_reviews:
+    description_vi: "Đánh giá của khách về đơn; một đơn có thể có nhiều đánh giá và một review_id có thể gắn nhiều đơn."
+    primary_key: [review_id, order_id]
+    columns:
+      review_id: "Mã đánh giá; chỉ duy nhất khi kết hợp với order_id."
+      order_id: "Mã đơn hàng được đánh giá."
+      review_score: "Điểm đánh giá từ 1 đến 5: 1 = rất không hài lòng, 2 = không hài lòng, 3 = trung lập, 4 = hài lòng, 5 = rất hài lòng."
+      review_comment_title: "Tiêu đề nhận xét của khách, có thể NULL."
+      review_comment_message: "Nội dung nhận xét của khách, có thể NULL."
+      review_creation_date: "Thời điểm tạo đánh giá."
+      review_answer_timestamp: "Thời điểm khách gửi câu trả lời đánh giá."
+foreign_keys:
+  - {table: orders, column: customer_id, ref_table: customers, ref_column: customer_id}
+  - {table: order_items, column: order_id, ref_table: orders, ref_column: order_id}
+  - {table: order_items, column: product_id, ref_table: products, ref_column: product_id}
+  - {table: order_items, column: seller_id, ref_table: sellers, ref_column: seller_id}
+  - {table: order_payments, column: order_id, ref_table: orders, ref_column: order_id}
+  - {table: order_reviews, column: order_id, ref_table: orders, ref_column: order_id}
+  - {table: products, column: product_category_name, ref_table: product_categories, ref_column: product_category_name}
