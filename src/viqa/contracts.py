@@ -34,6 +34,7 @@ class ForeignKey(BaseModel):
 class SchemaContext(BaseModel):
     tables: list[TableInfo]
     foreign_keys: list[ForeignKey] = Field(default_factory=list)
+    conventions: list[str] = Field(default_factory=list)
 
     def table_names(self) -> set[str]:
         return {t.name for t in self.tables}
@@ -59,6 +60,10 @@ class SchemaContext(BaseModel):
             lines.append("Khóa ngoại:")
             for fk in self.foreign_keys:
                 lines.append(f"  - {fk.table}.{fk.column} -> {fk.ref_table}.{fk.ref_column}")
+        if self.conventions:
+            lines.append("Quy ước nghiệp vụ (bắt buộc, trừ khi câu hỏi nói rõ khác):")
+            for index, convention in enumerate(self.conventions, start=1):
+                lines.append(f"  {index}. {convention}")
         return "\n".join(lines)
 
 

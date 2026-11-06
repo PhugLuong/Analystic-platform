@@ -10,6 +10,13 @@ def _env(name: str, default: str) -> str:
     return os.environ.get(f"VIQA_{name}", default)
 
 
+def _bool_env(name: str, default: str) -> bool:
+    value = _env(name, default)
+    if value not in {"0", "1"}:
+        raise ValueError(f"VIQA_{name} phải là 1 hoặc 0")
+    return value == "1"
+
+
 def _origins() -> tuple[str, ...]:
     return tuple(value.strip() for value in _env("CORS_ORIGINS", "http://localhost:5173").split(",") if value.strip())
 
@@ -28,6 +35,8 @@ class Settings:
     max_repairs: int = field(default_factory=lambda: int(_env("MAX_REPAIRS", "2")))
     row_limit: int = field(default_factory=lambda: int(_env("ROW_LIMIT", "1000")))
     query_timeout_s: float = field(default_factory=lambda: float(_env("QUERY_TIMEOUT_S", "20")))
+    prompt_conventions: bool = field(default_factory=lambda: _bool_env("PROMPT_CONVENTIONS", "1"))
+    llm_min_interval_s: float = field(default_factory=lambda: float(_env("LLM_MIN_INTERVAL_S", "0")))
     db_path: str = field(default_factory=lambda: _env("DB_PATH", ""))
     manifest_path: str = field(default_factory=lambda: _env("MANIFEST_PATH", "bench/retail/manifest.yaml"))
     models_path: str = field(default_factory=lambda: _env("MODELS_PATH", "config/models.yaml"))

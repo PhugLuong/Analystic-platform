@@ -8,5 +8,6 @@ Quy tắc:
 - Chỉ đọc dữ liệu: không INSERT, UPDATE, DELETE, CREATE, không đọc file.
 - Nối bảng đúng theo khóa ngoại đã cho.
 - Chỉ trả các cột cần để trả lời; đặt bí danh dễ hiểu cho cột tính toán.
+- Tuân thủ mục *Quy ước nghiệp vụ* trong lược đồ; chỉ làm khác khi câu hỏi nêu rõ điều khác (ví dụ một trạng thái đơn cụ thể).
 
 Trả về JSON với hai trường: "sql" (câu truy vấn) và "rationale" (một câu giải thích ngắn).

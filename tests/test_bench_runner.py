@@ -95,14 +95,26 @@ def test_provider_errors_retry_exclude_and_zero_token_detection(catalog, tmp_pat
     assert latest_records(tmp_path / "zero")["zero"]["provider_error"] is True
 
 
-def test_litellm_rate_limit_error_is_retried_as_provider_error(catalog, tmp_path):
+def test_litellm_rate_limit_error_is_retried_after_configured_wait(catalog, monkeypatch, tmp_path):
     error = litellm.RateLimitError("rate limited", llm_provider="test", model="fake")
     llm = RaisingLLM([error, SQLCandidate(sql=GOOD_SQL)])
     out = tmp_path / "rate-limit"
+    sleeps = []
+    monkeypatch.setattr("viqa.bench.runner.time.sleep", sleeps.append)
 
-    run_benchmark([case("rate_limit")], catalog, lambda _: llm, SETTINGS, out, meta=meta(), provider_retries=1)
+    run_benchmark(
+        [case("rate_limit")],
+        catalog,
+        lambda _: llm,
+        SETTINGS,
+        out,
+        meta=meta(),
+        provider_retries=1,
+        retry_wait_s=5,
+    )
 
     records = [json.loads(line) for line in (out / "cases.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert sleeps == [5]
     assert records[0]["provider_error"] is True
     assert records[0]["internal_error"] is False
     assert records[1]["provider_error"] is False

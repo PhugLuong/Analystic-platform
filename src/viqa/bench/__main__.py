@@ -62,6 +62,9 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--out-root", default="bench/runs")
     run.add_argument("--provider-retries", type=int, default=2)
     run.add_argument("--sleep-between", type=float, default=0.0)
+    run.add_argument("--prompt-conventions", choices=["on", "off"])
+    run.add_argument("--min-interval", type=float)
+    run.add_argument("--retry-wait", type=float, default=20.0)
     run.add_argument("--allow-test", action="store_true")
     summarize_parser = commands.add_parser("summarize")
     summarize_parser.add_argument("run_dir")
@@ -92,6 +95,9 @@ def _build_meta(args: argparse.Namespace, settings: Settings, cases: list[Any], 
         "settings": safe_settings,
         "api_base": api_base,
         "json_mode": settings.json_mode,
+        "prompt_conventions": settings.prompt_conventions,
+        "llm_min_interval_s": settings.llm_min_interval_s,
+        "retry_wait_s": args.retry_wait,
         "llm_mode": args.llm,
         "cases_file": str(Path(args.cases).resolve()),
         "cases_sha256": _hash(args.cases),
@@ -180,6 +186,10 @@ def main(argv: list[str] | None = None) -> int:
                 settings = dataclasses.replace(settings, model=args.model)
             if args.json_mode:
                 settings = dataclasses.replace(settings, json_mode=args.json_mode)
+            if args.prompt_conventions:
+                settings = dataclasses.replace(settings, prompt_conventions=args.prompt_conventions == "on")
+            if args.min_interval is not None:
+                settings = dataclasses.replace(settings, llm_min_interval_s=args.min_interval)
             safe_model = re.sub(r"[^A-Za-z0-9._-]+", "-", settings.model).strip("-")
             run_id = args.run_id or f"{datetime.now():%Y%m%d-%H%M%S}_{safe_model}_{args.split}"
             out_dir = Path(args.out_root) / run_id
@@ -200,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
                 resume=args.resume,
                 provider_retries=args.provider_retries,
                 sleep_between_s=args.sleep_between,
+                retry_wait_s=args.retry_wait,
             )
             records = [json.loads(line) for line in (out_dir / "cases.jsonl").read_text(encoding="utf-8").splitlines()]
             latest = {record["id"]: record for record in records}
