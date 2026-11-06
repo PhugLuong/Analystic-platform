@@ -1,9 +1,14 @@
 import json
+import os
 from datetime import datetime
 from decimal import Decimal
 
 import duckdb
 import pytest
+
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+
+import litellm  # noqa: E402
 
 from viqa.bench.cases import BenchCase
 from viqa.bench.gold import check_gold
@@ -90,6 +95,20 @@ def test_provider_errors_retry_exclude_and_zero_token_detection(catalog, tmp_pat
     assert latest_records(tmp_path / "zero")["zero"]["provider_error"] is True
 
 
+def test_litellm_rate_limit_error_is_retried_as_provider_error(catalog, tmp_path):
+    error = litellm.RateLimitError("rate limited", llm_provider="test", model="fake")
+    llm = RaisingLLM([error, SQLCandidate(sql=GOOD_SQL)])
+    out = tmp_path / "rate-limit"
+
+    run_benchmark([case("rate_limit")], catalog, lambda _: llm, SETTINGS, out, meta=meta(), provider_retries=1)
+
+    records = [json.loads(line) for line in (out / "cases.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert records[0]["provider_error"] is True
+    assert records[0]["internal_error"] is False
+    assert records[1]["provider_error"] is False
+    assert records[1]["correct"] is True
+
+
 def test_internal_error_counts_as_wrong_without_retry_while_timeout_retries(catalog, tmp_path):
     internal = RaisingLLM([KeyError("bug"), SQLCandidate(sql=GOOD_SQL)])
     summary = run_benchmark(
@@ -115,6 +134,43 @@ def test_internal_error_counts_as_wrong_without_retry_while_timeout_retries(cata
         [case("timeout")], catalog, lambda _: timeout, SETTINGS, tmp_path / "timeout", meta=meta(), provider_retries=1
     )
     assert latest_records(tmp_path / "timeout")["timeout"]["run_attempt"] == 2
+
+
+def test_benchmark_artifacts_redact_configured_api_key(catalog, monkeypatch, tmp_path):
+    secret = "sk-test-SECRET"
+    monkeypatch.setenv("MISTRAL_API_KEY", secret)
+    settings = Settings(max_repairs=1, api_key_env="MISTRAL_API_KEY")
+    out = tmp_path / "redacted"
+
+    run_benchmark(
+        [case("secret")],
+        catalog,
+        lambda _: RaisingLLM([KeyError(secret)]),
+        settings,
+        out,
+        meta=meta(),
+        provider_retries=0,
+    )
+
+    for name in ("cases.jsonl", "summary.json", "summary.md"):
+        assert secret not in (out / name).read_text(encoding="utf-8")
+
+
+def test_summary_markdown_lists_internal_error_ids(catalog, tmp_path):
+    out = tmp_path / "internal-summary"
+    run_benchmark(
+        [case("broken_case")],
+        catalog,
+        lambda _: RaisingLLM([KeyError("bug")]),
+        SETTINGS,
+        out,
+        meta=meta(),
+        provider_retries=0,
+    )
+
+    markdown = (out / "summary.md").read_text(encoding="utf-8")
+    internal_section = markdown.split("## Câu lỗi nội bộ", maxsplit=1)[1].split("## Câu sai", maxsplit=1)[0]
+    assert "broken_case" in internal_section
 
 
 def test_resume_only_runs_missing_or_provider_error_and_checks_meta(catalog, tmp_path):
