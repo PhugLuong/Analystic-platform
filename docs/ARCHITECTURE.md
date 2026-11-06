@@ -90,3 +90,9 @@ Thêm trường mới phải có giá trị mặc định; đổi tên/xóa trư
 - **VSR**: SQL cuối thực thi không lỗi / số câu trong phạm vi.
 - **SCR**: câu lỗi thực thi ở lần đầu nhưng sửa thành công / số câu lỗi ở lần đầu.
 - Ghi thêm độ trễ, token, số lời gọi LLM; báo cáo theo nhóm, độ khó, mô hình.
+
+## 7. API
+
+FastAPI trong `viqa.api` cung cấp `/api/health`, `/api/schema`, xem trước bảng tại
+`/api/tables/{name}/preview`, danh sách `/api/models`, cùng API phiên và kết quả dưới
+`/api/sessions`. Endpoint `/api/sessions/{sid}/ask` phát tiến trình hỏi đáp qua SSE.

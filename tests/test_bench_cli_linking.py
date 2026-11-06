@@ -50,6 +50,27 @@ def test_schema_link_error_includes_all_using_columns():
     assert schema_link_error(gold, pred) is False
 
 
+def test_extract_schema_refs_normalizes_uppercase_using_column():
+    refs = extract_schema_refs("SELECT COUNT(*) FROM orders JOIN order_items USING (Order_ID)")
+    assert refs is not None
+    assert "order_id" in refs[1]
+
+
+def test_diff_missing_run_directory_returns_exit_two(capsys, tmp_path):
+    missing = tmp_path / "missing"
+    existing = tmp_path / "existing"
+    existing.mkdir()
+    (existing / "cases.jsonl").write_text("", encoding="utf-8")
+
+    assert main(["diff", str(missing), str(existing)]) == 2
+    assert f"Lỗi: không tìm thấy {missing}" in capsys.readouterr().err
+
+    missing_cases = tmp_path / "missing_cases"
+    missing_cases.mkdir()
+    assert main(["diff", str(existing), str(missing_cases)]) == 2
+    assert f"Lỗi: không tìm thấy {missing_cases / 'cases.jsonl'}" in capsys.readouterr().err
+
+
 def test_build_meta_sanitizes_api_base_and_never_contains_key(monkeypatch, tmp_path):
     cases = tmp_path / "cases.yaml"
     database = tmp_path / "db.bin"

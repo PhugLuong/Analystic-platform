@@ -127,3 +127,25 @@ def test_fenced_json_is_unwrapped_and_invalid_json_retries_with_combined_usage(m
     assert caught.value.usage.calls == 2
     assert caught.value.usage.input_tokens == 4
     assert caught.value.usage.output_tokens == 2
+
+
+@pytest.mark.parametrize("mode", ["json_object", "prompt"])
+def test_retry_keeps_schema_instruction_for_prompt_modes(monkeypatch, mode):
+    calls = []
+    replies = [response("{}"), response('{"sql":"SELECT 1"}')]
+
+    def completion(**kwargs):
+        calls.append(kwargs)
+        return replies.pop(0)
+
+    monkeypatch.setattr("litellm.completion", completion)
+    value, _ = LiteLLMClient(Settings(json_mode=mode)).complete(
+        [{"role": "user", "content": "Câu hỏi"}], SQLCandidate
+    )
+
+    assert value.sql == "SELECT 1"
+    assert len(calls) == 2
+    retry_contents = [message["content"] for message in calls[1]["messages"]]
+    assert any("Trả lời DUY NHẤT một đối tượng JSON đúng lược đồ sau" in content for content in retry_contents)
+    schema_json = json.dumps(SQLCandidate.model_json_schema(), ensure_ascii=False)
+    assert any(schema_json in content for content in retry_contents)

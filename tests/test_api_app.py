@@ -1,0 +1,199 @@
+import json
+
+import yaml
+from fastapi.testclient import TestClient
+
+from viqa.api.app import create_app
+from viqa.api.models import ModelRegistry
+from viqa.config import Settings
+from viqa.contracts import SQLCandidate
+from viqa.llm import FakeLLM
+
+
+def make_registry(tmp_path):
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    path = tmp_path / "models.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "default": "fake",
+                "models": [
+                    {
+                        "id": "fake",
+                        "label": "Fake model",
+                        "model": "provider/fake",
+                        "json_mode": "json_schema",
+                        "requires_env": ["FAKE_KEY"],
+                    },
+                    {
+                        "id": "unavailable",
+                        "label": "Unavailable",
+                        "model": "provider/missing",
+                        "json_mode": "prompt",
+                        "requires_env": ["MISSING_KEY"],
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return ModelRegistry.load(path)
+
+
+def make_client(catalog, monkeypatch, tmp_path, factory=None):
+    monkeypatch.setenv("FAKE_KEY", "sk-test-SECRET")
+    monkeypatch.setenv("FAKE_BASE", "https://fake.invalid/v1")
+    monkeypatch.delenv("MISSING_KEY", raising=False)
+    catalog.manifest["dataset"] = {"name": "Tiny Retail"}
+    catalog.manifest["conventions_vi"] = ["Mỗi dòng là một bản ghi thử nghiệm"]
+    registry = make_registry(tmp_path)
+    if factory is None:
+        def factory(_):
+            return FakeLLM([SQLCandidate(sql="SELECT SUM(product_id) AS total FROM products")])
+    app = create_app(
+        Settings(row_limit=100, max_repairs=1), catalog=catalog, llm_factory=factory, registry=registry
+    )
+    return TestClient(app)
+
+
+def events(response):
+    parsed = []
+    for block in response.text.strip().split("\n\n"):
+        lines = block.splitlines()
+        parsed.append((lines[0].removeprefix("event: "), json.loads(lines[1].removeprefix("data: "))))
+    return parsed
+
+
+def create_session(client):
+    response = client.post("/api/sessions")
+    assert response.status_code == 200
+    return response.json()["session_id"]
+
+
+def test_schema_preview_health_and_docs_contract(catalog, monkeypatch, tmp_path):
+    with make_client(catalog, monkeypatch, tmp_path) as client:
+        health = client.get("/api/health")
+        assert health.status_code == 200
+        assert health.json() == {"status": "ok", "dataset": "Tiny Retail", "tables": 5}
+
+        schema = client.get("/api/schema").json()
+        assert schema["dataset"] == "Tiny Retail"
+        assert schema["conventions_vi"] == ["Mỗi dòng là một bản ghi thử nghiệm"]
+        products = next(table for table in schema["tables"] if table["name"] == "products")
+        assert products["description_vi"] == "Sản phẩm"
+        assert next(column for column in products["columns"] if column["name"] == "product_name") == {
+            "name": "product_name",
+            "duckdb_type": "VARCHAR",
+            "kind": "str",
+            "description_vi": "Tên sản phẩm",
+        }
+        assert schema["foreign_keys"]
+
+        preview = client.get("/api/tables/products/preview?limit=2")
+        assert preview.status_code == 200
+        body = preview.json()
+        assert body["name"] == "products" and body["row_count"] == 3
+        assert isinstance(body["rows"][0][0], int)
+        assert body["columns"][0]["kind"] == "num"
+        assert client.get('/api/tables/orders%22%3B%20DROP/preview').status_code == 404
+        assert client.get("/api/tables/missing/preview").status_code == 404
+        assert client.get("/api/tables/products/preview?limit=0").status_code == 422
+        assert client.get("/api/tables/products/preview?limit=201").status_code == 422
+
+        paths = set(client.get("/openapi.json").json()["paths"])
+        assert paths == {
+            "/api/health",
+            "/api/schema",
+            "/api/tables/{name}/preview",
+            "/api/models",
+            "/api/sessions",
+            "/api/sessions/{sid}/results",
+            "/api/sessions/{sid}/results/{rid}",
+            "/api/sessions/{sid}/ask",
+        }
+
+
+def test_models_response_does_not_expose_secrets_or_private_configuration(catalog, monkeypatch, tmp_path):
+    with make_client(catalog, monkeypatch, tmp_path) as client:
+        response = client.get("/api/models")
+        assert response.status_code == 200
+        raw = response.text
+        assert "sk-test-SECRET" not in raw
+        assert "https://fake.invalid/v1" not in raw
+        assert '"model"' not in raw and "requires_env" not in raw and "api_key_env" not in raw
+        assert response.json()[0]["available"] is True
+        assert response.json()[1]["available"] is False
+
+
+def test_ask_success_streams_ordered_events_and_stores_results(catalog, monkeypatch, tmp_path):
+    def factory(_):
+        return FakeLLM([SQLCandidate(sql="SELECT SUM(product_id) AS total FROM products")])
+
+    with make_client(catalog, monkeypatch, tmp_path, factory) as client:
+        sid = create_session(client)
+        first = events(client.post(f"/api/sessions/{sid}/ask", json={"question": "Tổng mã sản phẩm?"}))
+        assert [name for name, _ in first] == ["schema", "sql", "result", "answer", "end"]
+        answer = first[-2][1]
+        assert answer["id"] == "kq_1" and answer["status"] == "ok"
+        assert answer["tables_used"] == ["products"]
+        assert answer["columns"] == [
+            {"name": "total", "duckdb_type": "HUGEINT", "kind": "num", "computed": True}
+        ]
+        assert isinstance(answer["rows"][0][0], int)
+
+        second = events(client.post(f"/api/sessions/{sid}/ask", json={"question": "Hỏi lại"}))
+        assert second[-2][1]["id"] == "kq_2"
+        summaries = client.get(f"/api/sessions/{sid}/results").json()
+        assert len(summaries) == 2 and all("rows" not in item for item in summaries)
+        assert "rows" in client.get(f"/api/sessions/{sid}/results/kq_1").json()
+
+
+def test_ask_repair_block_internal_error_and_validation(catalog, monkeypatch, tmp_path):
+    scripts = {
+        "repair": [
+            SQLCandidate(sql="SELECT nope FROM products"),
+            SQLCandidate(sql="SELECT COUNT(*) AS n FROM products"),
+        ],
+        "blocked": [SQLCandidate(sql="DELETE FROM products")],
+    }
+
+    class Broken:
+        def complete(self, messages, schema):
+            raise KeyError("boom")
+
+    for script in ("repair", "blocked"):
+        def scripted(_, values=scripts[script]):
+            return FakeLLM(values)
+
+        client = make_client(catalog, monkeypatch, tmp_path / script, scripted)
+        with client:
+            sid = create_session(client)
+            stream = events(client.post(f"/api/sessions/{sid}/ask", json={"question": script}))
+            names = [name for name, _ in stream]
+            if script == "repair":
+                assert names == ["schema", "sql", "repair", "result", "answer", "end"]
+                assert len(stream[-2][1]["attempts"]) == 2
+            else:
+                assert names == ["schema", "sql", "error", "answer", "end"]
+                assert stream[-3][1]["safety"] is True
+                assert stream[-2][1]["status"] == "blocked" and stream[-2][1]["rows"] == []
+
+    broken = make_client(catalog, monkeypatch, tmp_path / "broken", lambda _: Broken())
+    with broken:
+        sid = create_session(broken)
+        stream = events(broken.post(f"/api/sessions/{sid}/ask", json={"question": "boom"}))
+        assert [name for name, _ in stream] == ["schema", "error", "answer", "end"]
+        assert stream[-3][1]["internal"] is True
+        assert stream[-2][1]["status"] == "error"
+        assert broken.get("/api/health").status_code == 200
+
+        assert broken.post(f"/api/sessions/{sid}/ask", json={"question": " "}).status_code == 422
+        assert broken.post(f"/api/sessions/{sid}/ask", json={"question": "x" * 1001}).status_code == 422
+        assert broken.post(f"/api/sessions/{sid}/ask", json={"question": "q", "model_id": "missing"}).status_code == 400
+        unavailable = broken.post(
+            f"/api/sessions/{sid}/ask", json={"question": "q", "model_id": "unavailable"}
+        )
+        assert unavailable.status_code == 409
+        assert broken.post("/api/sessions/missing/ask", json={"question": "q"}).status_code == 404
+        assert broken.get("/api/sessions/missing/results").status_code == 404
+        assert broken.get(f"/api/sessions/{sid}/results/missing").status_code == 404

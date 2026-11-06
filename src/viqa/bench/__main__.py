@@ -138,6 +138,11 @@ def main(argv: list[str] | None = None) -> int:
             print(markdown, end="")
             return 0
         if args.command == "diff":
+            for run_dir in (Path(args.run_dir_a), Path(args.run_dir_b)):
+                missing = run_dir if not run_dir.exists() else run_dir / "cases.jsonl"
+                if not missing.exists():
+                    print(f"Lỗi: không tìm thấy {missing}", file=sys.stderr)
+                    return 2
             result = diff_runs(args.run_dir_a, args.run_dir_b)
             print(f"EA A: {result['ea_a']}; EA B: {result['ea_b']}")
             print(f"Đúng cả hai: {result['both_correct']}; sai cả hai: {result['both_wrong']}")

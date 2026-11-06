@@ -10,6 +10,10 @@ def _env(name: str, default: str) -> str:
     return os.environ.get(f"VIQA_{name}", default)
 
 
+def _origins() -> tuple[str, ...]:
+    return tuple(value.strip() for value in _env("CORS_ORIGINS", "http://localhost:5173").split(",") if value.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
     model: str = field(default_factory=lambda: _env("MODEL", "gemini/gemini-3.5-flash-lite"))
@@ -25,6 +29,9 @@ class Settings:
     row_limit: int = field(default_factory=lambda: int(_env("ROW_LIMIT", "1000")))
     query_timeout_s: float = field(default_factory=lambda: float(_env("QUERY_TIMEOUT_S", "20")))
     db_path: str = field(default_factory=lambda: _env("DB_PATH", ""))
+    manifest_path: str = field(default_factory=lambda: _env("MANIFEST_PATH", "bench/retail/manifest.yaml"))
+    models_path: str = field(default_factory=lambda: _env("MODELS_PATH", "config/models.yaml"))
+    cors_origins: tuple[str, ...] = field(default_factory=_origins)
 
     def __post_init__(self) -> None:
         if self.json_mode not in {"json_schema", "json_object", "prompt"}:
