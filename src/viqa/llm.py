@@ -1,6 +1,9 @@
 """LLM access. Pipeline code depends only on the `LLMClient` protocol, never on LiteLLM directly."""
 from __future__ import annotations
 
+import json
+import os
+import re
 import time
 from collections.abc import Callable
 from typing import Protocol, TypeVar
@@ -29,25 +32,69 @@ class LLMClient(Protocol):
 class LiteLLMClient:
     """Structured output through LiteLLM. No model fallback: one run measures one model."""
 
-    def __init__(self, settings: Settings | None = None):
+    def __init__(self, settings: Settings | None = None, *, max_attempts: int = 2):
         self.settings = settings or Settings()
+        self.max_attempts = max_attempts
+
+    def _api_key(self) -> str | None:
+        if not self.settings.api_key_env:
+            return None
+        value = os.environ.get(self.settings.api_key_env, "")
+        if not value:
+            raise LLMError(f"Thiếu khóa API trong biến môi trường {self.settings.api_key_env}")
+        return value
+
+    @staticmethod
+    def _json_instruction(schema: type[BaseModel]) -> str:
+        schema_json = json.dumps(schema.model_json_schema(), ensure_ascii=False)
+        return (
+            "Trả lời DUY NHẤT một đối tượng JSON đúng lược đồ sau, không thêm chữ nào khác:\n"
+            f"{schema_json}"
+        )
+
+    def _messages(self, messages: Messages, schema: type[BaseModel]) -> Messages:
+        copied = [dict(message) for message in messages]
+        if self.settings.json_mode == "json_schema":
+            return copied
+        instruction = self._json_instruction(schema)
+        if copied:
+            copied[-1]["content"] = f"{copied[-1]['content']}\n\n{instruction}"
+        else:
+            copied.append({"role": "user", "content": instruction})
+        return copied
+
+    @staticmethod
+    def _unwrap_json(content: str) -> str:
+        stripped = content.strip()
+        match = re.fullmatch(r"```(?:json)?\s*\n?(.*?)\n?```", stripped, flags=re.IGNORECASE | re.DOTALL)
+        return (match.group(1) if match else stripped).strip()
 
     def complete(self, messages: Messages, schema: type[T]) -> tuple[T, Usage]:
+        api_key = self._api_key()
         import litellm  # imported lazily so tests and tooling do not need it
 
         usage = Usage()
-        attempt_messages = list(messages)
+        base_messages = self._messages(messages, schema)
+        attempt_messages = base_messages
         last_error = ""
-        for _ in range(2):  # one retry when the JSON does not match the schema
+        for _ in range(self.max_attempts):  # one retry by default when JSON does not match the schema
             started = time.perf_counter()
-            response = litellm.completion(
+            request = dict(
                 model=self.settings.model,
                 messages=attempt_messages,
                 temperature=self.settings.temperature,
                 max_tokens=self.settings.max_output_tokens,
                 timeout=self.settings.llm_timeout_s,
-                response_format=schema,
             )
+            if self.settings.api_base:
+                request["api_base"] = self.settings.api_base
+            if api_key is not None:
+                request["api_key"] = api_key
+            if self.settings.json_mode == "json_schema":
+                request["response_format"] = schema
+            elif self.settings.json_mode == "json_object":
+                request["response_format"] = {"type": "json_object"}
+            response = litellm.completion(**request)
             usage.calls += 1
             usage.llm_ms += (time.perf_counter() - started) * 1000
             if getattr(response, "usage", None):
@@ -55,11 +102,11 @@ class LiteLLMClient:
                 usage.output_tokens += response.usage.completion_tokens or 0
             content = response.choices[0].message.content or ""
             try:
-                return schema.model_validate_json(content), usage
+                return schema.model_validate_json(self._unwrap_json(content)), usage
             except ValidationError as err:
                 last_error = str(err).splitlines()[0]
                 retry = f"JSON không hợp lệ ({last_error}). Trả lại đúng JSON theo lược đồ."
-                attempt_messages = [*messages, {"role": "assistant", "content": content},
+                attempt_messages = [*base_messages, {"role": "assistant", "content": content},
                                     {"role": "user", "content": retry}]
         raise LLMError(f"Mô hình không trả JSON hợp lệ: {last_error}", usage=usage)
 

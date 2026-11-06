@@ -6,7 +6,8 @@ import duckdb
 import pytest
 
 from viqa.bench.cases import BenchCase
-from viqa.bench.metrics import diff_runs, summarize
+from viqa.bench.gold import check_gold
+from viqa.bench.metrics import diff_runs, render_summary_md, summarize
 from viqa.bench.runner import OracleLLM, run_benchmark
 from viqa.catalog import Catalog
 from viqa.config import Settings
@@ -89,6 +90,33 @@ def test_provider_errors_retry_exclude_and_zero_token_detection(catalog, tmp_pat
     assert latest_records(tmp_path / "zero")["zero"]["provider_error"] is True
 
 
+def test_internal_error_counts_as_wrong_without_retry_while_timeout_retries(catalog, tmp_path):
+    internal = RaisingLLM([KeyError("bug"), SQLCandidate(sql=GOOD_SQL)])
+    summary = run_benchmark(
+        [case("internal")],
+        catalog,
+        lambda _: internal,
+        SETTINGS,
+        tmp_path / "internal",
+        meta=meta(),
+        provider_retries=1,
+    )
+    record = latest_records(tmp_path / "internal")["internal"]
+    assert record["internal_error"] is True
+    assert record["provider_error"] is False
+    assert record["correct"] is False
+    assert record["run_attempt"] == 1
+    assert summary["overall"]["n_internal_error"] == 1
+    assert summary["internal_error_ids"] == ["internal"]
+    assert "internal" in render_summary_md(summary)
+
+    timeout = RaisingLLM([TimeoutError("once"), SQLCandidate(sql=GOOD_SQL)])
+    run_benchmark(
+        [case("timeout")], catalog, lambda _: timeout, SETTINGS, tmp_path / "timeout", meta=meta(), provider_retries=1
+    )
+    assert latest_records(tmp_path / "timeout")["timeout"]["run_attempt"] == 2
+
+
 def test_resume_only_runs_missing_or_provider_error_and_checks_meta(catalog, tmp_path):
     cases = [case("a"), case("b"), case("c")]
     clients = {item.id: FakeLLM([SQLCandidate(sql=GOOD_SQL)]) for item in cases}
@@ -167,6 +195,106 @@ def test_summarize_hand_calculated_and_zero_denominators(tmp_path):
     only_oos = tmp_path / "oos.jsonl"
     only_oos.write_text(json.dumps(rows[2]), encoding="utf-8")
     assert summarize(only_oos)["overall"]["vsr"] is None
+
+
+def test_scr_only_counts_in_scope_first_errors(tmp_path):
+    rows = [
+        {
+            "id": "oos",
+            "group": "out_of_scope",
+            "difficulty": "out_of_scope",
+            "split": "dev",
+            "gold_sql": None,
+            "provider_error": False,
+            "first_error": True,
+            "executed": True,
+            "correct": True,
+        },
+        {
+            "id": "in_scope",
+            "group": "single_table",
+            "difficulty": "easy",
+            "split": "dev",
+            "gold_sql": "SELECT 1",
+            "provider_error": False,
+            "first_error": True,
+            "executed": False,
+            "correct": False,
+        },
+    ]
+    path = tmp_path / "cases.jsonl"
+    path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+    overall = summarize(path)["overall"]
+    assert overall["n_first_error"] == 1
+    assert overall["scr"] == 0.0
+    assert overall["scr_correct"] == 0.0
+
+
+def test_summarize_uses_latest_record_and_wilson_interval_for_seven_of_eight(tmp_path):
+    rows = [{"id": "same", "provider_error": True, "correct": False}]
+    rows.extend(
+        {
+            "id": f"q{index}",
+            "group": "g",
+            "difficulty": "easy",
+            "split": "dev",
+            "gold_sql": "SELECT 1",
+            "provider_error": False,
+            "correct": index < 7,
+        }
+        for index in range(8)
+    )
+    rows.append(
+        {
+            "id": "same",
+            "group": "g",
+            "difficulty": "easy",
+            "split": "dev",
+            "gold_sql": "SELECT 1",
+            "provider_error": False,
+            "correct": True,
+        }
+    )
+    path = tmp_path / "cases.jsonl"
+    path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+    summary = summarize(path)
+    assert "same" not in summary["excluded_provider_ids"]
+
+    seven_of_eight = tmp_path / "seven.jsonl"
+    seven_of_eight.write_text("\n".join(json.dumps(row) for row in rows[1:9]), encoding="utf-8")
+    assert summarize(seven_of_eight)["overall"]["ea_ci95"] == pytest.approx([0.5291, 0.9776], abs=1e-3)
+
+
+def test_check_gold_reports_nondeterministic_results(monkeypatch, catalog):
+    from viqa.contracts import ExecutionResult
+
+    results = [
+        ExecutionResult(columns=["n"], rows=[[1]], row_count=1),
+        ExecutionResult(columns=["n"], rows=[[2]], row_count=1),
+    ]
+    monkeypatch.setattr("viqa.bench.gold.execute", lambda *args: results.pop(0))
+    assert "không tất định" in check_gold([case()], catalog, SETTINGS)[0]
+
+
+def test_matching_result_is_wrong_when_plan_says_out_of_scope(catalog, tmp_path):
+    from viqa.contracts import AnalysisPlan, Answer, ExecutionResult
+
+    class OutOfScopePipeline:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def run(self, question):
+            return Answer(
+                question=question,
+                plan=AnalysisPlan(in_scope=False),
+                sql=GOOD_SQL,
+                result=ExecutionResult(columns=["n"], rows=[[3]], row_count=1),
+            )
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr("viqa.bench.runner.Pipeline", OutOfScopePipeline)
+        run_benchmark([case()], catalog, lambda _: FakeLLM([]), SETTINGS, tmp_path / "run", meta=meta())
+    assert latest_records(tmp_path / "run")["q1"]["correct"] is False
 
 
 def test_diff_runs_counts_four_cells(tmp_path):

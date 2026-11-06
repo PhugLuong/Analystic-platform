@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from typing import Literal
 
 
 def _env(name: str, default: str) -> str:
@@ -12,6 +13,11 @@ def _env(name: str, default: str) -> str:
 @dataclass(frozen=True)
 class Settings:
     model: str = field(default_factory=lambda: _env("MODEL", "gemini/gemini-3.5-flash-lite"))
+    api_base: str = field(default_factory=lambda: _env("API_BASE", ""))
+    api_key_env: str = field(default_factory=lambda: _env("API_KEY_ENV", ""))
+    json_mode: Literal["json_schema", "json_object", "prompt"] = field(
+        default_factory=lambda: _env("JSON_MODE", "json_schema")  # type: ignore[arg-type]
+    )
     temperature: float = field(default_factory=lambda: float(_env("TEMPERATURE", "0")))
     max_output_tokens: int = field(default_factory=lambda: int(_env("MAX_OUTPUT_TOKENS", "1200")))
     llm_timeout_s: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT_S", "60")))
@@ -19,3 +25,7 @@ class Settings:
     row_limit: int = field(default_factory=lambda: int(_env("ROW_LIMIT", "1000")))
     query_timeout_s: float = field(default_factory=lambda: float(_env("QUERY_TIMEOUT_S", "20")))
     db_path: str = field(default_factory=lambda: _env("DB_PATH", ""))
+
+    def __post_init__(self) -> None:
+        if self.json_mode not in {"json_schema", "json_object", "prompt"}:
+            raise ValueError(f"VIQA_JSON_MODE không hợp lệ: {self.json_mode}")

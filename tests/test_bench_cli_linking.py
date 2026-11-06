@@ -1,5 +1,9 @@
-from viqa.bench.__main__ import main
+import argparse
+import json
+
+from viqa.bench.__main__ import _build_meta, main
 from viqa.bench.linking import extract_schema_refs, schema_link_error
+from viqa.config import Settings
 from viqa.contracts import Usage
 from viqa.llm import LLMError
 from viqa.pipeline import Pipeline
@@ -37,3 +41,34 @@ def test_schema_link_error_contract():
     assert schema_link_error("SELECT product_id, product_name FROM products", "SELECT product_id FROM products") is True
     assert schema_link_error(gold, None) is True
     assert schema_link_error(None, None) is None
+
+
+def test_schema_link_error_includes_all_using_columns():
+    gold = "SELECT COUNT(*) FROM left_table l JOIN right_table r ON l.a = r.a AND l.b = r.b"
+    pred = "SELECT COUNT(*) FROM left_table JOIN right_table USING (a, b)"
+    assert extract_schema_refs(pred) == ({"left_table", "right_table"}, {"a", "b"})
+    assert schema_link_error(gold, pred) is False
+
+
+def test_build_meta_sanitizes_api_base_and_never_contains_key(monkeypatch, tmp_path):
+    cases = tmp_path / "cases.yaml"
+    database = tmp_path / "db.bin"
+    manifest = tmp_path / "manifest.yaml"
+    for path in (cases, database, manifest):
+        path.write_text("x", encoding="utf-8")
+    args = argparse.Namespace(
+        llm="oracle", cases=str(cases), db=str(database), manifest=str(manifest), split="dev"
+    )
+    settings = Settings(
+        api_base="https://u:p@host:8000/v1?x=1",
+        api_key_env="MISTRAL_API_KEY",
+        json_mode="prompt",
+    )
+    monkeypatch.setenv("MISTRAL_API_KEY", "sk-test-SECRET")
+    meta = _build_meta(args, settings, [], "test")
+    serialized = json.dumps(meta)
+    assert meta["api_base"] == "https://host:8000"
+    assert meta["json_mode"] == "prompt"
+    assert meta["settings"]["api_base"] == "https://host:8000"
+    assert "u:p" not in serialized and "/v1" not in serialized
+    assert "sk-test-SECRET" not in serialized
