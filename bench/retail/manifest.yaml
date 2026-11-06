@@ -13,10 +13,14 @@ conventions_vi:
   - "Khách hàng được đếm theo customer_unique_id (người mua thực), không theo customer_id."
   - "Mốc thời gian của đơn hàng là order_purchase_timestamp; 'tháng', 'quý', 'năm' theo lịch dương của mốc này."
   - "Số tiền khách thanh toán là tổng order_payments.payment_value (đã gồm phí vận chuyển)."
-  - "Đơn giao trễ là đơn có order_delivered_customer_date > order_estimated_delivery_date; thời gian giao hàng tính bằng số ngày từ order_purchase_timestamp đến order_delivered_customer_date."
+  - "Các chỉ số giao hàng chỉ xét đơn order_status = 'delivered' có order_delivered_customer_date. Đơn giao trễ là đơn như vậy có order_delivered_customer_date > order_estimated_delivery_date. Thời gian giao hàng (ngày) = date_diff('day', order_purchase_timestamp, order_delivered_customer_date); số ngày đến sớm so với dự kiến = date_diff('day', order_delivered_customer_date, order_estimated_delivery_date)."
   - "Khi gom theo danh mục sản phẩm, hiển thị tên tiếng Anh product_categories.product_category_name_english; sản phẩm không có danh mục bị loại."
   - "Tiền tệ là real Brazil (BRL); không quy đổi."
   - "Dữ liệu đầy đủ từ 01/2017 đến 08/2018; các tháng 09/2016–12/2016 và 09/2018–10/2018 rất ít đơn."
+  - "Cách biểu diễn mốc thời gian khi gom nhóm: tháng = chuỗi 'YYYY-MM' (strftime(…, '%Y-%m')); năm = số nguyên year(…); tháng trong năm (1–12) = month(…); giờ = hour(…); thứ trong tuần = isodow(…) với 1 = Thứ Hai … 7 = Chủ nhật; ngày = CAST(… AS DATE)."
+  - "Tỷ lệ phần trăm biểu diễn trên thang 0–100. Không làm tròn số trong SQL (giao diện tự định dạng)."
+  - "Câu hỏi 'N … cao nhất / nhiều nhất' trả đúng N dòng sắp giảm dần theo chỉ số; 'thấp nhất / ít nhất / nhanh nhất' sắp tăng dần."
+  - "'Bang', 'thành phố' không nói rõ của ai thì hiểu là của khách hàng (customers); của người bán thì câu hỏi nói rõ 'người bán'."
 tables:
   customers:
     description_vi: "Khách hàng gắn với từng đơn hàng và định danh người mua thực."
