@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "viqa"
+version = "0.1.0"
+description = "Hệ thống hỏi đáp dữ liệu bán lẻ bằng tiếng Việt sử dụng Text-to-SQL và mô hình ngôn ngữ lớn"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Phùng Văn Lương" }]
+requires-python = ">=3.11"
+dependencies = [
+    "duckdb>=1.1",
+    "sqlglot>=25",
+    "pydantic>=2.7",
+    "pyyaml>=6",
+    "litellm>=1.50",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+viqa = ["prompts/*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"

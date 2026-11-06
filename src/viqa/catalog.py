@@ -1,0 +1,79 @@
+"""Read-only DuckDB catalog: opens the database and builds the SchemaContext."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import duckdb
+
+from viqa.contracts import ColumnInfo, ForeignKey, SchemaContext, TableInfo
+
+# Second safety layer: no file/network access, no extension autoload, settings locked.
+READ_ONLY_CONFIG = {
+    "enable_external_access": False,
+    "autoinstall_known_extensions": False,
+    "autoload_known_extensions": False,
+    "lock_configuration": True,
+}
+
+
+class Catalog:
+    """Owns one read-only connection. Use `cursor()` per query (one cursor per thread)."""
+
+    def __init__(self, db_path: str | Path, manifest: dict[str, Any] | None = None, samples_per_column: int = 3):
+        path = Path(db_path)
+        if not path.is_file():
+            raise FileNotFoundError(f"Không tìm thấy file DuckDB: {path}")
+        self.db_path = path
+        self.manifest = manifest or {}
+        self.samples_per_column = samples_per_column
+        self._con = duckdb.connect(str(path), read_only=True, config=dict(READ_ONLY_CONFIG))
+        self._schema: SchemaContext | None = None
+
+    def cursor(self) -> duckdb.DuckDBPyConnection:
+        return self._con.cursor()
+
+    def close(self) -> None:
+        self._con.close()
+
+    def table_names(self) -> list[str]:
+        rows = self._con.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'main' AND table_type IN ('BASE TABLE', 'VIEW') ORDER BY table_name"
+        ).fetchall()
+        return [r[0] for r in rows]
+
+    def schema_context(self) -> SchemaContext:
+        """Built once and cached; the database is read-only so it cannot change underneath."""
+        if self._schema is None:
+            self._schema = self._build_schema()
+        return self._schema
+
+    def _build_schema(self) -> SchemaContext:
+        meta_tables = self.manifest.get("tables", {})
+        tables: list[TableInfo] = []
+        for name in self.table_names():
+            meta = meta_tables.get(name, {})
+            col_meta = meta.get("columns", {})
+            columns = []
+            for col_name, dtype in self._con.execute(
+                "SELECT column_name, data_type FROM information_schema.columns "
+                "WHERE table_schema = 'main' AND table_name = ? ORDER BY ordinal_position", [name]
+            ).fetchall():
+                columns.append(ColumnInfo(name=col_name, dtype=dtype, samples=self._samples(name, col_name),
+                                          description_vi=col_meta.get(col_name, "")))
+            row_count = self._con.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
+            tables.append(TableInfo(name=name, columns=columns, row_count=row_count,
+                                    primary_key=list(meta.get("primary_key", [])),
+                                    description_vi=meta.get("description_vi", "")))
+        fks = [ForeignKey(**fk) for fk in self.manifest.get("foreign_keys", [])]
+        return SchemaContext(tables=tables, foreign_keys=fks)
+
+    def _samples(self, table: str, column: str) -> list[Any]:
+        if self.samples_per_column <= 0:
+            return []
+        rows = self._con.execute(
+            f'SELECT DISTINCT "{column}" FROM "{table}" WHERE "{column}" IS NOT NULL '
+            f'ORDER BY 1 LIMIT {int(self.samples_per_column)}'
+        ).fetchall()
+        return [r[0] for r in rows]

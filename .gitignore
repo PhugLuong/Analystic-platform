@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.ruff_cache/
+.pytest_cache/
+build/
+dist/
+
+# Node / frontend
+node_modules/
+web/dist/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Data and run outputs (never commit)
+*.duckdb
+*.duckdb.wal
+*.build.json
+*.csv
+*.parquet
+bench/runs/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

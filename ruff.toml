@@ -1,0 +1,10 @@
+# Lint config. Run: ruff check src tests
+# (upstream Data Formulator code is not linted by this project).
+line-length = 120
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[lint.isort]
+known-first-party = ["viqa"]
