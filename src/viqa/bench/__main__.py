@@ -1,0 +1,191 @@
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import hashlib
+import importlib.metadata
+import json
+import re
+import subprocess
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from viqa.bench.cases import load_cases
+from viqa.bench.gold import check_gold
+from viqa.bench.metrics import diff_runs, render_summary_md, summarize
+from viqa.bench.runner import OracleLLM, run_benchmark
+from viqa.catalog import Catalog
+from viqa.config import Settings
+from viqa.llm import LiteLLMClient
+from viqa.manifest import load_manifest
+
+
+def _hash(path: str | Path) -> str:
+    data = Path(path).read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
+
+
+def _git(command: list[str]) -> str | None:
+    try:
+        return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _version(package: str) -> str | None:
+    try:
+        return importlib.metadata.version(package)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m viqa.bench")
+    commands = parser.add_subparsers(dest="command", required=True)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--cases", default="bench/retail/cases.sample.yaml")
+    common.add_argument("--db", default="")
+    common.add_argument("--manifest", default="bench/retail/manifest.yaml")
+    commands.add_parser("check-gold", parents=[common])
+    run = commands.add_parser("run", parents=[common])
+    run.add_argument("--split", choices=["dev", "test", "all"], default="dev")
+    run.add_argument("--llm", choices=["litellm", "oracle"], default="litellm")
+    run.add_argument("--model")
+    run.add_argument("--limit", type=int)
+    run.add_argument("--ids")
+    run.add_argument("--run-id")
+    run.add_argument("--resume", action="store_true")
+    run.add_argument("--out-root", default="bench/runs")
+    run.add_argument("--provider-retries", type=int, default=2)
+    run.add_argument("--sleep-between", type=float, default=0.0)
+    run.add_argument("--allow-test", action="store_true")
+    summarize_parser = commands.add_parser("summarize")
+    summarize_parser.add_argument("run_dir")
+    diff = commands.add_parser("diff")
+    diff.add_argument("run_dir_a")
+    diff.add_argument("run_dir_b")
+    return parser
+
+
+def _configure_console() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8")
+
+
+def _build_meta(args: argparse.Namespace, settings: Settings, cases: list[Any], run_id: str) -> dict[str, Any]:
+    prompt_hashes = {path.name: _hash(path) for path in sorted(Path("src/viqa/prompts").glob("*.md"))}
+    return {
+        "run_id": run_id,
+        "created_at": datetime.now(UTC).isoformat(),
+        "git_commit": _git(["git", "rev-parse", "HEAD"]),
+        "git_dirty": bool(_git(["git", "status", "--porcelain"])),
+        "model": settings.model,
+        "settings": dataclasses.asdict(settings),
+        "llm_mode": args.llm,
+        "cases_file": str(Path(args.cases).resolve()),
+        "cases_sha256": _hash(args.cases),
+        "db_path": str(Path(args.db).resolve()),
+        "db_sha256": _hash(args.db),
+        "manifest_sha256": _hash(args.manifest),
+        "prompt_sha256": prompt_hashes,
+        "split": args.split,
+        "n_cases": len(cases),
+        "python": sys.version.split()[0],
+        "duckdb": _version("duckdb"),
+        "sqlglot": _version("sqlglot"),
+        "litellm": _version("litellm"),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    _configure_console()
+    args = _parser().parse_args(argv)
+    try:
+        if args.command == "run" and args.split in {"test", "all"} and not args.allow_test:
+            print("Lỗi: Tập test chỉ dùng khi báo cáo", file=sys.stderr)
+            return 1
+        if args.command == "summarize":
+            summary = summarize(args.run_dir)
+            path = Path(args.run_dir)
+            (path / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+            markdown = render_summary_md(summary)
+            (path / "summary.md").write_text(markdown, encoding="utf-8")
+            print(markdown, end="")
+            return 0
+        if args.command == "diff":
+            result = diff_runs(args.run_dir_a, args.run_dir_b)
+            print(f"EA A: {result['ea_a']}; EA B: {result['ea_b']}")
+            print(f"Đúng cả hai: {result['both_correct']}; sai cả hai: {result['both_wrong']}")
+            print(f"Chỉ A đúng: {result['only_a']}; chỉ B đúng: {result['only_b']}")
+            print("ID đổi kết quả: " + (", ".join(result["changed_ids"]) or "không có"))
+            return 0
+        if not args.db:
+            raise ValueError("Thiếu --db")
+        cases = load_cases(args.cases)
+        manifest = load_manifest(args.manifest)
+        catalog = Catalog(args.db, manifest=manifest)
+        try:
+            settings = Settings(db_path=args.db)
+            if args.command == "check-gold":
+                issues = check_gold(cases, catalog, settings)
+                if issues:
+                    print("\n".join(issues), file=sys.stderr)
+                    return 1
+                print(f"Đã kiểm tra {len(cases)} câu: 0 vấn đề.")
+                return 0
+            selected = [case for case in cases if args.split == "all" or case.split == args.split]
+            if args.ids:
+                wanted = set(args.ids.split(","))
+                selected = [case for case in selected if case.id in wanted]
+            if args.limit is not None:
+                selected = selected[: args.limit]
+            if args.model:
+                settings = dataclasses.replace(settings, model=args.model)
+            safe_model = re.sub(r"[^A-Za-z0-9._-]+", "-", settings.model).strip("-")
+            run_id = args.run_id or f"{datetime.now():%Y%m%d-%H%M%S}_{safe_model}_{args.split}"
+            out_dir = Path(args.out_root) / run_id
+            meta = _build_meta(args, settings, selected, run_id)
+            if args.llm == "oracle":
+                def factory(case: Any) -> OracleLLM:
+                    return OracleLLM(case)
+            else:
+                try:
+                    from dotenv import load_dotenv
+
+                    load_dotenv(Path.cwd() / ".env", override=False)
+                except ImportError:
+                    pass
+                def factory(case: Any) -> LiteLLMClient:
+                    return LiteLLMClient(settings)
+            summary = run_benchmark(
+                selected,
+                catalog,
+                factory,
+                settings,
+                out_dir,
+                meta=meta,
+                resume=args.resume,
+                provider_retries=args.provider_retries,
+                sleep_between_s=args.sleep_between,
+            )
+            records = [json.loads(line) for line in (out_dir / "cases.jsonl").read_text(encoding="utf-8").splitlines()]
+            latest = {record["id"]: record for record in records}
+            for index, case in enumerate(selected, 1):
+                record = latest[case.id]
+                marker = "!" if record["provider_error"] else "✓" if record["correct"] else "✗"
+                print(f"[{index}/{len(selected)}] {case.id} {marker} {record['latency_ms']:.0f} ms")
+            print(render_summary_md(summary), end="")
+            return 0
+        finally:
+            catalog.close()
+    except Exception as err:  # noqa: BLE001 - CLI always emits one concise error line
+        print(f"Lỗi: {err}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

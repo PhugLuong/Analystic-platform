@@ -1,0 +1,206 @@
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from viqa.bench.cases import BenchCase
+from viqa.bench.compare import compare_results
+from viqa.bench.gold import check_gold
+from viqa.bench.linking import extract_schema_refs, schema_link_error
+from viqa.bench.metrics import render_summary_md, summarize
+from viqa.catalog import Catalog
+from viqa.config import Settings
+from viqa.contracts import Answer, SQLCandidate, Usage
+from viqa.executor import execute
+from viqa.llm import LLMClient, LLMError, Messages, T
+from viqa.pipeline import Pipeline
+
+
+class CaseRecord(BaseModel):
+    id: str
+    split: str
+    group: str
+    difficulty: str
+    ordered: bool
+    question: str
+    gold_sql: str | None = None
+    pred_sql: str | None = None
+    attempts: list[dict[str, Any]] = Field(default_factory=list)
+    in_scope_pred: bool | None = None
+    first_error: bool = False
+    first_safety_rejected: bool = False
+    executed: bool = False
+    correct: bool = False
+    correct_strict: bool = False
+    compare_reason: str = ""
+    error: str | None = None
+    provider_error: bool = False
+    gold_rows: int | None = None
+    pred_rows: int | None = None
+    gold_tables: list[str] | None = None
+    pred_tables: list[str] | None = None
+    gold_columns: list[str] | None = None
+    pred_columns: list[str] | None = None
+    schema_link_error: bool | None = None
+    usage: Usage = Field(default_factory=Usage)
+    latency_ms: float = 0.0
+    run_attempt: int = 1
+    finished_at: str
+
+
+class OracleLLM:
+    def __init__(self, case: BenchCase):
+        self.case = case
+
+    def complete(self, messages: Messages, schema: type[T]) -> tuple[T, Usage]:
+        if schema is not SQLCandidate or not self.case.gold_sql:
+            raise LLMError("Oracle chỉ hỗ trợ SQLCandidate cho câu in-scope")
+        value = SQLCandidate(sql=self.case.gold_sql, rationale="oracle")
+        return value, Usage(calls=1)  # type: ignore[return-value]
+
+
+def _refs(sql: str | None) -> tuple[list[str] | None, list[str] | None]:
+    if not sql:
+        return None, None
+    refs = extract_schema_refs(sql)
+    if refs is None:
+        return None, None
+    return sorted(refs[0]), sorted(refs[1])
+
+
+def _record(
+    case: BenchCase, answer: Answer, gold: Any, run_attempt: int, provider_exception: str | None = None
+) -> CaseRecord:
+    pred_sql = answer.sql or (answer.attempts[-1].sql if answer.attempts else None)
+    comparison = compare_results(gold, answer.result, case.ordered) if gold is not None else None
+    in_scope_pred = answer.plan.in_scope if answer.plan is not None else None
+    if case.gold_sql:
+        correct = bool(answer.result is not None and in_scope_pred is not False and comparison and comparison.match)
+        correct_strict = bool(
+            answer.result is not None and in_scope_pred is not False and comparison and comparison.strict_match
+        )
+    else:
+        correct = bool(answer.plan is not None and answer.plan.in_scope is False and answer.result is None)
+        correct_strict = correct
+    first = answer.attempts[0] if answer.attempts else None
+    provider_error = provider_exception is not None or (
+        answer.usage.calls > 0 and answer.usage.input_tokens > 0 and answer.usage.output_tokens == 0
+    )
+    gold_tables, gold_columns = _refs(case.gold_sql)
+    pred_tables, pred_columns = _refs(pred_sql)
+    return CaseRecord(
+        id=case.id,
+        split=case.split,
+        group=case.group,
+        difficulty=case.difficulty,
+        ordered=case.ordered,
+        question=case.question,
+        gold_sql=case.gold_sql,
+        pred_sql=pred_sql,
+        attempts=[attempt.model_dump(mode="json") for attempt in answer.attempts],
+        in_scope_pred=in_scope_pred,
+        first_error=bool(first and first.error and not first.safety_rejected),
+        first_safety_rejected=bool(first and first.safety_rejected),
+        executed=answer.result is not None,
+        correct=correct,
+        correct_strict=correct_strict,
+        compare_reason=comparison.reason if comparison and not comparison.match else "",
+        error=provider_exception or answer.error,
+        provider_error=provider_error,
+        gold_rows=gold.row_count if gold is not None else None,
+        pred_rows=answer.result.row_count if answer.result is not None else None,
+        gold_tables=gold_tables,
+        pred_tables=pred_tables,
+        gold_columns=gold_columns,
+        pred_columns=pred_columns,
+        schema_link_error=schema_link_error(case.gold_sql, pred_sql),
+        usage=answer.usage,
+        latency_ms=answer.timings_ms.get("total", 0.0),
+        run_attempt=run_attempt,
+        finished_at=datetime.now(UTC).isoformat(),
+    )
+
+
+def _latest(path: Path) -> dict[str, dict[str, Any]]:
+    latest: dict[str, dict[str, Any]] = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                value = json.loads(line)
+                latest[value["id"]] = value
+    return latest
+
+
+def run_benchmark(
+    cases: list[BenchCase],
+    catalog: Catalog,
+    llm_factory: Callable[[BenchCase], LLMClient],
+    settings: Settings,
+    out_dir: Path,
+    *,
+    meta: dict[str, Any],
+    resume: bool = False,
+    provider_retries: int = 2,
+    sleep_between_s: float = 0.0,
+) -> dict[str, Any]:
+    issues = check_gold(cases, catalog, settings)
+    if issues:
+        raise ValueError("SQL chuẩn không hợp lệ:\n" + "\n".join(issues))
+    out_dir = Path(out_dir)
+    cases_path, meta_path = out_dir / "cases.jsonl", out_dir / "meta.json"
+    if not resume and cases_path.exists():
+        raise ValueError(f"Thư mục đã có kết quả: {cases_path}")
+    if resume:
+        if meta_path.exists():
+            old_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            for key in ("model", "cases_sha256", "prompt_sha256", "split"):
+                if old_meta.get(key) != meta.get(key):
+                    raise ValueError(f"meta không khớp trường {key}")
+    else:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if not meta_path.exists():
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    gold_results = {
+        item.id: execute(catalog, item.gold_sql, settings.row_limit, settings.query_timeout_s)
+        for item in cases
+        if item.gold_sql
+    }
+    existing = _latest(cases_path)
+    pending = [item for item in cases if item.id not in existing or existing[item.id].get("provider_error", False)]
+    attempts = {item.id: int(existing.get(item.id, {}).get("run_attempt", 0)) for item in cases}
+    with cases_path.open("a", encoding="utf-8") as stream:
+        for retry_round in range(provider_retries + 1):
+            if not pending:
+                break
+            next_pending: list[BenchCase] = []
+            for item in pending:
+                attempts[item.id] += 1
+                started = time.perf_counter()
+                try:
+                    answer = Pipeline(catalog, llm_factory(item), settings).run(item.question)
+                    provider_exception = None
+                except Exception as err:  # noqa: BLE001 - provider failures must become benchmark records
+                    answer = Answer(question=item.question)
+                    answer.timings_ms["total"] = (time.perf_counter() - started) * 1000
+                    provider_exception = f"{type(err).__name__}: {err}"
+                record = _record(item, answer, gold_results.get(item.id), attempts[item.id], provider_exception)
+                stream.write(record.model_dump_json() + "\n")
+                stream.flush()
+                if record.provider_error and retry_round < provider_retries:
+                    next_pending.append(item)
+                if sleep_between_s > 0:
+                    time.sleep(sleep_between_s)
+            pending = next_pending
+    summary = summarize(cases_path)
+    (out_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / "summary.md").write_text(render_summary_md(summary), encoding="utf-8")
+    return summary
