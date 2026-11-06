@@ -85,6 +85,7 @@ class SafetyVerdict(BaseModel):
 
 class ExecutionResult(BaseModel):
     columns: list[str] = Field(default_factory=list)
+    column_types: list[str] = Field(default_factory=list)
     rows: list[list[Any]] = Field(default_factory=list)
     row_count: int = 0
     truncated: bool = False

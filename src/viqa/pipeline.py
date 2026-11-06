@@ -30,6 +30,9 @@ class Pipeline:
     def stream(self, question: str) -> Iterator[Event]:
         yield from self._stream(Answer(question=question))
 
+    def stream_into(self, answer: Answer) -> Iterator[Event]:
+        yield from self._stream(answer)
+
     def _stream(self, answer: Answer) -> Iterator[Event]:
         started = time.perf_counter()
         try:

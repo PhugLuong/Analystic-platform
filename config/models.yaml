@@ -1,0 +1,14 @@
+default: gemini-flash-lite
+models:
+  - id: gemini-flash-lite
+    label: "Gemini 3.5 Flash-Lite"
+    model: gemini/gemini-3.5-flash-lite
+    json_mode: json_schema
+    requires_env: [GEMINI_API_KEY]
+  - id: mistral-small-3.2
+    label: "Mistral Small 3.2 24B"
+    model: openai/Mistral-Small-3.2-24B-Instruct-2506
+    json_mode: json_object
+    api_base_env: VIQA_MISTRAL_API_BASE
+    api_key_env: MISTRAL_API_KEY
+    requires_env: [VIQA_MISTRAL_API_BASE, MISTRAL_API_KEY]

@@ -16,7 +16,9 @@ def execute(catalog: Catalog, sql: str, row_limit: int, timeout_s: float) -> Exe
     timer.start()
     try:
         cur.execute(sql)
-        columns = [d[0] for d in (cur.description or [])]
+        description = cur.description or []
+        columns = [d[0] for d in description]
+        column_types = [str(d[1]) for d in description]
         rows = cur.fetchmany(row_limit + 1)
     except Exception as err:  # noqa: BLE001 - every DuckDB error becomes feedback for repair
         elapsed = (time.perf_counter() - started) * 1000
@@ -29,5 +31,11 @@ def execute(catalog: Catalog, sql: str, row_limit: int, timeout_s: float) -> Exe
         cur.close()
     truncated = len(rows) > row_limit
     rows = [list(r) for r in rows[:row_limit]]
-    return ExecutionResult(columns=columns, rows=rows, row_count=len(rows), truncated=truncated,
-                           elapsed_ms=(time.perf_counter() - started) * 1000)
+    return ExecutionResult(
+        columns=columns,
+        column_types=column_types,
+        rows=rows,
+        row_count=len(rows),
+        truncated=truncated,
+        elapsed_ms=(time.perf_counter() - started) * 1000,
+    )
