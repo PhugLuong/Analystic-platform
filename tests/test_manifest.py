@@ -17,7 +17,8 @@ def test_08_real_manifest_has_required_counts():
     assert set(manifest) == {"dataset", "conventions_vi", "tables", "foreign_keys"}
     assert len(manifest["tables"]) == 8
     assert len(manifest["foreign_keys"]) == 7
-    assert len(manifest["conventions_vi"]) == 12
+    # T03 (06/11/2026): 12 quy ước nghiệp vụ + 4 quy ước biểu diễn (tháng, tỷ lệ %, top N, bang/thành phố).
+    assert len(manifest["conventions_vi"]) == 16
 
 
 def test_09_real_manifest_matches_tiny_database(tmp_path):
