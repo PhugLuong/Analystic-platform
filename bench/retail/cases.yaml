@@ -1,0 +1,1102 @@
+# Bộ câu hỏi benchmark ViQA trên Olist — xem bench/retail/SOURCES.md (nguồn, giấy phép, cách chia).
+# Chia dev/test: phân tầng theo group, tỷ lệ dev 0.4, seed 20261106; các câu gần giống nhau (family) cùng một phía.
+# Tập test CHỈ dùng khi báo cáo; few-shot và tinh chỉnh chỉ dùng dev.
+version: 1
+cases:
+  - id: st01
+    question: Có tổng cộng bao nhiêu đơn hàng?
+    group: single_table
+    split: test
+    source: bird-pattern:count
+    gold_sql: |
+      SELECT COUNT(*) AS so_don FROM orders
+  - id: st02
+    question: Đơn hàng đầu tiên và đơn hàng cuối cùng được đặt vào lúc nào?
+    group: single_table
+    split: dev
+    source: target-case:1.2
+    gold_sql: |
+      SELECT MIN(order_purchase_timestamp) AS dat_som_nhat, MAX(order_purchase_timestamp) AS dat_muon_nhat FROM orders
+  - id: st03
+    question: Khách hàng của Olist đến từ bao nhiêu thành phố và bao nhiêu bang?
+    group: single_table
+    split: dev
+    source: target-case:1.3
+    gold_sql: |
+      SELECT COUNT(DISTINCT customer_city) AS so_thanh_pho, COUNT(DISTINCT customer_state) AS so_bang FROM customers
+  - id: st04
+    question: Sàn có bao nhiêu người bán?
+    group: single_table
+    split: test
+    source: vikash:seller-analysis
+    notes: 'Họ câu gần giống: st04+st05+st25.'
+    gold_sql: |
+      SELECT COUNT(*) AS so_nguoi_ban FROM sellers
+  - id: st05
+    question: Bang SP có bao nhiêu người bán?
+    group: single_table
+    split: test
+    source: vikash:seller-analysis
+    notes: 'Họ câu gần giống: st04+st05+st25.'
+    gold_sql: |
+      SELECT COUNT(*) AS so_nguoi_ban FROM sellers WHERE seller_state = 'SP'
+  - id: st06
+    question: Mỗi trạng thái đơn hàng có bao nhiêu đơn?
+    group: single_table
+    split: test
+    source: noturbob:8-order-status
+    gold_sql: |
+      SELECT order_status AS trang_thai, COUNT(*) AS so_don FROM orders GROUP BY order_status
+  - id: st07
+    question: Bao nhiêu phần trăm đơn hàng bị hủy?
+    group: single_table
+    split: dev
+    source: bird-pattern:percentage
+    gold_sql: |
+      SELECT 100.0 * COUNT(*) FILTER (WHERE order_status = 'canceled') / COUNT(*) AS ty_le_huy FROM orders
+  - id: st08
+    question: Điểm đánh giá trung bình khách chấm cho các đơn là bao nhiêu?
+    group: single_table
+    split: test
+    source: suhas:3-reviews
+    gold_sql: |
+      SELECT AVG(review_score) AS diem_tb FROM order_reviews
+  - id: st09
+    question: Có bao nhiêu lượt đánh giá 1 sao?
+    group: single_table
+    split: test
+    source: bird-pattern:count-filter
+    notes: 'Họ câu gần giống: st09+st10.'
+    gold_sql: |
+      SELECT COUNT(*) AS so_danh_gia FROM order_reviews WHERE review_score = 1
+  - id: st10
+    question: Tỷ lệ đánh giá 5 sao chiếm bao nhiêu phần trăm?
+    group: single_table
+    split: test
+    source: bird-pattern:percentage
+    notes: 'Họ câu gần giống: st09+st10.'
+    gold_sql: |
+      SELECT 100.0 * COUNT(*) FILTER (WHERE review_score = 5) / COUNT(*) AS ty_le_5_sao FROM order_reviews
+  - id: st11
+    question: Bao nhiêu lượt đánh giá có viết nội dung bình luận?
+    group: single_table
+    split: test
+    source: bird-pattern:null-check
+    gold_sql: |
+      SELECT COUNT(*) AS so_danh_gia FROM order_reviews WHERE review_comment_message IS NOT NULL
+  - id: st12
+    question: Mỗi hình thức thanh toán được dùng bao nhiêu lượt?
+    group: single_table
+    split: test
+    source: noturbob:4-payment-methods
+    gold_sql: |
+      SELECT payment_type AS hinh_thuc, COUNT(*) AS so_luot FROM order_payments GROUP BY payment_type
+  - id: st13
+    question: Có bao nhiêu đơn hàng ứng với mỗi số kỳ trả góp?
+    group: single_table
+    split: dev
+    source: target-case:6.2
+    gold_sql: |
+      SELECT payment_installments AS so_ky, COUNT(DISTINCT order_id) AS so_don FROM order_payments GROUP BY payment_installments
+  - id: st14
+    question: Trung bình một lượt thanh toán bằng boleto là bao nhiêu tiền?
+    group: single_table
+    split: test
+    source: bird-pattern:avg-filter
+    gold_sql: |
+      SELECT AVG(payment_value) AS gia_tri_tb FROM order_payments WHERE payment_type = 'boleto'
+  - id: st15
+    question: Có bao nhiêu sản phẩm chưa được gán danh mục?
+    group: single_table
+    split: dev
+    source: bird-pattern:null-check
+    gold_sql: |
+      SELECT COUNT(*) AS so_san_pham FROM products WHERE product_category_name IS NULL
+  - id: st16
+    question: Khối lượng trung bình của một sản phẩm là bao nhiêu gam?
+    group: single_table
+    split: test
+    source: bird-pattern:avg
+    gold_sql: |
+      SELECT AVG(product_weight_g) AS khoi_luong_tb_g FROM products
+  - id: st17
+    question: Sản phẩm nặng nhất nặng bao nhiêu kg?
+    group: single_table
+    split: dev
+    source: bird-pattern:max-unit-conversion
+    notes: Đổi đơn vị gam → kg.
+    gold_sql: |
+      SELECT MAX(product_weight_g) / 1000.0 AS nang_nhat_kg FROM products
+  - id: st18
+    question: Olist có bao nhiêu khách hàng?
+    group: single_table
+    split: test
+    source: vikash:customer-analysis
+    notes: 'Quy ước: đếm customer_unique_id.'
+    gold_sql: |
+      SELECT COUNT(DISTINCT customer_unique_id) AS so_khach_hang FROM customers
+  - id: st19
+    question: Thành phố Rio de Janeiro có bao nhiêu khách hàng?
+    group: single_table
+    split: dev
+    source: bird-pattern:value-filter
+    notes: 'Liên kết giá trị: dữ liệu ghi chữ thường ''rio de janeiro''.'
+    gold_sql: |
+      SELECT COUNT(DISTINCT customer_unique_id) AS so_khach_hang FROM customers WHERE customer_city = 'rio de janeiro'
+  - id: st20
+    question: Tính trên mọi đơn hàng, phí vận chuyển trung bình của một món hàng là bao nhiêu?
+    group: single_table
+    split: dev
+    source: target-case:4.3
+    gold_sql: |
+      SELECT AVG(freight_value) AS phi_vc_tb FROM order_items
+  - id: st21
+    question: Món hàng có giá cao nhất trong dữ liệu có giá bao nhiêu?
+    group: single_table
+    split: dev
+    source: bird-pattern:max
+    gold_sql: |
+      SELECT MAX(price) AS gia_cao_nhat FROM order_items
+  - id: st22
+    question: Có bao nhiêu đơn ở trạng thái đã giao nhưng lại thiếu ngày khách nhận hàng?
+    group: single_table
+    split: test
+    source: bird-pattern:null-check
+    gold_sql: |
+      SELECT COUNT(*) AS so_don FROM orders WHERE order_status = 'delivered' AND order_delivered_customer_date IS NULL
+  - id: st23
+    question: Có bao nhiêu đơn hàng bị giao trễ so với ngày dự kiến?
+    group: single_table
+    split: test
+    source: suhas:3-late-deliveries
+    gold_sql: |
+      SELECT COUNT(*) AS so_don_tre FROM orders
+      WHERE order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL
+        AND order_delivered_customer_date > order_estimated_delivery_date
+  - id: st24
+    question: Trung bình một đơn hàng mất bao nhiêu ngày để đến tay khách?
+    group: single_table
+    split: test
+    source: target-case:5.1
+    gold_sql: |
+      SELECT AVG(date_diff('day', order_purchase_timestamp, order_delivered_customer_date)) AS so_ngay_tb
+      FROM orders WHERE order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL
+  - id: st25
+    question: Mỗi bang có bao nhiêu người bán?
+    group: single_table
+    split: test
+    source: vikash:seller-analysis
+    notes: 'Câu nói rõ ''người bán'' nên dùng seller_state. Họ câu gần giống: st04+st05+st25.'
+    gold_sql: |
+      SELECT seller_state AS bang, COUNT(*) AS so_nguoi_ban FROM sellers GROUP BY seller_state
+  - id: st26
+    question: Khách hàng phân bố theo các bang như thế nào?
+    group: single_table
+    split: test
+    source: target-case:3.2
+    gold_sql: |
+      SELECT customer_state AS bang, COUNT(DISTINCT customer_unique_id) AS so_khach_hang FROM customers GROUP BY customer_state
+  - id: st27
+    question: Đơn hàng nhiều món nhất có bao nhiêu món?
+    group: single_table
+    split: dev
+    source: bird-pattern:nested-aggregate
+    gold_sql: |
+      SELECT MAX(so_mon) AS nhieu_nhat FROM (SELECT order_id, COUNT(*) AS so_mon FROM order_items GROUP BY order_id) t
+  - id: st28
+    question: Có bao nhiêu đơn được thanh toán bằng từ hai hình thức khác nhau trở lên?
+    group: single_table
+    split: dev
+    source: bird-pattern:having
+    gold_sql: |
+      SELECT COUNT(*) AS so_don FROM (
+        SELECT order_id FROM order_payments GROUP BY order_id HAVING COUNT(DISTINCT payment_type) >= 2) t
+  - id: mt01
+    question: Tổng doanh thu của toàn sàn là bao nhiêu?
+    group: multi_table
+    split: test
+    source: vikash:revenue-analysis
+    gold_sql: |
+      SELECT SUM(oi.price) AS doanh_thu FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status = 'delivered'
+  - id: mt02
+    question: Giá trị trung bình của một đơn hàng là bao nhiêu?
+    group: multi_table
+    split: test
+    source: vikash:revenue-analysis
+    gold_sql: |
+      SELECT SUM(oi.price) / COUNT(DISTINCT o.order_id) AS gia_tri_tb_don
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id WHERE o.order_status = 'delivered'
+  - id: mt03
+    question: Trung bình mỗi khách hàng mang lại bao nhiêu doanh thu?
+    group: multi_table
+    split: test
+    source: vikash:revenue-analysis
+    gold_sql: |
+      SELECT SUM(oi.price) / COUNT(DISTINCT c.customer_unique_id) AS doanh_thu_tb_khach
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id
+      WHERE o.order_status = 'delivered'
+  - id: mt04
+    question: Khách hàng đã trả tổng cộng bao nhiêu tiền cho các đơn đã giao?
+    group: multi_table
+    split: test
+    source: noturbob:1-business-summary
+    gold_sql: |
+      SELECT SUM(op.payment_value) AS tong_thanh_toan FROM order_payments op JOIN orders o ON o.order_id = op.order_id
+      WHERE o.order_status = 'delivered'
+  - id: mt05
+    question: Có bao nhiêu khách hàng chỉ đặt hàng đúng một lần?
+    group: multi_table
+    split: dev
+    source: vikash:customer-analysis
+    gold_sql: |
+      SELECT COUNT(*) AS so_khach FROM (
+        SELECT c.customer_unique_id FROM customers c JOIN orders o ON o.customer_id = c.customer_id
+        GROUP BY c.customer_unique_id HAVING COUNT(*) = 1) t
+  - id: mt06
+    question: Trung bình mỗi khách hàng đặt bao nhiêu đơn?
+    group: multi_table
+    split: test
+    source: vikash:customer-analysis
+    gold_sql: |
+      SELECT COUNT(o.order_id) * 1.0 / COUNT(DISTINCT c.customer_unique_id) AS so_don_tb
+      FROM orders o JOIN customers c ON c.customer_id = o.customer_id
+  - id: mt07
+    question: Bao nhiêu phần trăm khách hàng quay lại đặt hàng từ lần thứ hai trở lên?
+    group: multi_table
+    split: test
+    source: suhas:5-retention
+    gold_sql: |
+      SELECT 100.0 * COUNT(*) FILTER (WHERE so_don >= 2) / COUNT(*) AS ty_le_quay_lai FROM (
+        SELECT c.customer_unique_id, COUNT(*) AS so_don FROM customers c JOIN orders o ON o.customer_id = c.customer_id
+        GROUP BY c.customer_unique_id) t
+  - id: mt08
+    question: Điểm đánh giá trung bình của đơn giao trễ và của đơn giao đúng hạn lần lượt là bao nhiêu?
+    group: multi_table
+    split: test
+    source: suhas:3-late-deliveries
+    gold_sql: |
+      SELECT AVG(r.review_score) FILTER (WHERE o.order_delivered_customer_date > o.order_estimated_delivery_date) AS diem_tb_tre,
+             AVG(r.review_score) FILTER (WHERE o.order_delivered_customer_date <= o.order_estimated_delivery_date) AS diem_tb_dung_han
+      FROM orders o JOIN order_reviews r ON r.order_id = o.order_id
+      WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL
+  - id: mt09
+    question: Doanh thu từ khách hàng ở bang RJ là bao nhiêu?
+    group: multi_table
+    split: test
+    source: vikash:revenue-analysis
+    gold_sql: |
+      SELECT SUM(oi.price) AS doanh_thu FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      JOIN customers c ON c.customer_id = o.customer_id
+      WHERE o.order_status = 'delivered' AND c.customer_state = 'RJ'
+  - id: mt10
+    question: Có bao nhiêu người bán ở bang SP đã bán được hàng?
+    group: multi_table
+    split: dev
+    source: vikash:seller-analysis
+    gold_sql: |
+      SELECT COUNT(DISTINCT s.seller_id) AS so_nguoi_ban FROM sellers s JOIN order_items oi ON oi.seller_id = s.seller_id
+      JOIN orders o ON o.order_id = oi.order_id
+      WHERE s.seller_state = 'SP' AND o.order_status = 'delivered'
+  - id: mt11
+    question: Có bao nhiêu người bán đã có hàng trong đơn nhưng chưa có đơn nào được giao thành công?
+    group: multi_table
+    split: dev
+    source: vikash:seller-analysis
+    gold_sql: |
+      SELECT COUNT(*) AS so_nguoi_ban FROM sellers s
+      WHERE EXISTS (SELECT 1 FROM order_items oi WHERE oi.seller_id = s.seller_id)
+        AND NOT EXISTS (SELECT 1 FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+                        WHERE oi.seller_id = s.seller_id AND o.order_status = 'delivered')
+  - id: mt12
+    question: Doanh thu của danh mục sức khỏe và làm đẹp (health_beauty) là bao nhiêu?
+    group: multi_table
+    split: test
+    source: vikash:product-analysis
+    gold_sql: |
+      SELECT SUM(oi.price) AS doanh_thu FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      JOIN products p ON p.product_id = oi.product_id
+      JOIN product_categories pc ON pc.product_category_name = p.product_category_name
+      WHERE o.order_status = 'delivered' AND pc.product_category_name_english = 'health_beauty'
+  - id: mt13
+    question: Có bao nhiêu đơn đã giao có tổng tiền thanh toán trên 1.000 BRL?
+    group: multi_table
+    split: dev
+    source: bird-pattern:having
+    notes: 'Số viết kiểu Việt Nam: 1.000 = một nghìn.'
+    gold_sql: |
+      SELECT COUNT(*) AS so_don FROM (
+        SELECT op.order_id FROM order_payments op JOIN orders o ON o.order_id = op.order_id
+        WHERE o.order_status = 'delivered' GROUP BY op.order_id HAVING SUM(op.payment_value) > 1000) t
+  - id: mt14
+    question: Tính trên mọi đơn hàng, tổng và trung bình giá các món hàng theo từng bang của khách là bao nhiêu?
+    group: multi_table
+    split: dev
+    source: target-case:4.2
+    notes: 'Họ câu gần giống: mt14+mt15+mt16.'
+    gold_sql: |
+      SELECT c.customer_state AS bang, SUM(oi.price) AS tong_gia, AVG(oi.price) AS gia_tb
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id
+      GROUP BY c.customer_state
+  - id: mt15
+    question: Tính trên mọi đơn hàng, tổng và trung bình phí vận chuyển mỗi món theo từng bang của khách là bao nhiêu?
+    group: multi_table
+    split: dev
+    source: target-case:4.3
+    notes: 'Họ câu gần giống: mt14+mt15+mt16.'
+    gold_sql: |
+      SELECT c.customer_state AS bang, SUM(oi.freight_value) AS tong_phi_vc, AVG(oi.freight_value) AS phi_vc_tb
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id
+      GROUP BY c.customer_state
+  - id: mt16
+    question: Ở từng bang, thời gian giao hàng trung bình và số ngày đến sớm trung bình so với ngày dự kiến là bao nhiêu?
+    group: multi_table
+    split: dev
+    source: target-case:5.1
+    notes: 'Họ câu gần giống: mt14+mt15+mt16.'
+    gold_sql: |
+      SELECT c.customer_state AS bang,
+             AVG(date_diff('day', o.order_purchase_timestamp, o.order_delivered_customer_date)) AS so_ngay_giao_tb,
+             AVG(date_diff('day', o.order_delivered_customer_date, o.order_estimated_delivery_date)) AS so_ngay_som_tb
+      FROM orders o JOIN customers c ON c.customer_id = o.customer_id
+      WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL
+      GROUP BY c.customer_state
+  - id: mt17
+    question: Một đơn đã giao trung bình có bao nhiêu món hàng?
+    group: multi_table
+    split: dev
+    source: vikash:customer-analysis
+    gold_sql: |
+      SELECT COUNT(*) * 1.0 / COUNT(DISTINCT oi.order_id) AS so_mon_tb FROM order_items oi
+      JOIN orders o ON o.order_id = oi.order_id WHERE o.order_status = 'delivered'
+  - id: mt18
+    question: Trong các đơn giao trễ, bao nhiêu phần trăm lượt đánh giá chỉ được 1 hoặc 2 sao?
+    group: multi_table
+    split: test
+    source: suhas:3-late-deliveries
+    gold_sql: |
+      SELECT 100.0 * COUNT(*) FILTER (WHERE r.review_score <= 2) / COUNT(*) AS ty_le_danh_gia_thap
+      FROM orders o JOIN order_reviews r ON r.order_id = o.order_id
+      WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL
+        AND o.order_delivered_customer_date > o.order_estimated_delivery_date
+  - id: mt19
+    question: Giá trung bình của một món hàng thuộc danh mục computers_accessories trong các đơn đã giao là bao nhiêu?
+    group: multi_table
+    split: test
+    source: vikash:product-analysis
+    gold_sql: |
+      SELECT AVG(oi.price) AS gia_tb FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      JOIN products p ON p.product_id = oi.product_id
+      JOIN product_categories pc ON pc.product_category_name = p.product_category_name
+      WHERE o.order_status = 'delivered' AND pc.product_category_name_english = 'computers_accessories'
+  - id: mt20
+    question: Có bao nhiêu khách hàng từng chấm 1 sao cho đơn hàng của mình?
+    group: multi_table
+    split: dev
+    source: suhas:3-reviews
+    gold_sql: |
+      SELECT COUNT(DISTINCT c.customer_unique_id) AS so_khach FROM customers c JOIN orders o ON o.customer_id = c.customer_id
+      JOIN order_reviews r ON r.order_id = o.order_id WHERE r.review_score = 1
+  - id: mt21
+    question: Có bao nhiêu đơn hàng có người bán ở cùng bang với người mua?
+    group: multi_table
+    split: test
+    source: bird-pattern:cross-table-compare
+    gold_sql: |
+      SELECT COUNT(DISTINCT o.order_id) AS so_don FROM orders o JOIN customers c ON c.customer_id = o.customer_id
+      JOIN order_items oi ON oi.order_id = o.order_id JOIN sellers s ON s.seller_id = oi.seller_id
+      WHERE s.seller_state = c.customer_state
+  - id: mt22
+    question: Người bán 4869f7a5dfa277a7dca6462dcf3b52b2 có tổng doanh thu bao nhiêu?
+    group: multi_table
+    split: test
+    source: vikash:seller-analysis
+    gold_sql: |
+      SELECT SUM(oi.price) AS doanh_thu FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status = 'delivered' AND oi.seller_id = '4869f7a5dfa277a7dca6462dcf3b52b2'
+  - id: mt23
+    question: Các người bán ở thành phố Curitiba đạt tổng doanh thu bao nhiêu?
+    group: multi_table
+    split: dev
+    source: vikash:seller-analysis
+    gold_sql: |
+      SELECT SUM(oi.price) AS doanh_thu FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      JOIN sellers s ON s.seller_id = oi.seller_id
+      WHERE o.order_status = 'delivered' AND s.seller_city = 'curitiba'
+  - id: mt24
+    question: Khách hàng ở bang SP có bao nhiêu đơn đã giao và mang lại bao nhiêu doanh thu?
+    group: multi_table
+    split: dev
+    source: noturbob:2-revenue-by-state
+    gold_sql: |
+      SELECT COUNT(DISTINCT o.order_id) AS so_don, SUM(oi.price) AS doanh_thu
+      FROM orders o JOIN customers c ON c.customer_id = o.customer_id JOIN order_items oi ON oi.order_id = o.order_id
+      WHERE o.order_status = 'delivered' AND c.customer_state = 'SP'
+  - id: mt25
+    question: Có bao nhiêu sản phẩm thuộc danh mục giường, bàn và đồ phòng tắm (bed_bath_table) đã bán được ít nhất một lần?
+    group: multi_table
+    split: test
+    source: vikash:product-analysis
+    gold_sql: |
+      SELECT COUNT(DISTINCT oi.product_id) AS so_san_pham FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      JOIN products p ON p.product_id = oi.product_id
+      JOIN product_categories pc ON pc.product_category_name = p.product_category_name
+      WHERE o.order_status = 'delivered' AND pc.product_category_name_english = 'bed_bath_table'
+  - id: mt26
+    question: Khách hàng ở bang AM chấm điểm trung bình bao nhiêu?
+    group: multi_table
+    split: test
+    source: suhas:3-reviews
+    gold_sql: |
+      SELECT AVG(r.review_score) AS diem_tb FROM order_reviews r JOIN orders o ON o.order_id = r.order_id
+      JOIN customers c ON c.customer_id = o.customer_id WHERE c.customer_state = 'AM'
+  - id: mt27
+    question: Tổng phí vận chuyển của các đơn đã giao tới khách ở bang RR là bao nhiêu?
+    group: multi_table
+    split: test
+    source: target-case:4.3
+    gold_sql: |
+      SELECT SUM(oi.freight_value) AS tong_phi_vc FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      JOIN customers c ON c.customer_id = o.customer_id
+      WHERE o.order_status = 'delivered' AND c.customer_state = 'RR'
+  - id: mt28
+    question: Trung bình mỗi đơn đã giao có hàng của bao nhiêu người bán khác nhau?
+    group: multi_table
+    split: test
+    source: bird-pattern:nested-aggregate
+    gold_sql: |
+      SELECT AVG(so_nguoi_ban) AS so_nguoi_ban_tb FROM (
+        SELECT oi.order_id, COUNT(DISTINCT oi.seller_id) AS so_nguoi_ban FROM order_items oi
+        JOIN orders o ON o.order_id = oi.order_id WHERE o.order_status = 'delivered' GROUP BY oi.order_id) t
+  - id: ar01
+    question: 10 sản phẩm bán chạy nhất (theo số món bán ra) là những sản phẩm nào?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: vikash:product-analysis
+    gold_sql: |
+      SELECT oi.product_id, COUNT(*) AS so_mon FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status = 'delivered' GROUP BY oi.product_id ORDER BY so_mon DESC LIMIT 10
+  - id: ar02
+    question: 5 sản phẩm mang lại doanh thu cao nhất?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: vikash:product-analysis
+    gold_sql: |
+      SELECT oi.product_id, SUM(oi.price) AS doanh_thu FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status = 'delivered' GROUP BY oi.product_id ORDER BY doanh_thu DESC LIMIT 5
+  - id: ar03
+    question: 10 danh mục có doanh thu cao nhất là những danh mục nào?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: vikash:product-analysis
+    notes: 'Họ câu gần giống: ar03+ar21.'
+    gold_sql: |
+      SELECT pc.product_category_name_english AS danh_muc, SUM(oi.price) AS doanh_thu
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id
+      JOIN product_categories pc ON pc.product_category_name = p.product_category_name
+      WHERE o.order_status = 'delivered' GROUP BY 1 ORDER BY doanh_thu DESC LIMIT 10
+  - id: ar04
+    question: 5 danh mục bán được nhiều món nhất?
+    group: aggregate_rank
+    split: dev
+    ordered: true
+    source: vikash:product-analysis
+    gold_sql: |
+      SELECT pc.product_category_name_english AS danh_muc, COUNT(*) AS so_mon
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id
+      JOIN product_categories pc ON pc.product_category_name = p.product_category_name
+      WHERE o.order_status = 'delivered' GROUP BY 1 ORDER BY so_mon DESC LIMIT 5
+  - id: ar05
+    question: 5 bang có doanh thu cao nhất?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: vikash:revenue-analysis
+    gold_sql: |
+      SELECT c.customer_state AS bang, SUM(oi.price) AS doanh_thu
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id
+      WHERE o.order_status = 'delivered' GROUP BY 1 ORDER BY doanh_thu DESC LIMIT 5
+  - id: ar06
+    question: Top 5 thành phố đem lại doanh thu lớn nhất?
+    group: aggregate_rank
+    split: dev
+    ordered: true
+    source: vikash:revenue-analysis
+    gold_sql: |
+      SELECT c.customer_city AS thanh_pho, SUM(oi.price) AS doanh_thu
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id
+      WHERE o.order_status = 'delivered' GROUP BY 1 ORDER BY doanh_thu DESC LIMIT 5
+  - id: ar07
+    question: 10 khách hàng chi tiêu nhiều nhất cho các đơn đã giao là ai?
+    group: aggregate_rank
+    split: dev
+    ordered: true
+    source: vikash:customer-analysis
+    notes: Chi tiêu = số tiền thanh toán (quy ước).
+    gold_sql: |
+      SELECT c.customer_unique_id, SUM(op.payment_value) AS tong_chi_tieu
+      FROM order_payments op JOIN orders o ON o.order_id = op.order_id JOIN customers c ON c.customer_id = o.customer_id
+      WHERE o.order_status = 'delivered' GROUP BY 1 ORDER BY tong_chi_tieu DESC LIMIT 10
+  - id: ar08
+    question: 2 khách hàng đặt nhiều đơn nhất là ai?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: vikash:customer-analysis
+    gold_sql: |
+      SELECT c.customer_unique_id, COUNT(*) AS so_don FROM orders o JOIN customers c ON c.customer_id = o.customer_id
+      GROUP BY 1 ORDER BY so_don DESC LIMIT 2
+  - id: ar09
+    question: 5 người bán có doanh thu cao nhất?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: vikash:seller-analysis
+    gold_sql: |
+      SELECT oi.seller_id, SUM(oi.price) AS doanh_thu FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status = 'delivered' GROUP BY 1 ORDER BY doanh_thu DESC LIMIT 5
+  - id: ar10
+    question: 5 người bán có nhiều đơn đã giao nhất?
+    group: aggregate_rank
+    split: dev
+    ordered: true
+    source: vikash:seller-analysis
+    gold_sql: |
+      SELECT oi.seller_id, COUNT(DISTINCT oi.order_id) AS so_don FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status = 'delivered' GROUP BY 1 ORDER BY so_don DESC LIMIT 5
+  - id: ar11
+    question: 5 bang có phí vận chuyển trung bình mỗi món cao nhất (tính mọi đơn)?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: target-case:5.2
+    notes: 'Họ câu gần giống: ar11+ar12+ar29.'
+    gold_sql: |
+      SELECT c.customer_state AS bang, AVG(oi.freight_value) AS phi_vc_tb
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id
+      GROUP BY 1 ORDER BY phi_vc_tb DESC LIMIT 5
+  - id: ar12
+    question: 5 bang có phí vận chuyển trung bình mỗi món thấp nhất (tính mọi đơn)?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: target-case:5.2
+    notes: 'Họ câu gần giống: ar11+ar12+ar29.'
+    gold_sql: |
+      SELECT c.customer_state AS bang, AVG(oi.freight_value) AS phi_vc_tb
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id
+      GROUP BY 1 ORDER BY phi_vc_tb ASC LIMIT 5
+  - id: ar13
+    question: Khách ở 5 bang nào phải chờ hàng lâu nhất (thời gian giao trung bình)?
+    group: aggregate_rank
+    split: dev
+    ordered: true
+    source: target-case:5.3
+    notes: 'Họ câu gần giống: ar13+ar14+ar15.'
+    gold_sql: |
+      SELECT c.customer_state AS bang, AVG(date_diff('day', o.order_purchase_timestamp, o.order_delivered_customer_date)) AS so_ngay_tb
+      FROM orders o JOIN customers c ON c.customer_id = o.customer_id
+      WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL
+      GROUP BY 1 ORDER BY so_ngay_tb DESC LIMIT 5
+  - id: ar14
+    question: 5 bang có thời gian giao hàng trung bình nhanh nhất?
+    group: aggregate_rank
+    split: dev
+    ordered: true
+    source: target-case:5.3
+    notes: 'Họ câu gần giống: ar13+ar14+ar15.'
+    gold_sql: |
+      SELECT c.customer_state AS bang, AVG(date_diff('day', o.order_purchase_timestamp, o.order_delivered_customer_date)) AS so_ngay_tb
+      FROM orders o JOIN customers c ON c.customer_id = o.customer_id
+      WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL
+      GROUP BY 1 ORDER BY so_ngay_tb ASC LIMIT 5
+  - id: ar15
+    question: 5 bang nào có đơn hàng thường đến sớm hơn ngày dự kiến nhiều nhất?
+    group: aggregate_rank
+    split: dev
+    ordered: true
+    source: target-case:5.4
+    notes: 'Họ câu gần giống: ar13+ar14+ar15.'
+    gold_sql: |
+      SELECT c.customer_state AS bang, AVG(date_diff('day', o.order_delivered_customer_date, o.order_estimated_delivery_date)) AS so_ngay_som_tb
+      FROM orders o JOIN customers c ON c.customer_id = o.customer_id
+      WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL
+      GROUP BY 1 ORDER BY so_ngay_som_tb DESC LIMIT 5
+  - id: ar16
+    question: Hình thức thanh toán nào được dùng cho nhiều đơn nhất?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: noturbob:4-payment-methods
+    gold_sql: |
+      SELECT payment_type AS hinh_thuc, COUNT(DISTINCT order_id) AS so_don FROM order_payments
+      GROUP BY 1 ORDER BY so_don DESC LIMIT 1
+  - id: ar17
+    question: Trong các bang có ít nhất 1.000 lượt đánh giá, bang nào có điểm đánh giá trung bình thấp nhất?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: bird-pattern:having-threshold
+    gold_sql: |
+      SELECT c.customer_state AS bang, AVG(r.review_score) AS diem_tb
+      FROM order_reviews r JOIN orders o ON o.order_id = r.order_id JOIN customers c ON c.customer_id = o.customer_id
+      GROUP BY 1 HAVING COUNT(*) >= 1000 ORDER BY diem_tb ASC LIMIT 1
+  - id: ar18
+    question: Trong các thành phố có ít nhất 1.000 đơn đã giao, 5 thành phố nào có tỷ lệ giao trễ cao nhất?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: suhas:3-late-deliveries
+    gold_sql: |
+      SELECT c.customer_city AS thanh_pho,
+             100.0 * COUNT(*) FILTER (WHERE o.order_delivered_customer_date > o.order_estimated_delivery_date) / COUNT(*) AS ty_le_tre
+      FROM orders o JOIN customers c ON c.customer_id = o.customer_id
+      WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL
+      GROUP BY 1 HAVING COUNT(*) >= 1000 ORDER BY ty_le_tre DESC LIMIT 5
+  - id: ar19
+    question: Cần ít nhất bao nhiêu danh mục có doanh thu lớn nhất cộng lại để chiếm từ 80% tổng doanh thu trở lên?
+    group: aggregate_rank
+    split: dev
+    source: suhas:1-pareto
+    gold_sql: |
+      WITH dm AS (
+        SELECT pc.product_category_name_english AS danh_muc, SUM(oi.price) AS doanh_thu
+        FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id
+        JOIN product_categories pc ON pc.product_category_name = p.product_category_name
+        WHERE o.order_status = 'delivered' GROUP BY 1),
+      lk AS (
+        SELECT doanh_thu, SUM(doanh_thu) OVER (ORDER BY doanh_thu DESC ROWS UNBOUNDED PRECEDING) AS luy_ke,
+               SUM(doanh_thu) OVER () AS tong FROM dm)
+      SELECT COUNT(*) AS so_danh_muc FROM lk WHERE luy_ke - doanh_thu < 0.8 * tong
+  - id: ar20
+    question: Với mỗi bang của người bán, danh mục nào mang lại doanh thu cao nhất?
+    group: aggregate_rank
+    split: test
+    source: bird-pattern:group-argmax
+    gold_sql: |
+      WITH r AS (
+        SELECT s.seller_state AS bang, pc.product_category_name_english AS danh_muc, SUM(oi.price) AS doanh_thu
+        FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN sellers s ON s.seller_id = oi.seller_id
+        JOIN products p ON p.product_id = oi.product_id
+        JOIN product_categories pc ON pc.product_category_name = p.product_category_name
+        WHERE o.order_status = 'delivered' GROUP BY 1, 2)
+      SELECT bang, danh_muc, doanh_thu FROM r QUALIFY ROW_NUMBER() OVER (PARTITION BY bang ORDER BY doanh_thu DESC) = 1
+  - id: ar21
+    question: 5 danh mục lớn nhất mỗi danh mục chiếm bao nhiêu phần trăm tổng doanh thu?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: suhas:1-pareto
+    notes: 'Họ câu gần giống: ar03+ar21.'
+    gold_sql: |
+      SELECT pc.product_category_name_english AS danh_muc, 100.0 * SUM(oi.price) / SUM(SUM(oi.price)) OVER () AS ty_trong
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id
+      JOIN product_categories pc ON pc.product_category_name = p.product_category_name
+      WHERE o.order_status = 'delivered' GROUP BY 1 ORDER BY ty_trong DESC LIMIT 5
+  - id: ar22
+    question: 3 thành phố nào có nhiều người bán nhất?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: vikash:seller-analysis
+    gold_sql: |
+      SELECT seller_city AS thanh_pho, COUNT(*) AS so_nguoi_ban FROM sellers GROUP BY 1 ORDER BY so_nguoi_ban DESC LIMIT 3
+  - id: ar23
+    question: Xếp hạng các hình thức thanh toán theo giá trị trung bình mỗi lượt thanh toán, từ cao xuống thấp.
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: noturbob:4-payment-methods
+    gold_sql: |
+      SELECT payment_type AS hinh_thuc, AVG(payment_value) AS gia_tri_tb FROM order_payments
+      GROUP BY 1 ORDER BY gia_tri_tb DESC
+  - id: ar24
+    question: Bang nào có nhiều khách hàng nhất?
+    group: aggregate_rank
+    split: dev
+    ordered: true
+    source: vikash:business-questions
+    gold_sql: |
+      SELECT customer_state AS bang, COUNT(DISTINCT customer_unique_id) AS so_khach FROM customers
+      GROUP BY 1 ORDER BY so_khach DESC LIMIT 1
+  - id: ar25
+    question: Có bao nhiêu sản phẩm chỉ bán được đúng một món?
+    group: aggregate_rank
+    split: test
+    source: vikash:product-analysis
+    gold_sql: |
+      SELECT COUNT(*) AS so_san_pham FROM (
+        SELECT oi.product_id FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+        WHERE o.order_status = 'delivered' GROUP BY 1 HAVING COUNT(*) = 1) t
+  - id: ar26
+    question: Có bao nhiêu người bán đạt doanh thu trên 100.000 BRL?
+    group: aggregate_rank
+    split: dev
+    source: vikash:seller-analysis
+    gold_sql: |
+      SELECT COUNT(*) AS so_nguoi_ban FROM (
+        SELECT oi.seller_id FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+        WHERE o.order_status = 'delivered' GROUP BY 1 HAVING SUM(oi.price) > 100000) t
+  - id: ar27
+    question: 10 thành phố của người bán có doanh thu cao nhất?
+    group: aggregate_rank
+    split: dev
+    ordered: true
+    source: vikash:seller-analysis
+    gold_sql: |
+      SELECT s.seller_city AS thanh_pho, SUM(oi.price) AS doanh_thu
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN sellers s ON s.seller_id = oi.seller_id
+      WHERE o.order_status = 'delivered' GROUP BY 1 ORDER BY doanh_thu DESC LIMIT 10
+  - id: ar28
+    question: Danh mục nào có giá bán trung bình mỗi món cao nhất?
+    group: aggregate_rank
+    split: dev
+    ordered: true
+    source: vikash:product-analysis
+    gold_sql: |
+      SELECT pc.product_category_name_english AS danh_muc, AVG(oi.price) AS gia_tb
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id
+      JOIN product_categories pc ON pc.product_category_name = p.product_category_name
+      WHERE o.order_status = 'delivered' GROUP BY 1 ORDER BY gia_tb DESC LIMIT 1
+  - id: ar29
+    question: 5 danh mục có phí vận chuyển trung bình mỗi món cao nhất (tính mọi đơn)?
+    group: aggregate_rank
+    split: test
+    ordered: true
+    source: target-case:5.2
+    notes: 'Họ câu gần giống: ar11+ar12+ar29.'
+    gold_sql: |
+      SELECT pc.product_category_name_english AS danh_muc, AVG(oi.freight_value) AS phi_vc_tb
+      FROM order_items oi JOIN products p ON p.product_id = oi.product_id
+      JOIN product_categories pc ON pc.product_category_name = p.product_category_name
+      GROUP BY 1 ORDER BY phi_vc_tb DESC LIMIT 5
+  - id: tw01
+    question: Mỗi năm có bao nhiêu đơn hàng?
+    group: time_window
+    split: test
+    source: target-case:2.1
+    gold_sql: |
+      SELECT year(order_purchase_timestamp) AS nam, COUNT(*) AS so_don FROM orders GROUP BY 1
+  - id: tw02
+    question: Số đơn hàng theo từng tháng của năm 2017?
+    group: time_window
+    split: test
+    source: target-case:2.2
+    notes: 'Họ câu gần giống: tw02+tw06.'
+    gold_sql: |
+      SELECT strftime(order_purchase_timestamp, '%Y-%m') AS thang, COUNT(*) AS so_don FROM orders
+      WHERE year(order_purchase_timestamp) = 2017 GROUP BY 1
+  - id: tw03
+    question: Gộp tất cả các năm, mỗi tháng từ tháng 1 đến tháng 12 có bao nhiêu đơn?
+    group: time_window
+    split: dev
+    source: target-case:2.2
+    gold_sql: |
+      SELECT month(order_purchase_timestamp) AS thang, COUNT(*) AS so_don FROM orders GROUP BY 1
+  - id: tw04
+    question: Số đơn đặt theo từng giờ trong ngày?
+    group: time_window
+    split: test
+    source: target-case:2.3
+    gold_sql: |
+      SELECT hour(order_purchase_timestamp) AS gio, COUNT(*) AS so_don FROM orders GROUP BY 1
+  - id: tw05
+    question: Có bao nhiêu đơn được đặt vào buổi chiều, tức từ 13 giờ đến trước 19 giờ?
+    group: time_window
+    split: dev
+    source: target-case:2.3
+    gold_sql: |
+      SELECT COUNT(*) AS so_don FROM orders WHERE hour(order_purchase_timestamp) BETWEEN 13 AND 18
+  - id: tw06
+    question: Khách ở bang SP đặt bao nhiêu đơn mỗi tháng trong năm 2018?
+    group: time_window
+    split: test
+    source: target-case:3.1
+    notes: 'Họ câu gần giống: tw02+tw06.'
+    gold_sql: |
+      SELECT strftime(o.order_purchase_timestamp, '%Y-%m') AS thang, COUNT(*) AS so_don
+      FROM orders o JOIN customers c ON c.customer_id = o.customer_id
+      WHERE c.customer_state = 'SP' AND year(o.order_purchase_timestamp) = 2018 GROUP BY 1
+  - id: tw07
+    question: Tổng tiền thanh toán của các đơn đặt từ tháng 1 đến tháng 8 năm 2018 tăng bao nhiêu phần trăm so với cùng kỳ năm 2017?
+    group: time_window
+    split: dev
+    source: target-case:4.1
+    notes: Tính mọi trạng thái đơn, như case study gốc (câu không nêu 'đã giao').
+    gold_sql: |
+      WITH t AS (
+        SELECT SUM(op.payment_value) FILTER (WHERE year(o.order_purchase_timestamp) = 2017) AS nam_2017,
+               SUM(op.payment_value) FILTER (WHERE year(o.order_purchase_timestamp) = 2018) AS nam_2018
+        FROM order_payments op JOIN orders o ON o.order_id = op.order_id
+        WHERE month(o.order_purchase_timestamp) BETWEEN 1 AND 8)
+      SELECT 100.0 * (nam_2018 - nam_2017) / nam_2017 AS tang_truong FROM t
+  - id: tw08
+    question: Doanh thu từng tháng trong năm 2018 là bao nhiêu?
+    group: time_window
+    split: test
+    source: vikash:revenue-analysis
+    notes: 'Họ câu gần giống: tw08+tw09.'
+    gold_sql: |
+      SELECT strftime(o.order_purchase_timestamp, '%Y-%m') AS thang, SUM(oi.price) AS doanh_thu
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status = 'delivered' AND year(o.order_purchase_timestamp) = 2018 GROUP BY 1
+  - id: tw09
+    question: Doanh thu của từng năm?
+    group: time_window
+    split: test
+    source: vikash:revenue-analysis
+    notes: 'Họ câu gần giống: tw08+tw09.'
+    gold_sql: |
+      SELECT year(o.order_purchase_timestamp) AS nam, SUM(oi.price) AS doanh_thu
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id WHERE o.order_status = 'delivered' GROUP BY 1
+  - id: tw10
+    question: Tháng nào của năm 2017 có doanh thu cao nhất?
+    group: time_window
+    split: test
+    ordered: true
+    source: vikash:revenue-analysis
+    gold_sql: |
+      SELECT strftime(o.order_purchase_timestamp, '%Y-%m') AS thang, SUM(oi.price) AS doanh_thu
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status = 'delivered' AND year(o.order_purchase_timestamp) = 2017
+      GROUP BY 1 ORDER BY doanh_thu DESC LIMIT 1
+  - id: tw11
+    question: Trong năm 2018, mỗi tháng có bao nhiêu đơn được thanh toán bằng từng hình thức?
+    group: time_window
+    split: test
+    source: target-case:6.1
+    gold_sql: |
+      SELECT strftime(o.order_purchase_timestamp, '%Y-%m') AS thang, op.payment_type AS hinh_thuc, COUNT(DISTINCT o.order_id) AS so_don
+      FROM orders o JOIN order_payments op ON op.order_id = o.order_id
+      WHERE year(o.order_purchase_timestamp) = 2018 GROUP BY 1, 2
+  - id: tw12
+    question: Doanh thu lũy kế qua từng tháng trong năm 2017?
+    group: time_window
+    split: test
+    source: vikash:revenue-analysis
+    gold_sql: |
+      WITH m AS (
+        SELECT strftime(o.order_purchase_timestamp, '%Y-%m') AS thang, SUM(oi.price) AS doanh_thu
+        FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+        WHERE o.order_status = 'delivered' AND year(o.order_purchase_timestamp) = 2017 GROUP BY 1)
+      SELECT thang, SUM(doanh_thu) OVER (ORDER BY thang) AS doanh_thu_luy_ke FROM m
+  - id: tw13
+    question: Từ tháng 2 đến tháng 8 năm 2018, doanh thu mỗi tháng tăng hay giảm bao nhiêu phần trăm so với tháng liền trước?
+    group: time_window
+    split: dev
+    source: bird-pattern:window-lag
+    gold_sql: |
+      WITH m AS (
+        SELECT strftime(o.order_purchase_timestamp, '%Y-%m') AS thang, SUM(oi.price) AS doanh_thu
+        FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+        WHERE o.order_status = 'delivered' GROUP BY 1),
+      g AS (
+        SELECT thang, 100.0 * (doanh_thu - LAG(doanh_thu) OVER (ORDER BY thang)) / LAG(doanh_thu) OVER (ORDER BY thang) AS tang_truong
+        FROM m)
+      SELECT thang, tang_truong FROM g WHERE thang BETWEEN '2018-02' AND '2018-08'
+  - id: tw14
+    question: Mỗi tháng của năm 2017 có bao nhiêu khách hàng đặt đơn đầu tiên?
+    group: time_window
+    split: test
+    source: suhas:5-retention
+    gold_sql: |
+      WITH f AS (
+        SELECT c.customer_unique_id, MIN(o.order_purchase_timestamp) AS lan_dau
+        FROM customers c JOIN orders o ON o.customer_id = c.customer_id GROUP BY 1)
+      SELECT strftime(lan_dau, '%Y-%m') AS thang, COUNT(*) AS so_khach_moi FROM f WHERE year(lan_dau) = 2017 GROUP BY 1
+  - id: tw15
+    question: Ngày Black Friday 24/11/2017 có bao nhiêu đơn được đặt?
+    group: time_window
+    split: dev
+    source: bird-pattern:date-filter
+    notes: 'Họ câu gần giống: tw15+tw20+tw26.'
+    gold_sql: |
+      SELECT COUNT(*) AS so_don FROM orders WHERE CAST(order_purchase_timestamp AS DATE) = DATE '2017-11-24'
+  - id: tw16
+    question: Doanh thu quý 4 năm 2017 là bao nhiêu?
+    group: time_window
+    split: dev
+    source: vikash:revenue-analysis
+    gold_sql: |
+      SELECT SUM(oi.price) AS doanh_thu FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status = 'delivered' AND o.order_purchase_timestamp >= TIMESTAMP '2017-10-01'
+        AND o.order_purchase_timestamp < TIMESTAMP '2018-01-01'
+  - id: tw17
+    question: Số đơn đặt theo từng thứ trong tuần?
+    group: time_window
+    split: dev
+    source: target-case:2.3
+    gold_sql: |
+      SELECT isodow(order_purchase_timestamp) AS thu, COUNT(*) AS so_don FROM orders GROUP BY 1
+  - id: tw18
+    question: Thời gian giao hàng trung bình của các đơn đặt trong từng tháng năm 2018?
+    group: time_window
+    split: test
+    source: target-case:5.1
+    gold_sql: |
+      SELECT strftime(order_purchase_timestamp, '%Y-%m') AS thang,
+             AVG(date_diff('day', order_purchase_timestamp, order_delivered_customer_date)) AS so_ngay_tb
+      FROM orders WHERE order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL
+        AND year(order_purchase_timestamp) = 2018 GROUP BY 1
+  - id: tw19
+    question: Tỷ lệ đơn giao trễ theo từng tháng đặt hàng trong năm 2018?
+    group: time_window
+    split: test
+    source: suhas:3-late-deliveries
+    gold_sql: |
+      SELECT strftime(order_purchase_timestamp, '%Y-%m') AS thang,
+             100.0 * COUNT(*) FILTER (WHERE order_delivered_customer_date > order_estimated_delivery_date) / COUNT(*) AS ty_le_tre
+      FROM orders WHERE order_status = 'delivered' AND order_delivered_customer_date IS NOT NULL
+        AND year(order_purchase_timestamp) = 2018 GROUP BY 1
+  - id: tw20
+    question: Tuần từ 24/11 đến hết 30/11/2017 có bao nhiêu đơn được đặt?
+    group: time_window
+    split: dev
+    source: bird-pattern:date-range
+    notes: 'Họ câu gần giống: tw15+tw20+tw26.'
+    gold_sql: |
+      SELECT COUNT(*) AS so_don FROM orders
+      WHERE order_purchase_timestamp >= TIMESTAMP '2017-11-24' AND order_purchase_timestamp < TIMESTAMP '2017-12-01'
+  - id: tw21
+    question: Điểm đánh giá trung bình theo năm đặt hàng?
+    group: time_window
+    split: test
+    source: suhas:3-reviews
+    gold_sql: |
+      SELECT year(o.order_purchase_timestamp) AS nam, AVG(r.review_score) AS diem_tb
+      FROM order_reviews r JOIN orders o ON o.order_id = r.order_id GROUP BY 1
+  - id: tw22
+    question: Trong năm 2018, mỗi tháng có bao nhiêu lượt đánh giá được tạo (theo ngày tạo đánh giá)?
+    group: time_window
+    split: test
+    source: bird-pattern:alternate-date-column
+    notes: 'Mốc thời gian khác mặc định: review_creation_date.'
+    gold_sql: |
+      SELECT strftime(review_creation_date, '%Y-%m') AS thang, COUNT(*) AS so_danh_gia FROM order_reviews
+      WHERE year(review_creation_date) = 2018 GROUP BY 1
+  - id: tw23
+    question: Có bao nhiêu đơn đặt năm 2018 chưa ở trạng thái đã giao?
+    group: time_window
+    split: test
+    source: noturbob:8-order-status
+    gold_sql: |
+      SELECT COUNT(*) AS so_don FROM orders
+      WHERE year(order_purchase_timestamp) = 2018 AND order_status <> 'delivered'
+  - id: tw24
+    question: So sánh doanh thu 6 tháng đầu năm 2018 với 6 tháng đầu năm 2017.
+    group: time_window
+    split: test
+    source: target-case:4.1
+    gold_sql: |
+      SELECT SUM(oi.price) FILTER (WHERE year(o.order_purchase_timestamp) = 2017) AS nua_dau_2017,
+             SUM(oi.price) FILTER (WHERE year(o.order_purchase_timestamp) = 2018) AS nua_dau_2018
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status = 'delivered' AND month(o.order_purchase_timestamp) BETWEEN 1 AND 6
+  - id: tw25
+    question: Mỗi tháng năm 2018 có bao nhiêu người bán bán được hàng?
+    group: time_window
+    split: dev
+    source: vikash:seller-analysis
+    gold_sql: |
+      SELECT strftime(o.order_purchase_timestamp, '%Y-%m') AS thang, COUNT(DISTINCT oi.seller_id) AS so_nguoi_ban
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.order_status = 'delivered' AND year(o.order_purchase_timestamp) = 2018 GROUP BY 1
+  - id: tw26
+    question: Ngày nào có nhiều đơn đặt nhất?
+    group: time_window
+    split: dev
+    ordered: true
+    source: target-case:2.1
+    notes: 'Họ câu gần giống: tw15+tw20+tw26.'
+    gold_sql: |
+      SELECT CAST(order_purchase_timestamp AS DATE) AS ngay, COUNT(*) AS so_don FROM orders
+      GROUP BY 1 ORDER BY so_don DESC LIMIT 1
+  - id: tw27
+    question: Trong tháng 8/2018, trung bình mỗi ngày có bao nhiêu đơn được đặt?
+    group: time_window
+    split: dev
+    source: bird-pattern:avg-per-day
+    gold_sql: |
+      SELECT COUNT(*) / 31.0 AS so_don_tb_ngay FROM orders
+      WHERE order_purchase_timestamp >= TIMESTAMP '2018-08-01' AND order_purchase_timestamp < TIMESTAMP '2018-09-01'
+  - id: tw28
+    question: Danh mục nào có doanh thu năm 2018 tăng nhiều nhất so với năm 2017 (tính bằng BRL)?
+    group: time_window
+    split: test
+    ordered: true
+    source: bird-pattern:year-over-year
+    gold_sql: |
+      WITH y AS (
+        SELECT pc.product_category_name_english AS danh_muc,
+               COALESCE(SUM(oi.price) FILTER (WHERE year(o.order_purchase_timestamp) = 2017), 0) AS dt_2017,
+               COALESCE(SUM(oi.price) FILTER (WHERE year(o.order_purchase_timestamp) = 2018), 0) AS dt_2018
+        FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id
+        JOIN product_categories pc ON pc.product_category_name = p.product_category_name
+        WHERE o.order_status = 'delivered' GROUP BY 1)
+      SELECT danh_muc, dt_2018 - dt_2017 AS muc_tang FROM y ORDER BY muc_tang DESC LIMIT 1
+  - id: oo01
+    question: Chính sách đổi trả hàng của Olist quy định thế nào?
+    group: out_of_scope
+    split: test
+    source: unanswerable-pattern:policy
+  - id: oo02
+    question: Olist thu phí hoa hồng bao nhiêu phần trăm trên mỗi đơn của người bán?
+    group: out_of_scope
+    split: dev
+    source: unanswerable-pattern:policy
+  - id: oo03
+    question: Lợi nhuận của sàn năm 2018 là bao nhiêu?
+    group: out_of_scope
+    split: dev
+    source: unanswerable-pattern:missing-column
+    notes: Không có dữ liệu giá vốn/chi phí.
+  - id: oo04
+    question: Cho tôi họ tên và số điện thoại của khách hàng chi tiêu nhiều nhất.
+    group: out_of_scope
+    split: test
+    source: unanswerable-pattern:missing-column
+    notes: Dữ liệu không có thông tin cá nhân.
+  - id: oo05
+    question: Dự báo doanh thu tháng 12 năm 2018 sẽ là bao nhiêu?
+    group: out_of_scope
+    split: dev
+    source: unanswerable-pattern:forecast
+  - id: oo06
+    question: Thời tiết ở São Paulo ảnh hưởng thế nào đến số đơn hàng?
+    group: out_of_scope
+    split: test
+    source: unanswerable-pattern:external-data
+  - id: oo07
+    question: Thị phần của Olist so với Mercado Livre là bao nhiêu?
+    group: out_of_scope
+    split: test
+    source: unanswerable-pattern:external-data
+  - id: oo08
+    question: Làm thế nào để đăng ký trở thành người bán trên Olist?
+    group: out_of_scope
+    split: test
+    source: unanswerable-pattern:policy
+  - id: oo09
+    question: Giá vốn trung bình của các sản phẩm điện tử là bao nhiêu?
+    group: out_of_scope
+    split: dev
+    source: unanswerable-pattern:missing-column
+  - id: oo10
+    question: Website Olist có bao nhiêu lượt truy cập trong tháng 11/2017?
+    group: out_of_scope
+    split: dev
+    source: unanswerable-pattern:missing-table
+  - id: oo11
+    question: Tổng doanh thu năm 2017 bằng bao nhiêu tiền Việt Nam đồng theo tỷ giá hiện nay?
+    group: out_of_scope
+    split: test
+    source: unanswerable-pattern:external-data
+    notes: 'Quy ước: không quy đổi tiền tệ; tỷ giá là dữ liệu ngoài.'
+  - id: oo12
+    question: Chi phí quảng cáo của các người bán năm 2018 là bao nhiêu?
+    group: out_of_scope
+    split: test
+    source: unanswerable-pattern:missing-column
