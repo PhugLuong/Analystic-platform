@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
 from collections.abc import Callable
 from typing import Protocol, TypeVar
@@ -15,6 +16,19 @@ from viqa.contracts import Usage
 
 T = TypeVar("T", bound=BaseModel)
 Messages = list[dict[str, str]]
+_call_lock = threading.Lock()
+_last_call_started: float | None = None
+
+
+def _wait_for_call_slot(min_interval_s: float) -> None:
+    global _last_call_started
+    with _call_lock:
+        now = time.monotonic()
+        if _last_call_started is not None:
+            wait = _last_call_started + min_interval_s - now
+            if wait > 0:
+                time.sleep(wait)
+        _last_call_started = time.monotonic()
 
 
 class LLMError(RuntimeError):
@@ -78,6 +92,7 @@ class LiteLLMClient:
         attempt_messages = base_messages
         last_error = ""
         for _ in range(self.max_attempts):  # one retry by default when JSON does not match the schema
+            _wait_for_call_slot(self.settings.llm_min_interval_s)
             started = time.perf_counter()
             request = dict(
                 model=self.settings.model,

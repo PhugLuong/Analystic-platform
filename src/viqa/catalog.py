@@ -67,7 +67,8 @@ class Catalog:
                                     primary_key=list(meta.get("primary_key", [])),
                                     description_vi=meta.get("description_vi", "")))
         fks = [ForeignKey(**fk) for fk in self.manifest.get("foreign_keys", [])]
-        return SchemaContext(tables=tables, foreign_keys=fks)
+        conventions = list(self.manifest.get("conventions_vi", []))
+        return SchemaContext(tables=tables, foreign_keys=fks, conventions=conventions)
 
     def _samples(self, table: str, column: str) -> list[Any]:
         if self.samples_per_column <= 0:

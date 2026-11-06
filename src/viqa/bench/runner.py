@@ -174,6 +174,7 @@ def run_benchmark(
     resume: bool = False,
     provider_retries: int = 2,
     sleep_between_s: float = 0.0,
+    retry_wait_s: float = 0.0,
 ) -> dict[str, Any]:
     issues = check_gold(cases, catalog, settings)
     if issues:
@@ -207,6 +208,8 @@ def run_benchmark(
         for retry_round in range(provider_retries + 1):
             if not pending:
                 break
+            if retry_round >= 1 and retry_wait_s > 0:
+                time.sleep(retry_wait_s * retry_round)
             next_pending: list[BenchCase] = []
             for item in pending:
                 attempts[item.id] += 1

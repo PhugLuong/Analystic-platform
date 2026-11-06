@@ -48,8 +48,9 @@ class Pipeline:
         question = answer.question
         schema = self.catalog.schema_context()
         yield Event(type="schema", payload={"tables": sorted(schema.table_names())})
+        model_schema = schema if self.settings.prompt_conventions else schema.model_copy(update={"conventions": []})
 
-        candidate, usage = generate_sql(self.llm, question, schema, answer.plan)
+        candidate, usage = generate_sql(self.llm, question, model_schema, answer.plan)
         answer.usage.add(usage)
         sql, stage = candidate.sql, "initial"
         for attempt_no in range(self.settings.max_repairs + 1):
@@ -71,6 +72,6 @@ class Pipeline:
                 answer.error = result.error
                 yield Event(type="error", payload={"message": result.error})
                 return
-            candidate, usage = repair_sql(self.llm, question, schema, sql, result.error)
+            candidate, usage = repair_sql(self.llm, question, model_schema, sql, result.error)
             answer.usage.add(usage)
             sql, stage = candidate.sql, "repair"

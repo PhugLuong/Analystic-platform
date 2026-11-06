@@ -78,7 +78,7 @@ def test_build_meta_sanitizes_api_base_and_never_contains_key(monkeypatch, tmp_p
     for path in (cases, database, manifest):
         path.write_text("x", encoding="utf-8")
     args = argparse.Namespace(
-        llm="oracle", cases=str(cases), db=str(database), manifest=str(manifest), split="dev"
+        llm="oracle", cases=str(cases), db=str(database), manifest=str(manifest), split="dev", retry_wait=20.0
     )
     settings = Settings(
         api_base="https://u:p@host:8000/v1?x=1",
@@ -90,6 +90,9 @@ def test_build_meta_sanitizes_api_base_and_never_contains_key(monkeypatch, tmp_p
     serialized = json.dumps(meta)
     assert meta["api_base"] == "https://host:8000"
     assert meta["json_mode"] == "prompt"
+    assert meta["prompt_conventions"] is True
+    assert meta["llm_min_interval_s"] == 0.0
+    assert meta["retry_wait_s"] == 20.0
     assert meta["settings"]["api_base"] == "https://host:8000"
     assert "u:p" not in serialized and "/v1" not in serialized
     assert "sk-test-SECRET" not in serialized
