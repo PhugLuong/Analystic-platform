@@ -60,6 +60,12 @@ def test_model_registry_validates_availability_settings_and_public_shape(monkeyp
         ModelRegistry.load(duplicate_path)
 
 
+def test_repository_mistral_model_uses_json_schema():
+    registry = ModelRegistry.load("config/models.yaml")
+
+    assert registry.settings_for("mistral-small-3.2", Settings()).json_mode == "json_schema"
+
+
 def test_result_store_limits_sessions_results_and_is_thread_safe():
     store = ResultStore(max_sessions=50, max_results=100)
     first = store.create_session()
