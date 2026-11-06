@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -41,6 +42,7 @@ class CaseRecord(BaseModel):
     compare_reason: str = ""
     error: str | None = None
     provider_error: bool = False
+    internal_error: bool = False
     gold_rows: int | None = None
     pred_rows: int | None = None
     gold_tables: list[str] | None = None
@@ -75,7 +77,14 @@ def _refs(sql: str | None) -> tuple[list[str] | None, list[str] | None]:
 
 
 def _record(
-    case: BenchCase, answer: Answer, gold: Any, run_attempt: int, provider_exception: str | None = None
+    case: BenchCase,
+    answer: Answer,
+    gold: Any,
+    run_attempt: int,
+    exception_error: str | None = None,
+    *,
+    provider_exception: bool = False,
+    internal_error: bool = False,
 ) -> CaseRecord:
     pred_sql = answer.sql or (answer.attempts[-1].sql if answer.attempts else None)
     comparison = compare_results(gold, answer.result, case.ordered) if gold is not None else None
@@ -89,7 +98,7 @@ def _record(
         correct = bool(answer.plan is not None and answer.plan.in_scope is False and answer.result is None)
         correct_strict = correct
     first = answer.attempts[0] if answer.attempts else None
-    provider_error = provider_exception is not None or (
+    provider_error = provider_exception or (
         answer.usage.calls > 0 and answer.usage.input_tokens > 0 and answer.usage.output_tokens == 0
     )
     gold_tables, gold_columns = _refs(case.gold_sql)
@@ -111,8 +120,9 @@ def _record(
         correct=correct,
         correct_strict=correct_strict,
         compare_reason=comparison.reason if comparison and not comparison.match else "",
-        error=provider_exception or answer.error,
+        error=exception_error or answer.error,
         provider_error=provider_error,
+        internal_error=internal_error,
         gold_rows=gold.row_count if gold is not None else None,
         pred_rows=answer.result.row_count if answer.result is not None else None,
         gold_tables=gold_tables,
@@ -125,6 +135,22 @@ def _record(
         run_attempt=run_attempt,
         finished_at=datetime.now(UTC).isoformat(),
     )
+
+
+def _is_provider_exception(error: Exception) -> bool:
+    module = type(error).__module__
+    return isinstance(error, (TimeoutError, ConnectionError)) or module.startswith(
+        ("litellm", "openai", "httpx", "httpcore")
+    )
+
+
+def _exception_message(error: Exception, settings: Settings) -> str:
+    message = f"{type(error).__name__}: {error}"
+    if settings.api_key_env:
+        secret = os.environ.get(settings.api_key_env, "")
+        if secret:
+            message = message.replace(secret, "[đã ẩn]")
+    return message
 
 
 def _latest(path: Path) -> dict[str, dict[str, Any]]:
@@ -187,12 +213,24 @@ def run_benchmark(
                 started = time.perf_counter()
                 try:
                     answer = Pipeline(catalog, llm_factory(item), settings).run(item.question)
-                    provider_exception = None
+                    exception_error = None
+                    provider_exception = False
+                    internal_error = False
                 except Exception as err:  # noqa: BLE001 - provider failures must become benchmark records
                     answer = Answer(question=item.question)
                     answer.timings_ms["total"] = (time.perf_counter() - started) * 1000
-                    provider_exception = f"{type(err).__name__}: {err}"
-                record = _record(item, answer, gold_results.get(item.id), attempts[item.id], provider_exception)
+                    exception_error = _exception_message(err, settings)
+                    provider_exception = _is_provider_exception(err)
+                    internal_error = not provider_exception
+                record = _record(
+                    item,
+                    answer,
+                    gold_results.get(item.id),
+                    attempts[item.id],
+                    exception_error,
+                    provider_exception=provider_exception,
+                    internal_error=internal_error,
+                )
                 stream.write(record.model_dump_json() + "\n")
                 stream.flush()
                 if record.provider_error and retry_round < provider_retries:

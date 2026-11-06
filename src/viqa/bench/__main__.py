@@ -11,6 +11,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from viqa.bench.cases import load_cases
 from viqa.bench.gold import check_gold
@@ -53,6 +54,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--split", choices=["dev", "test", "all"], default="dev")
     run.add_argument("--llm", choices=["litellm", "oracle"], default="litellm")
     run.add_argument("--model")
+    run.add_argument("--json-mode", choices=["json_schema", "json_object", "prompt"])
     run.add_argument("--limit", type=int)
     run.add_argument("--ids")
     run.add_argument("--run-id")
@@ -78,13 +80,18 @@ def _configure_console() -> None:
 
 def _build_meta(args: argparse.Namespace, settings: Settings, cases: list[Any], run_id: str) -> dict[str, Any]:
     prompt_hashes = {path.name: _hash(path) for path in sorted(Path("src/viqa/prompts").glob("*.md"))}
+    api_base = _api_base_host(settings.api_base)
+    safe_settings = dataclasses.asdict(settings)
+    safe_settings["api_base"] = api_base
     return {
         "run_id": run_id,
         "created_at": datetime.now(UTC).isoformat(),
         "git_commit": _git(["git", "rev-parse", "HEAD"]),
         "git_dirty": bool(_git(["git", "status", "--porcelain"])),
         "model": settings.model,
-        "settings": dataclasses.asdict(settings),
+        "settings": safe_settings,
+        "api_base": api_base,
+        "json_mode": settings.json_mode,
         "llm_mode": args.llm,
         "cases_file": str(Path(args.cases).resolve()),
         "cases_sha256": _hash(args.cases),
@@ -99,6 +106,20 @@ def _build_meta(args: argparse.Namespace, settings: Settings, cases: list[Any], 
         "sqlglot": _version("sqlglot"),
         "litellm": _version("litellm"),
     }
+
+
+def _api_base_host(value: str) -> str:
+    if not value:
+        return ""
+    parsed = urlsplit(value)
+    if not parsed.scheme or not parsed.hostname:
+        return ""
+    host = f"[{parsed.hostname}]" if ":" in parsed.hostname else parsed.hostname
+    try:
+        port = f":{parsed.port}" if parsed.port is not None else ""
+    except ValueError:
+        port = ""
+    return f"{parsed.scheme}://{host}{port}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -129,6 +150,13 @@ def main(argv: list[str] | None = None) -> int:
         manifest = load_manifest(args.manifest)
         catalog = Catalog(args.db, manifest=manifest)
         try:
+            if args.command == "run" and args.llm == "litellm":
+                try:
+                    from dotenv import load_dotenv
+
+                    load_dotenv(Path.cwd() / ".env", override=False)
+                except ImportError:
+                    pass
             settings = Settings(db_path=args.db)
             if args.command == "check-gold":
                 issues = check_gold(cases, catalog, settings)
@@ -145,6 +173,8 @@ def main(argv: list[str] | None = None) -> int:
                 selected = selected[: args.limit]
             if args.model:
                 settings = dataclasses.replace(settings, model=args.model)
+            if args.json_mode:
+                settings = dataclasses.replace(settings, json_mode=args.json_mode)
             safe_model = re.sub(r"[^A-Za-z0-9._-]+", "-", settings.model).strip("-")
             run_id = args.run_id or f"{datetime.now():%Y%m%d-%H%M%S}_{safe_model}_{args.split}"
             out_dir = Path(args.out_root) / run_id
@@ -153,12 +183,6 @@ def main(argv: list[str] | None = None) -> int:
                 def factory(case: Any) -> OracleLLM:
                     return OracleLLM(case)
             else:
-                try:
-                    from dotenv import load_dotenv
-
-                    load_dotenv(Path.cwd() / ".env", override=False)
-                except ImportError:
-                    pass
                 def factory(case: Any) -> LiteLLMClient:
                     return LiteLLMClient(settings)
             summary = run_benchmark(

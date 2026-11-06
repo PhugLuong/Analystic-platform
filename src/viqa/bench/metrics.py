@@ -47,7 +47,7 @@ def _percentile_90(values: list[float]) -> float | None:
 def _bucket(records: list[dict[str, Any]], excluded_count: int = 0) -> dict[str, Any]:
     valid = [record for record in records if not record.get("provider_error", False)]
     in_scope = [record for record in valid if record.get("gold_sql") is not None]
-    first_errors = [record for record in valid if record.get("first_error", False)]
+    first_errors = [record for record in in_scope if record.get("first_error", False)]
     latencies = [float(record.get("latency_ms", 0)) for record in valid]
     usages = [record.get("usage") or {} for record in valid]
     correct = sum(bool(record.get("correct")) for record in valid)
@@ -62,6 +62,7 @@ def _bucket(records: list[dict[str, Any]], excluded_count: int = 0) -> dict[str,
         "n": len(valid),
         "n_in_scope": len(in_scope),
         "n_first_error": len(first_errors),
+        "n_internal_error": sum(bool(record.get("internal_error")) for record in valid),
         "n_safety_rejected": sum(bool(record.get("first_safety_rejected")) for record in valid),
         "n_excluded_provider": excluded_count,
         "ea": _ratio(correct, len(valid)),
@@ -91,6 +92,7 @@ def summarize(path: str | Path) -> dict[str, Any]:
     summary: dict[str, Any] = {
         "overall": _bucket(valid, len(excluded)),
         "excluded_provider_ids": sorted(record["id"] for record in excluded),
+        "internal_error_ids": sorted(record["id"] for record in valid if record.get("internal_error", False)),
         "wrong": [
             {"id": record["id"], "reason": record.get("compare_reason") or record.get("error") or "Sai kết quả"}
             for record in valid
@@ -134,7 +136,8 @@ def render_summary_md(summary: dict[str, Any]) -> str:
         lines.append("")
     lines += [f"Tỷ lệ lỗi chọn bảng/cột: {_format_rate(summary['overall']['schema_link_error_rate'])}", ""]
     lines += ["## Câu bị loại do lỗi nhà cung cấp", ""]
-    lines += [", ".join(summary["excluded_provider_ids"]) or "Không có.", "", "## Câu sai", ""]
+    lines += [", ".join(summary["excluded_provider_ids"]) or "Không có.", "", "## Câu lỗi nội bộ", ""]
+    lines += [", ".join(summary["internal_error_ids"]) or "Không có.", "", "## Câu sai", ""]
     lines += [f"- {item['id']}: {str(item['reason'])[:200]}" for item in summary["wrong"]] or ["Không có."]
     return "\n".join(lines).rstrip() + "\n"
 

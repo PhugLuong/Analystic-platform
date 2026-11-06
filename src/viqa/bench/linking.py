@@ -17,6 +17,12 @@ def extract_schema_refs(sql: str) -> tuple[set[str], set[str]] | None:
         for column in tree.find_all(exp.Column)
         if column.name != "*" and column.name.lower() not in output_aliases and column.name.lower() not in cte_names
     }
+    columns.update(
+        identifier.name.lower()
+        for join in tree.find_all(exp.Join)
+        for identifier in (join.args.get("using") or [])
+        if isinstance(identifier, exp.Identifier)
+    )
     return tables, columns
 
 

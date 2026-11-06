@@ -28,9 +28,9 @@ Repo này là đồ án tốt nghiệp **ViQA**: hỏi đáp dữ liệu bán l�
 ```powershell
 cd D:\DoAnTotNghiep\viqa
 .\.venv\Scripts\ruff.exe check src tests
-.\.venv\Scripts\python.exe -m pytest -q --basetemp=..\scratch\pytest
+.\.venv\Scripts\python.exe -m pytest -q --basetemp=..\scratch\pytest-sol
 ```
-- Gói được cài dạng editable (`pip install -e ".[dev]"`), không cần `PYTHONPATH`. Xóa `..\scratch\pytest` sau khi chạy.
+- Gói được cài dạng editable (`pip install -e ".[dev]"`), không cần `PYTHONPATH`. Xóa `..\scratch\pytest-sol` sau khi chạy.
 - Với mỗi hành vi mới: chứng minh test đỏ trước khi sửa (RED) và xanh sau khi sửa (GREEN); làm mutation như đặc tả yêu cầu.
 
 ## Git
