@@ -2,9 +2,30 @@ export const vegaOptions = {
   renderer: "svg" as const,
   actions: false as const,
   config: {
-    font: "Be Vietnam Pro",
-    range: { category: ["#4C78A8", "#F58518", "#54A24B", "#E45756"] },
-    axis: { gridColor: "#E6E6E6", labelFont: "Be Vietnam Pro", titleFont: "Be Vietnam Pro" },
+    // Vega cannot resolve CSS custom properties. Keep these values aligned with UI_STYLE.md §7.
+    background: null,
+    font: "Inter",
+    mark: { color: "#2753d8" },
+    range: {
+      category: ["#2753d8", "#e07b39", "#2e9a6e", "#c2477c", "#7b5fd3", "#c39a1f", "#3897bf", "#8b867e"],
+      heatmap: ["#ebf0fd", "#1e43b5"],
+    },
+    axis: {
+      domain: false,
+      ticks: false,
+      gridColor: "#e5e3de",
+      labelColor: "#76716a",
+      labelFont: "Inter",
+      labelFontSize: 11,
+      titleColor: "#3f3d3a",
+      titleFont: "Inter",
+      titleFontSize: 12,
+      titleFontWeight: 500,
+    },
+    axisBand: { grid: false },
+    bar: { cornerRadiusEnd: 2 },
+    line: { strokeWidth: 2, point: false },
+    legend: { orient: "top", direction: "horizontal", symbolType: "circle", symbolSize: 64, labelFont: "Inter", labelFontSize: 12 },
   },
   formatLocale: {
     decimal: ",", thousands: ".", grouping: [3], currency: ["", ""], minus: "−", percent: "%", nan: "—",
