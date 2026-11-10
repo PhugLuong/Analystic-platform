@@ -48,9 +48,7 @@ def _is_ordered(sql: str) -> bool:
         tree = parse_one(sql, read="duckdb")
     except (ParseError, ValueError):
         return False
-    while isinstance(tree, exp.SetOperation):
-        tree = tree.this
-    return isinstance(tree, exp.Select) and tree.args.get("order") is not None
+    return isinstance(tree, (exp.Select, exp.SetOperation)) and tree.args.get("order") is not None
 
 
 def _sse(event: str, data: dict[str, object]) -> str:
@@ -236,10 +234,10 @@ def create_app(
             raise HTTPException(status_code=404, detail="Không tìm thấy phiên")
         model_id = request.model_id or registry.default
         try:
-            available = True if fake_llm else registry.available(model_id)
+            available = registry.available(model_id)
         except KeyError as exc:
             raise HTTPException(status_code=400, detail="Mô hình không hợp lệ") from exc
-        if not available:
+        if not fake_llm and not available:
             raise HTTPException(status_code=409, detail="Mô hình chưa sẵn sàng")
 
         def stream() -> Iterator[str]:
