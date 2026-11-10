@@ -23,11 +23,33 @@ export interface SchemaResponse {
   foreign_keys: Array<Record<string, string>>;
 }
 
+export interface EditedNotes { tables: string[]; columns: string[] }
+
+export interface WorkspaceSchema extends SchemaResponse {
+  workspace_id: string;
+  readonly: boolean;
+  edited: EditedNotes;
+}
+
+export interface WorkspaceSummary {
+  id: string;
+  name: string;
+  origin: "sample" | "upload";
+  readonly: boolean;
+  table_count: number;
+  row_count: number;
+  created_at: string | null;
+  has_conventions: boolean;
+}
+
+export interface WorkspaceIdentity { id: string; name: string; origin: "sample" | "upload" }
+
 export interface ModelInfo {
   id: string;
   label: string;
   available: boolean;
   default: boolean;
+  hosting?: "cloud" | "self_hosted";
 }
 
 export interface Attempt {

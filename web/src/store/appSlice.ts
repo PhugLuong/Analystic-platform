@@ -2,7 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import type { ChartEncoding } from "../chart/defaultEncoding";
 import { defaultEncoding } from "../chart/defaultEncoding";
-import type { HealthResponse, ModelInfo, PreviewResponse, ResultRecord, SchemaResponse, SSEEventName } from "../api/types";
+import type { HealthResponse, ModelInfo, PreviewResponse, ResultRecord, SchemaResponse, SSEEventName, WorkspaceIdentity } from "../api/types";
 
 export interface AskStep { id: string; label: string; detail: string; status: "running" | "done" | "error" | "warning" }
 export interface AppState {
@@ -10,6 +10,7 @@ export interface AppState {
   schema: SchemaResponse | null;
   models: ModelInfo[];
   selectedModel: string;
+  workspace: WorkspaceIdentity | null;
   session: { sid: string; results: ResultRecord[]; records: Record<string, ResultRecord> };
   ask: { status: "idle" | "running" | "done" | "failed"; question: string; steps: AskStep[]; error: string; stopped: boolean; retryable: boolean };
   view: { kind: "source"; table: string } | { kind: "result"; id: string };
@@ -18,7 +19,7 @@ export interface AppState {
 }
 
 const initialState: AppState = {
-  health: null, schema: null, models: [], selectedModel: "",
+  health: null, schema: null, models: [], selectedModel: "", workspace: null,
   session: { sid: "", results: [], records: {} },
   ask: { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false },
   view: { kind: "source", table: "orders" }, preview: null, encodings: {},
@@ -46,6 +47,13 @@ const slice = createSlice({
       }
     },
     modelSelected(state, action: PayloadAction<string>) { state.selectedModel = action.payload; },
+    workspaceChanged(state, action: PayloadAction<WorkspaceIdentity>) {
+      state.workspace = action.payload;
+      state.session = { sid: "", results: [], records: {} };
+      state.ask = { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false };
+      state.preview = null;
+      state.encodings = {};
+    },
     sessionLoaded(state, action: PayloadAction<{ sid: string; results: ResultRecord[] }>) {
       state.session.sid = action.payload.sid; state.session.results = action.payload.results;
       for (const record of action.payload.results) state.session.records[record.id] = record;
@@ -72,7 +80,7 @@ const slice = createSlice({
           state.ask.steps.push({
             id: "plan",
             label: data.intent ? `Lập kế hoạch — ${clip(data.intent)}` : "Lập kế hoạch",
-            detail: clip(data.answer_shape),
+            detail: ({ single_value: "một giá trị", list: "danh sách", ranking: "xếp hạng", trend: "xu hướng", comparison: "so sánh", other: "khác" } as Record<string, string>)[String(data.answer_shape)] ?? "khác",
             status: "done",
           });
           break;
@@ -109,5 +117,5 @@ const slice = createSlice({
   },
 });
 
-export const { bootstrapped, modelSelected, sessionLoaded, previewLoaded, resultLoaded, viewSource, viewResult, encodingChanged, questionStarted, questionStopped, questionFailed, eventReceived } = slice.actions;
+export const { bootstrapped, modelSelected, workspaceChanged, sessionLoaded, previewLoaded, resultLoaded, viewSource, viewResult, encodingChanged, questionStarted, questionStopped, questionFailed, eventReceived } = slice.actions;
 export const appReducer = slice.reducer;

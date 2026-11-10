@@ -9,7 +9,7 @@ export const SAMPLES = [
 ];
 
 export function Assistant({ onAsk, onStop, onRetry }: { onAsk: (question: string) => void; onStop: () => void; onRetry: () => void }) {
-  const { ask, view, session } = useAppSelector((state) => state.app);
+  const { ask, view, session, workspace } = useAppSelector((state) => state.app);
   const viewed = view.kind === "result" ? session.records[view.id] : undefined;
   const [question, setQuestion] = useState("");
   const submit = (event?: FormEvent) => { event?.preventDefault(); const value = question.trim(); if (value && ask.status !== "running") { onAsk(value); setQuestion(""); } };
@@ -26,12 +26,12 @@ export function Assistant({ onAsk, onStop, onRetry }: { onAsk: (question: string
       </section>
       {ask.stopped && <div className="notice">Đã dừng</div>}
       {ask.error && !ask.stopped && <div className="notice error">{ask.error}{ask.retryable && <button type="button" onClick={onRetry}>Thử lại</button>}</div>}
-      <section className="suggestions"><h3>Gợi ý hỏi tiếp</h3>{SAMPLES.map((sample) => <button type="button" key={sample} onClick={() => { onAsk(sample); setQuestion(""); }} disabled={ask.status === "running"}>{sample}</button>)}</section>
+      <section className="suggestions"><h3>Gợi ý hỏi tiếp</h3>{workspace?.id === "olist" ? SAMPLES.map((sample) => <button type="button" key={sample} onClick={() => { onAsk(sample); setQuestion(""); }} disabled={ask.status === "running"}>{sample}</button>) : <p className="muted">Hãy hỏi về dữ liệu của bạn, ví dụ: tổng theo nhóm, xu hướng theo thời gian, top 10…</p>}</section>
     </div>
     <form className="ask-form" onSubmit={submit}>
       <label htmlFor="question">Câu hỏi tiếp theo</label>
       <div className="ask-row"><textarea id="question" value={question} maxLength={1000} disabled={ask.status === "running"}
-        placeholder="Ví dụ: Bang nào có nhiều khách hàng nhất?" onChange={(event) => setQuestion(event.target.value)} onKeyDown={keyDown} rows={2} />
+        placeholder={workspace?.id === "olist" ? "Ví dụ: Bang nào có nhiều khách hàng nhất?" : "Đặt câu hỏi về dữ liệu của bạn"} onChange={(event) => setQuestion(event.target.value)} onKeyDown={keyDown} rows={2} />
         {ask.status === "running" ? <button type="button" className="stop" onClick={onStop}>Dừng</button> : <button type="submit" className="primary">Hỏi</button>}
       </div>
       {question.length > 900 && <span className="counter">{question.length}/1000</span>}

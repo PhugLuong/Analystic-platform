@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ResultRecord } from "../api/types";
-import { appReducer, eventReceived, questionStarted } from "./appSlice";
+import { appReducer, eventReceived, questionStarted, workspaceChanged } from "./appSlice";
 
 const record = (status: ResultRecord["status"]): ResultRecord => ({
   id: "kq_1", question: "Số đơn?", model_id: "fake", created_at: "", status,
@@ -11,6 +11,12 @@ const record = (status: ResultRecord["status"]): ResultRecord => ({
 });
 
 describe("ask reducer", () => {
+  it("clears prior results when the workspace changes", () => {
+    let state = appReducer(undefined, eventReceived({ event: "answer", data: record("ok") }));
+    state = appReducer(state, workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
+    expect(state.session.results).toEqual([]);
+    expect(state.session.records).toEqual({});
+  });
   it("adds a planner step, ignores unknown events and preserves internal retry", () => {
     let state = appReducer(undefined, questionStarted("Chính sách?"));
     state = appReducer(state, eventReceived({ event: "schema", data: { tables: ["orders"] } }));
@@ -20,7 +26,7 @@ describe("ask reducer", () => {
     state = appReducer(state, eventReceived({ event: "error", data: { message: "boom", internal: true } }));
     state = appReducer(state, eventReceived({ event: "answer", data: record("error") }));
 
-    expect(state.ask.steps[1]).toMatchObject({ label: "Lập kế hoạch", detail: "other" });
+    expect(state.ask.steps[1]).toMatchObject({ label: "Lập kế hoạch", detail: "khác" });
     expect(beforeUnknown).toBe(2);
     expect(state.ask.steps).toHaveLength(2);
     expect(state.ask.retryable).toBe(true);
