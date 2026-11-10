@@ -13,6 +13,12 @@ T = TypeVar("T", bound=BaseModel)
 
 
 DEFAULT_SCRIPTS: dict[str, list[str]] = {
+    "Tổng doanh thu theo cửa hàng": [
+        """SELECT c.ten_cua_hang, SUM(b.doanh_thu) AS tong_doanh_thu
+FROM ban_hang b
+JOIN cua_hang c ON c.cua_hang_id = b.cua_hang_id
+GROUP BY 1 ORDER BY 2 DESC"""
+    ],
     "10 danh mục sản phẩm có doanh thu cao nhất năm 2017": [
         """SELECT pc.product_category_name_english AS danh_muc, SUM(oi.price) AS doanh_thu
 FROM order_items oi
