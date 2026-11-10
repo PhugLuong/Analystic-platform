@@ -8,21 +8,24 @@ import { thumbnailCache } from "../chart/thumbnailCache";
 
 const statusText = { blocked: "Bị chặn", error: "Lỗi", empty: "Rỗng", out_of_scope: "Ngoài phạm vi", ok: "" };
 
-export function DataFlow({ onSource, onResult }: { onSource: (name: string) => void; onResult: (id: string) => void }) {
+export function DataFlow({ wid, onSchemaReload, onSource, onResult }: { wid?: string; onSchemaReload?: () => void; onSource: (name: string) => void; onResult: (id: string) => void }) {
   const dispatch = useAppDispatch();
-  const { schema, session, view, encodings } = useAppSelector((state) => state.app);
+  const { schema, session, view, encodings, workspace } = useAppSelector((state) => state.app);
+  const [dataError, setDataError] = useState("");
   const encodingFor = (result: import("../api/types").ResultRecord) => encodings[result.id]
     ?? defaultEncoding(result.columns, result.rows ?? [], result.ordered);
   const [, setRevision] = useState(0);
   useEffect(() => thumbnailCache.subscribe(() => setRevision((value) => value + 1)), []);
   return <aside className="data-flow">
     <section>
-      <h2>Bảng nguồn</h2>
+      <h2>Bảng dữ liệu</h2>
       <div className="source-list">{schema?.tables.map((table) => <button type="button" key={table.name}
         className={view.kind === "source" && view.table === table.name ? "source active" : "source"}
         onClick={() => { dispatch(viewSource(table.name)); onSource(table.name); }}>
-        <span><span aria-hidden>▦</span> {table.name}</span><span>{formatNumber(table.row_count)}</span>
+        <span><span aria-hidden>▦</span> {table.name}</span><span>{formatNumber(table.row_count)} · {table.columns.length} cột</span>
       </button>)}</div>
+      {wid && workspace?.origin === "upload" && <><a className="add-table" href={`#/w/${encodeURIComponent(wid)}/add`}>+ Thêm bảng</a>{schema?.tables.map((table) => <button className="delete-table" aria-label={`Xóa bảng ${table.name}`} key={`delete-${table.name}`} onClick={() => { if (window.confirm(`Xóa bảng “${table.name}”?`)) void fetch(`/api/workspaces/${encodeURIComponent(wid)}/tables/${encodeURIComponent(table.name)}`, { method: "DELETE" }).then(async (response) => { if (!response.ok) throw new Error((await response.json() as { detail?: string }).detail ?? "Không thể xóa bảng"); setDataError(""); onSchemaReload?.(); }).catch((error: unknown) => setDataError(error instanceof Error ? error.message : "Không thể xóa bảng")); }}>× {table.name}</button>)}</>}
+      {dataError && <p className="field-error">{dataError}</p>}
     </section>
     <section className="result-flow">
       <h2>Kết quả từ câu hỏi</h2>
@@ -33,7 +36,7 @@ export function DataFlow({ onSource, onResult }: { onSource: (name: string) => v
         <button type="button" onClick={() => { dispatch(viewResult(result.id)); onResult(result.id); }}
           className={view.kind === "result" && view.id === result.id ? "result-card active" : `result-card ${result.status}`}>
           <strong>{result.id}</strong>
-          <span>{result.row_count} dòng × {result.columns.length} cột</span>
+          {!(["out_of_scope", "blocked", "error"] as const).includes(result.status as "out_of_scope" | "blocked" | "error") && <span>{result.row_count} dòng × {result.columns.length} cột</span>}
           {result.status !== "ok" && <em>{statusText[result.status]}</em>}
           {result.status === "ok" && encodingFor(result).chartKind === "kpi" && <span className="mini-kpi">{displayValue(result.rows?.[0]?.[result.columns.findIndex((column) => column.name === encodingFor(result).y)], "num").text}</span>}
           {result.status === "ok" && !["kpi", "table"].includes(encodingFor(result).chartKind) && (thumbnailCache.get(result.id) ? <img className="thumbnail" src={thumbnailCache.get(result.id)} alt="" /> : <span className="mini-chart" aria-hidden><i /><i /><i /><i /></span>)}

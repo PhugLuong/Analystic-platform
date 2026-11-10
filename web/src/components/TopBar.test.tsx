@@ -1,0 +1,35 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { makeStore } from "../store";
+import { bootstrapped, modelSelected, workspaceChanged } from "../store/appSlice";
+import { TopBar } from "./TopBar";
+
+const schema = { dataset: "Shop", conventions_vi: [], foreign_keys: [], tables: [] };
+const models = [
+  { id: "cloud", label: "Cloud", available: true, default: true, hosting: "cloud" as const },
+  { id: "local", label: "Local", available: true, default: false, hosting: "self_hosted" as const },
+];
+function view(origin: "sample" | "upload", model = "cloud") {
+  const store = makeStore();
+  store.dispatch(workspaceChanged({ id: origin === "sample" ? "olist" : "ws_x", name: "Shop", origin }));
+  store.dispatch(bootstrapped({ health: { status: "ok", dataset: "Shop", tables: 0, fake_llm: false }, schema, models }));
+  store.dispatch(modelSelected(model));
+  return render(<Provider store={store}><TopBar /></Provider>);
+}
+describe("TopBar cloud disclosure", () => {
+  beforeEach(() => sessionStorage.clear());
+  it("shows only for cloud models on uploaded data and remembers dismissal", () => {
+    const first = view("upload");
+    expect(screen.getByText(/chạy trên đám mây/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Đóng cảnh báo" }));
+    expect(screen.queryByText(/chạy trên đám mây/)).not.toBeInTheDocument();
+    first.unmount(); view("upload");
+    expect(screen.queryByText(/chạy trên đám mây/)).not.toBeInTheDocument();
+  });
+  it("does not show for local models or sample workspaces", () => {
+    const local = view("upload", "local"); expect(screen.queryByText(/chạy trên đám mây/)).not.toBeInTheDocument(); local.unmount();
+    view("sample", "cloud"); expect(screen.queryByText(/chạy trên đám mây/)).not.toBeInTheDocument();
+  });
+});

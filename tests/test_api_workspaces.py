@@ -90,6 +90,7 @@ def test_upload_errors_clean_incoming_directories(tmp_path, catalog):
             )
             assert invalid.status_code == 400
             assert "chỉ nhận" in invalid.json()["detail"]
+            assert "**" not in invalid.json()["detail"]
             large = client.post(
                 "/api/workspaces", data={"name": "Large"}, files={"files": csv_upload("x.csv", "id\n1\n")}
             )

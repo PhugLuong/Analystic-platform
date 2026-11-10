@@ -1,0 +1,56 @@
+import { useMemo, useRef, useState } from "react";
+
+import { ApiError } from "../api/client";
+
+const ACCEPTED = new Set(["csv", "tsv", "json", "xlsx"]);
+const MAX = 50 * 1024 * 1024;
+
+function validate(files: File[]): string {
+  if (files.length > 10) return "Cần từ 1 đến 10 file";
+  const unsupported = files.find((file) => !ACCEPTED.has(file.name.split(".").pop()?.toLowerCase() ?? ""));
+  if (unsupported) return `File \`${unsupported.name}\`: chỉ nhận CSV, TSV, JSON hoặc XLSX`;
+  const large = files.find((file) => file.size > MAX);
+  return large ? `File \`${large.name}\` vượt quá 50 MB` : "";
+}
+
+export function DataLoader({ wid }: { wid?: string }) {
+  const [name, setName] = useState(""); const [files, setFiles] = useState<File[]>([]);
+  const [tab, setTab] = useState<"files" | "paste">("files"); const [paste, setPaste] = useState("");
+  const [tableName, setTableName] = useState("du_lieu_dan"); const [serverError, setServerError] = useState("");
+  const [sending, setSending] = useState(false); const controller = useRef<AbortController | null>(null);
+  const fileError = useMemo(() => validate(files), [files]);
+  const nameError = !wid && (name.trim().length < 1 || name.trim().length > 80) ? "Tên workspace phải từ 1 đến 80 ký tự" : "";
+  const missing = tab === "files" ? files.length === 0 : paste.trim().length === 0;
+  const disabled = Boolean(nameError || fileError || missing || sending);
+  const addFiles = (incoming: FileList | File[]) => {
+    const values = [...files];
+    for (const file of Array.from(incoming)) { const index = values.findIndex((value) => value.name === file.name); if (index >= 0) values[index] = file; else values.push(file); }
+    setFiles(values);
+  };
+  const submit = async () => {
+    if (disabled) return; setSending(true); setServerError(""); controller.current = new AbortController();
+    const body = new FormData(); if (!wid) body.append("name", name.trim());
+    if (tab === "files") files.forEach((file) => body.append("files", file));
+    else { body.append("paste_text", paste); body.append("paste_table_name", tableName.trim() || "du_lieu_dan"); }
+    try {
+      const response = await fetch(wid ? `/api/workspaces/${encodeURIComponent(wid)}/tables` : "/api/workspaces", { method: "POST", body, signal: controller.current.signal });
+      if (!response.ok) { const payload = await response.json() as { detail?: string }; throw new ApiError(response.status, payload.detail ?? "Không thể nạp dữ liệu"); }
+      const payload = await response.json() as { id?: string; tables?: unknown[] };
+      const destination = wid ?? payload.id;
+      if (destination) { sessionStorage.setItem(`viqa.workspace-tab.${destination}`, "relations"); window.location.hash = `#/w/${encodeURIComponent(destination)}`; }
+    } catch (caught) { if (!(caught instanceof DOMException && caught.name === "AbortError")) setServerError(caught instanceof ApiError ? caught.detail : "Không thể kết nối máy chủ"); }
+    finally { setSending(false); }
+  };
+  return <main className="loader-page"><a href={wid ? `#/w/${encodeURIComponent(wid)}` : "#/"}>← Quay lại</a><h1>{wid ? "Thêm bảng" : "Tạo workspace mới"}</h1>
+    {!wid && <label>Tên workspace<input aria-label="Tên workspace" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} /></label>}
+    {nameError && <p className="field-error">{nameError}</p>}
+    <div className="loader-tabs"><button className={tab === "files" ? "active" : ""} onClick={() => setTab("files")}>Tải file</button><button className={tab === "paste" ? "active" : ""} onClick={() => setTab("paste")}>Dán dữ liệu</button></div>
+    {tab === "files" ? <><div className="drop-zone" data-testid="drop-zone" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); addFiles(event.dataTransfer.files); }}>
+      <span>Kéo thả file vào đây hoặc </span><label className="file-choice">Chọn file<input aria-label="Chọn file" type="file" multiple accept=".csv,.tsv,.json,.xlsx" onChange={(event) => event.target.files && addFiles(event.target.files)} /></label><small>CSV, TSV, JSON, XLSX · tối đa 10 file · mỗi file ≤ 50 MB</small>
+    </div>{files.map((file) => <div className="selected-file" key={file.name}><span>{file.name}</span><span>{Math.ceil(file.size / 1024)} kB</span><button aria-label={`Xóa ${file.name}`} onClick={() => setFiles((values) => values.filter((value) => value.name !== file.name))}>×</button></div>)}</>
+      : <><p>Dán bảng từ Excel (phân cách bằng tab), CSV hoặc JSON</p><label>Tên bảng<input value={tableName} onChange={(event) => setTableName(event.target.value)} /></label><label>Dữ liệu<textarea aria-label="Dữ liệu dán" value={paste} onChange={(event) => setPaste(event.target.value)} /></label></>}
+    {fileError && <p className="field-error">{fileError}</p>}{serverError && <div className="notice error">{serverError}</div>}
+    <p className="privacy-note">ⓘ Dữ liệu được lưu trên máy chủ ViSight. Khi hỏi đáp, lược đồ và vài giá trị mẫu được gửi tới mô hình ngôn ngữ đã chọn.</p>
+    <div className="loader-actions"><button type="button" onClick={() => sending ? controller.current?.abort() : history.back()}>Hủy</button><button type="button" className="primary" disabled={disabled} onClick={() => void submit()}>{sending ? "Đang nạp…" : wid ? "Thêm bảng" : "Tạo workspace"}</button></div>
+  </main>;
+}

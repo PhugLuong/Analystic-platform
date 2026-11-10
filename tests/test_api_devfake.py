@@ -12,6 +12,7 @@ from viqa.config import Settings
 from viqa.contracts import PlannerOutput, SQLCandidate
 from viqa.llm import LLMError
 from viqa.pipeline import Pipeline
+from viqa.workspaces import ImportLimits, SourceFile, WorkspaceRegistry, import_workspace
 
 
 def _registry(tmp_path) -> ModelRegistry:
@@ -136,3 +137,32 @@ def test_ordered_only_uses_outer_select() -> None:
     assert _is_ordered("WITH ranked AS (SELECT n FROM items ORDER BY n) SELECT n FROM ranked") is False
     assert _is_ordered("SELECT n FROM items UNION ALL SELECT n FROM items ORDER BY 1") is True
     assert _is_ordered("broken sql ???") is False
+
+
+def test_fake_app_answers_uploaded_store_revenue_question(catalog, tmp_path) -> None:
+    stores = tmp_path / "cua_hang.csv"
+    stores.write_text("cua_hang_id,ten_cua_hang,thanh_pho\n1,Quận 1,HCM\n2,Hoàn Kiếm,Hà Nội\n", encoding="utf-8")
+    sales = tmp_path / "ban_hang.csv"
+    sales.write_text(
+        "ban_hang_id,cua_hang_id,ngay,doanh_thu\n"
+        "1,1,2026-01-01,100\n2,1,2026-01-02,50\n3,2,2026-01-01,80\n",
+        encoding="utf-8",
+    )
+    root = tmp_path / "workspaces"
+    workspace = import_workspace([SourceFile(stores, stores.name), SourceFile(sales, sales.name)], root, "Cửa hàng")
+    workspaces = WorkspaceRegistry(root, catalog, limits=ImportLimits())
+    app = create_app(
+        Settings(planner=False, workspace_root=str(root)), catalog=catalog, registry=_registry(tmp_path),
+        workspaces=workspaces, fake_llm=True,
+    )
+    try:
+        with TestClient(app) as client:
+            sid = client.post("/api/sessions", json={"workspace_id": workspace["id"]}).json()["session_id"]
+            events = _events(client.post(
+                f"/api/sessions/{sid}/ask", json={"question": "Tổng doanh thu theo cửa hàng"}
+            ))
+        answer = events[-2][1]
+        assert answer["status"] == "ok"
+        assert answer["row_count"] == 2
+    finally:
+        workspaces.close()

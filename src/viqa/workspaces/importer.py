@@ -81,7 +81,7 @@ def safe_identifier(raw: str, taken: set[str], reserved: set[str], fallback: str
 def paste_to_source(text: str, table_name: str, dest_dir: Path, index: int) -> SourceFile:
     stripped = text.strip()
     if not stripped:
-        raise WorkspaceImportError("**Chưa có dữ liệu** để dán")
+        raise WorkspaceImportError("Chưa có dữ liệu để dán")
     first_line = stripped.splitlines()[0]
     suffix = ".json" if stripped.startswith("[") else ".tsv" if "\t" in first_line else ".csv"
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -93,7 +93,7 @@ def paste_to_source(text: str, table_name: str, dest_dir: Path, index: int) -> S
 def _validate_name(name: str) -> str:
     value = name.strip()
     if not 1 <= len(value) <= 80:
-        raise WorkspaceImportError("**Tên không gian làm việc** phải từ 1 đến 80 ký tự")
+        raise WorkspaceImportError("Tên không gian làm việc phải từ 1 đến 80 ký tự")
     return value
 
 
@@ -106,7 +106,7 @@ def _validate_utf8(source: SourceFile) -> None:
             decoder.decode(b"", final=True)
     except UnicodeDecodeError as exc:
         raise WorkspaceImportError(
-            f"File `{_basename(source.original_name)}` **không phải UTF-8**. Hãy lưu lại dạng UTF-8"
+            f"File `{_basename(source.original_name)}` không phải UTF-8. Hãy lưu lại dạng UTF-8"
         ) from exc
 
 
@@ -116,30 +116,30 @@ def _validate_json(source: SourceFile) -> None:
     except (json.JSONDecodeError, OSError) as exc:
         message = str(exc).splitlines()[0][:200]
         raise WorkspaceImportError(
-            f"**Không đọc được** file `{_basename(source.original_name)}`: {message}"
+            f"Không đọc được file `{_basename(source.original_name)}`: {message}"
         ) from exc
     if not isinstance(value, list) or any(not isinstance(item, dict) for item in value):
-        raise WorkspaceImportError(f"File `{_basename(source.original_name)}`: **JSON phải là mảng các đối tượng**")
+        raise WorkspaceImportError(f"File `{_basename(source.original_name)}`: JSON phải là mảng các đối tượng")
 
 
 def validate_sources(sources: list[SourceFile], name: str, limits: ImportLimits) -> str:
     clean_name = _validate_name(name)
     if not 1 <= len(sources) <= limits.max_files:
-        raise WorkspaceImportError(f"Cần **từ 1 đến {limits.max_files} file**")
+        raise WorkspaceImportError(f"Cần từ 1 đến {limits.max_files} file")
     for source in sources:
         original = _basename(source.original_name)
         suffix = Path(original).suffix.lower()
         if suffix not in _SUPPORTED:
-            raise WorkspaceImportError(f"File `{original}`: **chỉ nhận CSV, TSV, JSON hoặc XLSX**")
+            raise WorkspaceImportError(f"File `{original}`: chỉ nhận CSV, TSV, JSON hoặc XLSX")
         try:
             size = source.path.stat().st_size
         except OSError as exc:
             message = str(exc).splitlines()[0][:200]
-            raise WorkspaceImportError(f"**Không đọc được** file `{original}`: {message}") from exc
+            raise WorkspaceImportError(f"Không đọc được file `{original}`: {message}") from exc
         if size > limits.max_file_bytes:
             mb = limits.max_file_bytes / (1024 * 1024)
             label = str(int(mb)) if mb.is_integer() else f"{mb:g}"
-            raise WorkspaceImportError(f"File `{original}` **vượt quá {label} MB**")
+            raise WorkspaceImportError(f"File `{original}` vượt quá {label} MB")
         if suffix in {".csv", ".tsv", ".json"}:
             _validate_utf8(source)
         if suffix == ".json":
@@ -179,11 +179,11 @@ def _import_tabular(
         described = con.execute(f"DESCRIBE SELECT * FROM {reader}").fetchall()
         row_count = int(con.execute(f"SELECT COUNT(*) FROM {reader}").fetchone()[0])
     except duckdb.Error as exc:
-        raise WorkspaceImportError(f"**Không đọc được** file `{original}`: {str(exc).splitlines()[0][:200]}") from exc
+        raise WorkspaceImportError(f"Không đọc được file `{original}`: {str(exc).splitlines()[0][:200]}") from exc
     if row_count == 0:
-        raise WorkspaceImportError(f"File `{original}` **không có dòng dữ liệu**")
+        raise WorkspaceImportError(f"File `{original}` không có dòng dữ liệu")
     if row_count > limits.max_rows_per_table or len(described) > limits.max_columns_per_table:
-        raise WorkspaceImportError(f"File `{original}` **vượt giới hạn** dòng hoặc cột")
+        raise WorkspaceImportError(f"File `{original}` vượt giới hạn dòng hoặc cột")
     table_name = safe_identifier(table_raw, taken_tables, reserved, f"bang_{table_index}")
     taken_tables.add(table_name)
     taken_columns: set[str] = set()
@@ -213,7 +213,7 @@ def _sheet_rows(sheet: Any, source_name: str, limits: ImportLimits) -> list[list
         if any(value is not None for value in row):
             rows.append(list(row))
             if len(rows) - 1 > limits.max_rows_per_table:
-                raise WorkspaceImportError(f"File `{source_name}` **vượt giới hạn** dòng hoặc cột")
+                raise WorkspaceImportError(f"File `{source_name}` vượt giới hạn dòng hoặc cột")
     return rows
 
 
@@ -247,21 +247,21 @@ def _import_source(
     try:
         book = load_workbook(source.path, read_only=True, data_only=True)
     except Exception as exc:  # noqa: BLE001 - convert parser errors to a user-safe import error
-        raise WorkspaceImportError(f"**Không đọc được** file `{original}`: {str(exc).splitlines()[0][:200]}") from exc
+        raise WorkspaceImportError(f"Không đọc được file `{original}`: {str(exc).splitlines()[0][:200]}") from exc
     try:
         populated = [(sheet.title, _sheet_rows(sheet, original, limits)) for sheet in book.worksheets]
     finally:
         book.close()
     populated = [(title, rows) for title, rows in populated if len(rows) >= 2]
     if not populated:
-        raise WorkspaceImportError(f"File `{original}` **không có dòng dữ liệu**")
+        raise WorkspaceImportError(f"File `{original}` không có dòng dữ liệu")
     results: list[dict[str, Any]] = []
     workspace_tables: list[dict[str, Any]] = []
     for offset, (title, rows) in enumerate(populated):
         temp_csv = directory / f".sheet-{uuid4().hex[:8]}.csv"
         try:
             _write_sheet_csv(rows, temp_csv)
-            raw_name = stem if len(populated) == 1 else f"{stem}_{title}"
+            raw_name = stem if len(populated) == 1 else title
             manifest_table, workspace_table = _import_tabular(
                 con, temp_csv, ".csv", raw_name, original, taken_tables, reserved, limits, next_index + offset, title
             )
@@ -283,7 +283,14 @@ def _primary_keys(con: duckdb.DuckDBPyConnection, tables: dict[str, Any], only: 
         columns = list(metadata["columns"])
         candidates = [
             column for index, column in enumerate(columns)
-            if column == "id" or column == f"{table}_id" or (index == 0 and column.endswith("_id"))
+            if (
+                column in {"id", "ma"}
+                or column in {f"{table}_id", f"ma_{table}"}
+                or (
+                    index == 0
+                    and (column.startswith("ma_") or re.search(r"(_id|_ma|_code)$", column) is not None)
+                )
+            )
         ]
         metadata["primary_key"] = []
         for column in candidates:
@@ -320,6 +327,8 @@ def infer_foreign_keys(con: duckdb.DuckDBPyConnection, tables: dict[str, Any]) -
             expected = {key}
             if key == "id":
                 expected.update({f"{parent}_id", f"{parent.removesuffix('s')}_id"})
+            elif key == "ma":
+                expected.update({f"ma_{parent}", f"ma_{parent.removesuffix('s')}"})
             for column in child_meta["columns"]:
                 if column not in expected or _type_family(types[child][column]) != _type_family(types[parent][key]):
                     continue
@@ -382,7 +391,7 @@ def _build_workspace(
         for index, source in enumerate(sources, 1):
             groups, imported = _import_source(con, source, directory, taken, reserved, limits, index)
             if len(workspace_tables) + len(imported) > limits.max_tables_per_workspace:
-                raise WorkspaceImportError(f"Không gian **tối đa {limits.max_tables_per_workspace} bảng**")
+                raise WorkspaceImportError(f"Không gian tối đa {limits.max_tables_per_workspace} bảng")
             for group in groups:
                 manifest_tables.update(group)
             workspace_tables.extend(imported)
@@ -449,7 +458,7 @@ def add_sources(directory: Path, sources: list[SourceFile], limits: ImportLimits
         for index, source in enumerate(sources, len(taken) + 1):
             groups, imported = _import_source(con, source, directory, taken, reserved, limits, index)
             if len(workspace["tables"]) + len(imported) > limits.max_tables_per_workspace:
-                raise WorkspaceImportError(f"Không gian **tối đa {limits.max_tables_per_workspace} bảng**")
+                raise WorkspaceImportError(f"Không gian tối đa {limits.max_tables_per_workspace} bảng")
             for group in groups:
                 manifest["tables"].update(group)
                 new_names.update(group)

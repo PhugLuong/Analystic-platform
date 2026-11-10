@@ -12,7 +12,7 @@ import { sessionLoaded, viewResult } from "./store/appSlice";
 vi.mock("vega-embed", () => ({ default: vi.fn(async () => ({ view: { toImageURL: vi.fn(async () => "data:image/png;base64,x"), finalize: vi.fn() } })) }));
 
 const schema = { dataset: "Olist", conventions_vi: [], foreign_keys: [], tables: [{ name: "orders", row_count: 3, description_vi: "Đơn hàng", primary_key: ["id"], columns: [{ name: "status", duckdb_type: "VARCHAR", kind: "str" }] }] };
-const models = [{ id: "fake", label: "Fake", available: true, default: true }, { id: "off", label: "Offline", available: false, default: false }];
+const models = [{ id: "fake", label: "Fake", available: true, default: true, hosting: "cloud" as const }, { id: "off", label: "Offline", available: false, default: false, hosting: "self_hosted" as const }];
 const answer: ResultRecord = { id: "kq_1", question: "Số đơn theo trạng thái", model_id: "fake", created_at: "", status: "ok", tables_used: ["orders"], columns: [{ name: "trang_thai", duckdb_type: "VARCHAR", kind: "str", computed: false }, { name: "so_don", duckdb_type: "BIGINT", kind: "num", computed: true }], rows: [["delivered", 3]], row_count: 1, truncated: false, ordered: true, sql: "SELECT status, COUNT(*) FROM orders GROUP BY 1", attempts: [], error: null, warnings: [], plan: null, timings_ms: {}, usage: {} };
 
 function json(data: unknown, status = 200): Response { return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }); }
@@ -31,7 +31,7 @@ function mockApi(ask: () => Response = stream) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     if (url === "/api/health") return json({ status: "ok", dataset: "Olist", tables: 1, fake_llm: true });
-    if (url === "/api/schema") return json(schema);
+    if (url === "/api/workspaces/olist/schema") return json({ ...schema, workspace_id: "olist", readonly: true, edited: { tables: [], columns: [] } });
     if (url === "/api/models") return json(models);
     if (url === "/api/sessions" && init?.method === "POST") return json({ session_id: "new-session" });
     if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
@@ -41,14 +41,16 @@ function mockApi(ask: () => Response = stream) {
   });
 }
 
-function renderApp() { return render(<Provider store={makeStore()}><App /></Provider>); }
+function renderApp(hash = "#/w/olist") { window.history.replaceState(null, "", hash); return render(<Provider store={makeStore()}><App /></Provider>); }
 
 describe("App", () => {
-  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); vi.restoreAllMocks(); });
+  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); vi.restoreAllMocks(); window.history.replaceState(null, "", "#/w/olist"); });
 
   it("sends a sample, creates kq_1 and changes chart locally", async () => {
     const fetchMock = mockApi();
     renderApp();
+    await waitFor(() => expect(sessionStorage.getItem("viqa.sid.olist")).toBe("new-session"));
+    expect(screen.getByText("ViSight")).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
     expect((await screen.findAllByText("kq_1")).length).toBeGreaterThan(0);
     expect(screen.getByText("Sinh SQL và kiểm an toàn")).toBeInTheDocument();
@@ -138,11 +140,11 @@ describe("App", () => {
   });
 
   it("creates a new session when a stored session returns 404", async () => {
-    sessionStorage.setItem("viqa.sid", "old");
+    sessionStorage.setItem("viqa.sid.olist", "old");
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url === "/api/health") return json({ status: "ok", dataset: "Olist", tables: 1, fake_llm: false });
-      if (url === "/api/schema") return json(schema);
+      if (url === "/api/workspaces/olist/schema") return json({ ...schema, workspace_id: "olist", readonly: true, edited: { tables: [], columns: [] } });
       if (url === "/api/models") return json(models);
       if (url.includes("/api/sessions/old/results")) return json({ detail: "missing" }, 404);
       if (url === "/api/sessions" && init?.method === "POST") return json({ session_id: "replacement" });
@@ -150,7 +152,25 @@ describe("App", () => {
       throw new Error(url);
     });
     renderApp();
-    await waitFor(() => expect(sessionStorage.getItem("viqa.sid")).toBe("replacement"));
-    expect(fetchMock).toHaveBeenCalledWith("/api/sessions", { method: "POST" });
+    await waitFor(() => expect(sessionStorage.getItem("viqa.sid.olist")).toBe("replacement"));
+    expect(fetchMock).toHaveBeenCalledWith("/api/sessions", expect.objectContaining({ method: "POST", body: JSON.stringify({ workspace_id: "olist" }) }));
+  });
+
+  it("creates a session for the current uploaded workspace", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/health") return json({ status: "ok", dataset: "Shop", tables: 1, fake_llm: false });
+      if (url === "/api/workspaces/ws_x/schema") return json({ ...schema, dataset: "Shop", workspace_id: "ws_x", readonly: false, edited: { tables: [], columns: [] } });
+      if (url === "/api/models") return json(models);
+      if (url === "/api/sessions" && init?.method === "POST") return json({ session_id: "sid-x", workspace_id: "ws_x" });
+      if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [] });
+      throw new Error(url);
+    });
+    renderApp("#/w/ws_x");
+    await waitFor(() => expect(sessionStorage.getItem("viqa.sid.ws_x")).toBe("sid-x"));
+    expect(fetchMock).toHaveBeenCalledWith("/api/sessions", expect.objectContaining({ body: JSON.stringify({ workspace_id: "ws_x" }) }));
+    expect(await screen.findByText(/Mô hình Fake chạy trên đám mây/)).toBeInTheDocument();
+    expect(screen.getByText(/Hãy hỏi về dữ liệu của bạn/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Số đơn theo trạng thái" })).not.toBeInTheDocument();
   });
 });

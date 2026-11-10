@@ -9,18 +9,42 @@ import { displayValue, formatNumber } from "../format";
 import { useAppDispatch, useAppSelector } from "../store";
 import { encodingChanged } from "../store/appSlice";
 import { ChartView } from "./ChartView";
+import type { WorkspaceSchema } from "../api/types";
+import { NotesEditor } from "./NotesEditor";
+import { RelationDiagram } from "./RelationDiagram";
+import { TableView } from "./TableView";
+import { viewSource } from "../store/appSlice";
 
 const chartLabels: Array<[ChartKind, string]> = [["barH", "Cột ngang"], ["barV", "Cột đứng"], ["line", "Đường"], ["pie", "Tròn"], ["table", "Chỉ bảng"]];
 const kindIcon = { num: "#", str: "Aa", time: "◷", bool: "✓" };
 
-export function MainPanel() {
+export function MainPanel({ wid, workspaceSchema }: { wid?: string; workspaceSchema?: WorkspaceSchema }) {
   const dispatch = useAppDispatch();
   const { view, preview, session, encodings, ask, schema } = useAppSelector((state) => state.app);
   if (ask.status === "running") return <main className="main-panel skeleton" aria-label="Đang xử lý"><div /><div /><div /></main>;
+  if (view.kind === "source" && wid && workspaceSchema) return <WorkspaceSourceView wid={wid} schema={workspaceSchema} selected={view.table} />;
   if (view.kind === "source") return <SourceView preview={preview?.name === view.table ? preview : null} description={schema?.tables.find((table) => table.name === view.table)?.description_vi ?? ""} />;
   const record = session.records[view.id];
   return record ? <ResultView key={record.id} record={record} encoding={encodings[record.id] ?? defaultEncoding(record.columns, record.rows ?? [], record.ordered)}
     onEncoding={(encoding) => dispatch(encodingChanged({ id: record.id, encoding }))} /> : <main className="main-panel"><p>Đang tải kết quả…</p></main>;
+}
+
+function WorkspaceSourceView({ wid, schema, selected }: { wid: string; schema: WorkspaceSchema; selected: string }) {
+  const dispatch = useAppDispatch();
+  const key = `viqa.workspace-tab.${wid}`;
+  const [tab, setTabState] = useState<"data" | "relations" | "notes">(() => {
+    const saved = sessionStorage.getItem(key); return saved === "relations" || saved === "notes" ? saved : "data";
+  });
+  const setTab = (value: "data" | "relations" | "notes") => { setTabState(value); sessionStorage.setItem(key, value); };
+  const table = schema.tables.find((item) => item.name === selected) ?? schema.tables[0];
+  if (!table) return <main className="main-panel"><p>Workspace chưa có bảng.</p></main>;
+  const selectedSchema = { ...schema, tables: [table, ...schema.tables.filter((item) => item.name !== table.name)] };
+  return <main className="main-panel workspace-main"><header className="panel-title"><div><h1>{table.name}</h1><p>{table.description_vi}</p></div></header>
+    <nav className="workspace-tabs"><button className={tab === "data" ? "active" : ""} onClick={() => setTab("data")}>Dữ liệu</button><button className={tab === "relations" ? "active" : ""} onClick={() => setTab("relations")}>Quan hệ</button><button className={tab === "notes" ? "active" : ""} onClick={() => setTab("notes")}>Mô tả & quy tắc</button></nav>
+    {tab === "data" && <TableView wid={wid} table={table} />}
+    {tab === "relations" && <RelationDiagram schema={schema} onSelect={(name) => { dispatch(viewSource(name)); setTab("data"); }} />}
+    {tab === "notes" && <NotesEditor wid={wid} schema={selectedSchema} />}
+  </main>;
 }
 
 function SourceView({ preview, description }: { preview: import("../api/types").PreviewResponse | null; description: string }) {
