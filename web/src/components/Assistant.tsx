@@ -1,0 +1,40 @@
+import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useAppSelector } from "../store";
+
+export const SAMPLES = [
+  "10 danh mục sản phẩm có doanh thu cao nhất năm 2017",
+  "Số đơn hàng theo từng tháng năm 2018",
+  "Giá trị trung bình của một đơn hàng đã giao",
+  "Số đơn theo trạng thái",
+];
+
+export function Assistant({ onAsk, onStop, onRetry }: { onAsk: (question: string) => void; onStop: () => void; onRetry: () => void }) {
+  const { ask, view, session } = useAppSelector((state) => state.app);
+  const viewed = view.kind === "result" ? session.records[view.id] : undefined;
+  const [question, setQuestion] = useState("");
+  const submit = (event?: FormEvent) => { event?.preventDefault(); const value = question.trim(); if (value && ask.status !== "running") { onAsk(value); setQuestion(""); } };
+  const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); submit(); } };
+  return <aside className="assistant">
+    <div className="assistant-scroll">
+      <h2>Trợ lý</h2>
+      <div className="current-question">{ask.question || viewed?.question || "Chưa có câu hỏi nào."}</div>
+      <section className="steps" aria-live="polite"><h3>Các bước xử lý</h3>
+        {ask.steps.length === 0 ? <p className="muted">Các bước sẽ hiện dần khi truy vấn chạy.</p> : <ol>{ask.steps.map((step) => <li key={step.id} className={step.status}>
+          <span className="step-icon" aria-hidden>{step.status === "running" ? "◌" : step.status === "error" ? "×" : "✓"}</span>
+          <span><strong>{step.label}</strong><small>{step.detail}</small></span>
+        </li>)}</ol>}
+      </section>
+      {ask.stopped && <div className="notice">Đã dừng</div>}
+      {ask.error && !ask.stopped && <div className="notice error">{ask.error}<button type="button" onClick={onRetry}>Thử lại</button></div>}
+      <section className="suggestions"><h3>Gợi ý hỏi tiếp</h3>{SAMPLES.map((sample) => <button type="button" key={sample} onClick={() => { onAsk(sample); setQuestion(""); }} disabled={ask.status === "running"}>{sample}</button>)}</section>
+    </div>
+    <form className="ask-form" onSubmit={submit}>
+      <label htmlFor="question">Câu hỏi tiếp theo</label>
+      <div className="ask-row"><textarea id="question" value={question} maxLength={1000} disabled={ask.status === "running"}
+        placeholder="Ví dụ: Bang nào có nhiều khách hàng nhất?" onChange={(event) => setQuestion(event.target.value)} onKeyDown={keyDown} rows={2} />
+        {ask.status === "running" ? <button type="button" className="stop" onClick={onStop}>Dừng</button> : <button type="submit" className="primary">Hỏi</button>}
+      </div>
+      {question.length > 900 && <span className="counter">{question.length}/1000</span>}
+    </form>
+  </aside>;
+}

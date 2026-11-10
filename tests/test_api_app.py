@@ -74,7 +74,7 @@ def test_schema_preview_health_and_docs_contract(catalog, monkeypatch, tmp_path)
     with make_client(catalog, monkeypatch, tmp_path) as client:
         health = client.get("/api/health")
         assert health.status_code == 200
-        assert health.json() == {"status": "ok", "dataset": "Tiny Retail", "tables": 5}
+        assert health.json() == {"status": "ok", "dataset": "Tiny Retail", "tables": 5, "fake_llm": False}
 
         schema = client.get("/api/schema").json()
         assert schema["dataset"] == "Tiny Retail"
@@ -229,6 +229,7 @@ def test_ask_repair_block_internal_error_and_validation(catalog, monkeypatch, tm
             names = [name for name, _ in stream]
             if script == "repair":
                 assert names == ["schema", "sql", "repair", "result", "answer", "end"]
+                assert stream[2][1]["error"]
                 assert len(stream[-2][1]["attempts"]) == 2
             else:
                 assert names == ["schema", "sql", "error", "answer", "end"]

@@ -1,0 +1,71 @@
+import { useCallback, useMemo, useState } from "react";
+import type { View } from "vega";
+
+import { buildSpec } from "../chart/buildSpec";
+import type { ChartEncoding, ChartKind } from "../chart/defaultEncoding";
+import { defaultEncoding } from "../chart/defaultEncoding";
+import { downloadCsv } from "../csv";
+import { displayValue, formatNumber } from "../format";
+import { useAppDispatch, useAppSelector } from "../store";
+import { encodingChanged } from "../store/appSlice";
+import { ChartView } from "./ChartView";
+
+const chartLabels: Array<[ChartKind, string]> = [["barH", "Cột ngang"], ["barV", "Cột đứng"], ["line", "Đường"], ["pie", "Tròn"], ["table", "Chỉ bảng"]];
+const kindIcon = { num: "#", str: "Aa", time: "◷", bool: "✓" };
+
+export function MainPanel() {
+  const dispatch = useAppDispatch();
+  const { view, preview, session, encodings, ask, schema } = useAppSelector((state) => state.app);
+  if (ask.status === "running") return <main className="main-panel skeleton" aria-label="Đang xử lý"><div /><div /><div /></main>;
+  if (view.kind === "source") return <SourceView preview={preview?.name === view.table ? preview : null} description={schema?.tables.find((table) => table.name === view.table)?.description_vi ?? ""} />;
+  const record = session.records[view.id];
+  return record ? <ResultView record={record} encoding={encodings[record.id] ?? defaultEncoding(record.columns, record.rows ?? [], record.ordered)}
+    onEncoding={(encoding) => dispatch(encodingChanged({ id: record.id, encoding }))} /> : <main className="main-panel"><p>Đang tải kết quả…</p></main>;
+}
+
+function SourceView({ preview, description }: { preview: import("../api/types").PreviewResponse | null; description: string }) {
+  if (!preview) return <main className="main-panel"><p>Đang tải xem trước…</p></main>;
+  return <main className="main-panel"><header className="panel-title"><div><h1>{preview.name}</h1><p>{description}</p><p>{formatNumber(preview.row_count)} dòng · chỉ xem</p></div></header>
+    <DataTable columns={preview.columns} rows={preview.rows} computed={false} /></main>;
+}
+
+function ResultView({ record, encoding, onEncoding }: { record: import("../api/types").ResultRecord; encoding: ChartEncoding; onEncoding: (value: ChartEncoding) => void }) {
+  const [tab, setTab] = useState<"table" | "sql">("table"); const [page, setPage] = useState(0); const [vegaView, setVegaView] = useState<View | null>(null);
+  const rows = useMemo(() => record.rows ?? [], [record.rows]); const spec = useMemo(() => buildSpec(encoding, record.columns, rows), [encoding, record.columns, rows]);
+  const title = record.question.length > 80 ? `${record.question.slice(0, 79)}…` : record.question;
+  const selectKind = (chartKind: ChartKind) => {
+    const base = defaultEncoding(record.columns, rows, record.ordered); const nums = record.columns.find((column) => column.kind === "num")?.name; const labels = record.columns.find((column) => column.kind !== "num")?.name;
+    if (chartKind === "barH") onEncoding({ ...encoding, chartKind, x: nums, y: labels, ordered: record.ordered });
+    else if (chartKind === "barV" || chartKind === "line") onEncoding({ ...encoding, chartKind, x: labels, y: nums, ordered: record.ordered });
+    else if (chartKind === "pie") onEncoding({ chartKind, x: labels, y: nums, color: labels, ordered: record.ordered });
+    else onEncoding({ ...base, ...encoding, chartKind });
+  };
+  const onView = useCallback((value: View) => setVegaView(value), []);
+  const png = async () => { if (!vegaView) return; const url = await vegaView.toImageURL("png", 2); const link = document.createElement("a"); link.href = url; link.download = `${record.id}.png`; link.click(); };
+  if (record.status !== "ok") return <main className="main-panel"><header className="panel-title"><h1>{title}</h1></header><StatusCard status={record.status} error={record.error} sql={record.sql} /></main>;
+  return <main className="main-panel">
+    <header className="panel-title"><div><h1>{title}</h1><p>{record.id} · {record.row_count} dòng × {record.columns.length} cột</p></div><div className="exports">{spec && <button type="button" onClick={() => void png()}>Tải PNG</button>}<button type="button" onClick={() => downloadCsv(record.id, record.columns.map((column) => column.name), rows)}>Tải CSV</button></div></header>
+    <section className="encoding"><div className="chart-types">{chartLabels.map(([kind, label]) => <button type="button" className={encoding.chartKind === kind ? "active" : ""} onClick={() => selectKind(kind)} key={kind}>{label}</button>)}</div>
+      <div className="channels">{(["x", "y", "color"] as const).map((channel) => <label key={channel}>{channel}<select value={encoding[channel] ?? ""} onChange={(event) => onEncoding({ ...encoding, [channel]: event.target.value || undefined })}><option value="">{channel === "color" ? "Không" : "Chọn trường"}</option>{record.columns.map((column) => <option value={column.name} key={column.name}>{kindIcon[column.kind]} {column.name}</option>)}</select></label>)}</div>
+      {encoding.chartKind === "pie" && rows.length > 8 && <p className="chart-warning">Biểu đồ tròn khó đọc với hơn 8 phần</p>}
+    </section>
+    {encoding.chartKind === "kpi" ? <div className="kpi">{displayValue(rows[0]?.[record.columns.findIndex((column) => column.name === encoding.y)]).text}</div> : spec ? <ChartView id={record.id} spec={spec} onView={onView} /> : null}
+    <section className="data-box"><header><strong>{record.id}</strong><span> · {record.row_count} dòng × {record.columns.length} cột</span><nav><button className={tab === "table" ? "active" : ""} onClick={() => setTab("table")}>Bảng</button><button className={tab === "sql" ? "active" : ""} onClick={() => setTab("sql")}>SQL</button></nav></header>
+      {tab === "table" ? <><DataTable columns={record.columns} rows={rows.slice(page * 100, page * 100 + 100)} computed />{rows.length > 100 && <div className="pagination"><button disabled={page === 0} onClick={() => setPage(page - 1)}>Trước</button><span>Trang {page + 1}</span><button disabled={(page + 1) * 100 >= rows.length} onClick={() => setPage(page + 1)}>Sau</button></div>}{record.truncated && <p className="muted">Chỉ hiện 1.000 dòng đầu</p>}<p className="legend">cột tính toán · # số · Aa chữ · ◷ thời gian · chỉ xem</p></> : <SqlView record={record} />}
+    </section>
+  </main>;
+}
+
+function DataTable({ columns, rows, computed }: { columns: import("../api/types").Column[]; rows: unknown[][]; computed: boolean }) {
+  return <div className="table-wrap"><table><thead><tr><th>#</th>{columns.map((column) => <th key={column.name} className={computed && column.computed ? "computed" : column.kind === "num" ? "numeric" : ""}><span>{kindIcon[column.kind]}</span> {column.name}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}><td>{index + 1}</td>{columns.map((column, columnIndex) => { const value = displayValue(row[columnIndex], column.kind); return <td key={column.name} title={value.title} className={computed && column.computed ? "computed numeric" : column.kind === "num" ? "numeric" : ""}>{value.text}</td>; })}</tr>)}</tbody></table></div>;
+}
+
+function SqlView({ record }: { record: import("../api/types").ResultRecord }) {
+  const attempts = record.attempts.length ? record.attempts : [{ sql: record.sql ?? "", stage: "initial" as const, error: record.error, safety_rejected: false }];
+  return <div className="sql-view"><button type="button" onClick={() => void navigator.clipboard?.writeText(record.sql ?? "")}>Sao chép</button>{attempts.map((attempt, index) => <div key={index}><h4>Lần thử {index + 1} · {attempt.stage}</h4><pre>{attempt.sql}</pre>{attempt.error && <p className="sql-error">{attempt.error}</p>}</div>)}</div>;
+}
+
+function StatusCard({ status, error, sql }: { status: import("../api/types").ResultStatus; error: string | null; sql: string | null }) {
+  const message = status === "blocked" ? "Câu lệnh bị chặn: chỉ cho phép truy vấn đọc dữ liệu" : status === "empty" ? "Truy vấn chạy được nhưng không có dòng nào" : error || "Không thể hoàn tất câu hỏi";
+  return <section className={`status-card ${status}`}><h2>{message}</h2>{sql && <pre>{sql}</pre>}{status === "error" && <p>Thử diễn đạt lại câu hỏi cụ thể hơn</p>}</section>;
+}

@@ -33,6 +33,16 @@ cd D:\DoAnTotNghiep\viqa
 - Gói được cài dạng editable (`pip install -e ".[dev]"`), không cần `PYTHONPATH`. Xóa `..\scratch\pytest-sol` sau khi chạy.
 - Với mỗi hành vi mới: chứng minh test đỏ trước khi sửa (RED) và xanh sau khi sửa (GREEN); làm mutation như đặc tả yêu cầu.
 
+Với phần web:
+```powershell
+cd web
+npm ci
+npm run lint
+npm run typecheck
+npm test -- --run
+npm run build
+```
+
 ## Git
 - Làm trên nhánh `task/<TASK>-<mô-tả-ngắn>` tạo từ `main`. Commit chỉ các file của task, stage từng file tường minh.
 - Cấm: `git add .`/`-A`/`-f`, `push`, `fetch`, `rebase`, `reset`, `stash`, `checkout` file, `commit --amend`, `--no-verify`.
