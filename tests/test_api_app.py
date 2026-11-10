@@ -73,7 +73,9 @@ def test_schema_preview_health_and_docs_contract(catalog, monkeypatch, tmp_path)
     with make_client(catalog, monkeypatch, tmp_path) as client:
         health = client.get("/api/health")
         assert health.status_code == 200
-        assert health.json() == {"status": "ok", "dataset": "Tiny Retail", "tables": 5, "fake_llm": False}
+        assert health.json() == {
+            "status": "ok", "dataset": "Tiny Retail", "tables": 5, "fake_llm": False, "workspaces": 1,
+        }
 
         schema = client.get("/api/schema").json()
         assert schema["dataset"] == "Tiny Retail"
@@ -109,6 +111,13 @@ def test_schema_preview_health_and_docs_contract(catalog, monkeypatch, tmp_path)
             "/api/sessions/{sid}/results",
             "/api/sessions/{sid}/results/{rid}",
             "/api/sessions/{sid}/ask",
+            "/api/workspaces",
+            "/api/workspaces/{wid}",
+            "/api/workspaces/{wid}/tables",
+            "/api/workspaces/{wid}/tables/{table}",
+            "/api/workspaces/{wid}/notes",
+            "/api/workspaces/{wid}/schema",
+            "/api/workspaces/{wid}/tables/{name}/preview",
         }
 
 
@@ -217,6 +226,9 @@ def test_ask_out_of_scope_streams_plan_and_stores_reason(catalog, monkeypatch, t
         stream = events(client.post(f"/api/sessions/{sid}/ask", json={"question": "Chính sách đổi trả?"}))
 
     assert [name for name, _ in stream] == ["schema", "plan", "answer", "end"]
+    plan = stream[1][1]
+    assert set(plan) == {"in_scope", "scope_reason", "intent", "answer_shape", "tables"}
+    assert plan["scope_reason"]
     answer = stream[-2][1]
     assert answer["status"] == "out_of_scope"
     assert answer["plan"]["scope_reason"] == "Không có dữ liệu chính sách"

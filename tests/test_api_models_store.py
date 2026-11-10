@@ -44,7 +44,9 @@ def test_model_registry_validates_availability_settings_and_public_shape(monkeyp
     assert settings.json_mode == "json_object"
     assert settings.api_key_env == "FAKE_KEY"
     assert settings.api_base == "https://fake.invalid/v1"
-    assert registry.public_list() == [{"id": "fake", "label": "Fake", "available": True, "default": True}]
+    assert registry.public_list() == [
+        {"id": "fake", "label": "Fake", "available": True, "default": True, "hosting": "cloud"}
+    ]
 
     with pytest.raises(KeyError):
         registry.available("missing")

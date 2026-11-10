@@ -21,6 +21,7 @@ class _ModelEntry(BaseModel):
     api_base_env: str | None = None
     api_key_env: str | None = None
     requires_env: list[str] = []
+    hosting: Literal["cloud", "self_hosted"] = "cloud"
 
 
 class _RegistryData(BaseModel):
@@ -75,6 +76,7 @@ class ModelRegistry:
                 "label": model.label,
                 "available": self.available(model.id),
                 "default": model.id == self.default,
+                "hosting": model.hosting,
             }
             for model in self._models.values()
         ]

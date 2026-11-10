@@ -12,3 +12,4 @@ models:
     api_base_env: VIQA_MISTRAL_API_BASE
     api_key_env: MISTRAL_API_KEY
     requires_env: [VIQA_MISTRAL_API_BASE, MISTRAL_API_KEY]
+    hosting: self_hosted

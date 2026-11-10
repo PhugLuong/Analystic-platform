@@ -42,6 +42,11 @@ class Settings:
     db_path: str = field(default_factory=lambda: _env("DB_PATH", ""))
     manifest_path: str = field(default_factory=lambda: _env("MANIFEST_PATH", "bench/retail/manifest.yaml"))
     models_path: str = field(default_factory=lambda: _env("MODELS_PATH", "config/models.yaml"))
+    workspace_root: str = field(default_factory=lambda: _env("WORKSPACE_ROOT", "workspaces"))
+    samples_path: str = field(default_factory=lambda: _env("SAMPLES_PATH", "config/samples.yaml"))
+    upload_max_mb: int = field(default_factory=lambda: int(_env("UPLOAD_MAX_MB", "50")))
+    upload_max_files: int = field(default_factory=lambda: int(_env("UPLOAD_MAX_FILES", "10")))
+    max_workspaces: int = field(default_factory=lambda: int(_env("MAX_WORKSPACES", "20")))
     cors_origins: tuple[str, ...] = field(default_factory=_origins)
 
     def __post_init__(self) -> None:

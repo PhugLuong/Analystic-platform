@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import json
+import shutil
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path as FilePath
 from typing import Annotated
+from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Path, Query
+import yaml
+from fastapi import Body, FastAPI, File, Form, HTTPException, Path, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -25,6 +29,14 @@ from viqa.executor import execute
 from viqa.llm import LiteLLMClient, LLMClient
 from viqa.manifest import load_manifest
 from viqa.pipeline import Pipeline
+from viqa.workspaces import (
+    ImportLimits,
+    SampleSpec,
+    SourceFile,
+    WorkspaceImportError,
+    WorkspaceRegistry,
+    paste_to_source,
+)
 
 
 class AskRequest(BaseModel):
@@ -34,6 +46,18 @@ class AskRequest(BaseModel):
     model_id: str | None = None
 
 
+class SessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: str = "olist"
+
+
+class RenameRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    name: str
+
+
 def _dataset(catalog: Catalog) -> str:
     dataset = catalog.manifest.get("dataset", {})
     return str(dataset.get("name", "")) if isinstance(dataset, dict) else ""
@@ -41,6 +65,48 @@ def _dataset(catalog: Catalog) -> str:
 
 def _json_rows(rows: list[list[object]]) -> list[list[object]]:
     return [[jsonable(value) for value in row] for row in rows]
+
+
+def _schema_response(catalog: Catalog) -> dict[str, object]:
+    context = catalog.schema_context()
+    return {
+        "dataset": _dataset(catalog),
+        "conventions_vi": list(catalog.manifest.get("conventions_vi", [])),
+        "tables": [
+            {
+                "name": table.name,
+                "row_count": table.row_count,
+                "description_vi": table.description_vi,
+                "primary_key": table.primary_key,
+                "columns": [
+                    {
+                        "name": column.name,
+                        "duckdb_type": column.dtype,
+                        "kind": column_kind(column.dtype),
+                        "description_vi": column.description_vi,
+                    }
+                    for column in table.columns
+                ],
+            }
+            for table in context.tables
+        ],
+        "foreign_keys": [foreign_key.model_dump(mode="json") for foreign_key in context.foreign_keys],
+    }
+
+
+def _sample_specs(path: str) -> list[SampleSpec]:
+    config = FilePath(path)
+    if not config.is_file():
+        return []
+    raw = yaml.safe_load(config.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or not isinstance(raw.get("samples", []), list):
+        raise ValueError("config samples không hợp lệ")
+    samples: list[SampleSpec] = []
+    for item in raw.get("samples", []):
+        if not isinstance(item, dict):
+            raise ValueError("config samples không hợp lệ")
+        samples.append(SampleSpec(item["id"], FilePath(item["db_path"]), FilePath(item["manifest_path"])))
+    return samples
 
 
 def _is_ordered(sql: str) -> bool:
@@ -117,6 +183,7 @@ def create_app(
     catalog: Catalog | None = None,
     llm_factory: Callable[[str], LLMClient] | None = None,
     registry: ModelRegistry | None = None,
+    workspaces: WorkspaceRegistry | None = None,
     fake_llm: bool = False,
     fake_scripts: Mapping[str, Sequence[str]] | None = None,
 ) -> FastAPI:
@@ -126,6 +193,19 @@ def create_app(
         catalog = Catalog(current.db_path, manifest=load_manifest(current.manifest_path))
     if registry is None:
         registry = ModelRegistry.load(current.models_path)
+    owns_workspaces = workspaces is None
+    if workspaces is None:
+        limits = ImportLimits(
+            max_files=current.upload_max_files,
+            max_file_bytes=current.upload_max_mb * 1024 * 1024,
+        )
+        workspaces = WorkspaceRegistry(
+            FilePath(current.workspace_root),
+            catalog,
+            samples=_sample_specs(current.samples_path),
+            limits=limits,
+            max_workspaces=current.max_workspaces,
+        )
     store = ResultStore()
     if fake_llm and llm_factory is None:
         def make_scripted(_: str) -> ScriptedLLM:
@@ -138,6 +218,8 @@ def create_app(
         try:
             yield
         finally:
+            if owns_workspaces:
+                workspaces.close()
             if owns_catalog:
                 catalog.close()
 
@@ -150,6 +232,44 @@ def create_app(
         allow_headers=["*"],
     )
 
+    async def receive_sources(
+        files: list[UploadFile] | None,
+        paste_text: str | None,
+        paste_table_name: str | None,
+    ) -> tuple[list[SourceFile], FilePath]:
+        incoming = workspaces.root / f".incoming-{uuid4().hex}"
+        incoming.mkdir(parents=True, exist_ok=False)
+        sources: list[SourceFile] = []
+        try:
+            for index, upload in enumerate(files or []):
+                original = upload.filename or f"file_{index}"
+                suffix = FilePath(original).suffix.lower()
+                path = incoming / f"src_{index}{suffix}"
+                size = 0
+                with path.open("wb") as stream:
+                    while chunk := await upload.read(1024 * 1024):
+                        size += len(chunk)
+                        if size > current.upload_max_mb * 1024 * 1024:
+                            raise HTTPException(status_code=413, detail=f"File `{original}` vượt giới hạn tải lên")
+                        stream.write(chunk)
+                sources.append(SourceFile(path, original))
+            if paste_text is not None and paste_text.strip():
+                sources.append(paste_to_source(paste_text, paste_table_name or "", incoming, len(sources)))
+            return sources, incoming
+        except Exception:
+            shutil.rmtree(incoming, ignore_errors=True)
+            raise
+
+    def workspace_error(error: Exception, *, creating: bool = False) -> HTTPException:
+        if isinstance(error, PermissionError):
+            return HTTPException(status_code=403, detail="Không gian mẫu chỉ đọc")
+        if isinstance(error, KeyError):
+            return HTTPException(status_code=404, detail="Không tìm thấy không gian, bảng hoặc cột")
+        if isinstance(error, WorkspaceImportError):
+            conflict = creating and "tối đa" in str(error) and "không gian" in str(error)
+            return HTTPException(status_code=409 if conflict else 400, detail=str(error))
+        return HTTPException(status_code=500, detail="Lỗi không gian làm việc")
+
     @app.get("/api/health")
     def health() -> dict[str, object]:
         return {
@@ -157,34 +277,12 @@ def create_app(
             "dataset": _dataset(catalog),
             "tables": len(catalog.table_names()),
             "fake_llm": fake_llm,
+            "workspaces": len(workspaces.list()),
         }
 
     @app.get("/api/schema")
     def schema() -> dict[str, object]:
-        context = catalog.schema_context()
-        return {
-            "dataset": _dataset(catalog),
-            "conventions_vi": list(catalog.manifest.get("conventions_vi", [])),
-            "tables": [
-                {
-                    "name": table.name,
-                    "row_count": table.row_count,
-                    "description_vi": table.description_vi,
-                    "primary_key": table.primary_key,
-                    "columns": [
-                        {
-                            "name": column.name,
-                            "duckdb_type": column.dtype,
-                            "kind": column_kind(column.dtype),
-                            "description_vi": column.description_vi,
-                        }
-                        for column in table.columns
-                    ],
-                }
-                for table in context.tables
-            ],
-            "foreign_keys": [foreign_key.model_dump(mode="json") for foreign_key in context.foreign_keys],
-        }
+        return _schema_response(catalog)
 
     @app.get("/api/tables/{name}/preview")
     def preview(
@@ -214,9 +312,138 @@ def create_app(
             return [{**value, "available": True} for value in values]
         return values
 
+    @app.get("/api/workspaces")
+    def list_workspaces() -> list[dict[str, object]]:
+        return workspaces.list()
+
+    @app.post("/api/workspaces", status_code=201)
+    async def create_workspace(
+        name: Annotated[str, Form()],
+        files: Annotated[list[UploadFile] | None, File()] = None,
+        paste_text: Annotated[str | None, Form()] = None,
+        paste_table_name: Annotated[str | None, Form()] = None,
+    ) -> dict[str, object]:
+        incoming: FilePath | None = None
+        try:
+            sources, incoming = await receive_sources(files, paste_text, paste_table_name)
+            return workspaces.create(sources, name)
+        except HTTPException:
+            raise
+        except (PermissionError, KeyError, WorkspaceImportError) as exc:
+            raise workspace_error(exc, creating=True) from exc
+        finally:
+            if incoming is not None:
+                shutil.rmtree(incoming, ignore_errors=True)
+
+    @app.patch("/api/workspaces/{wid}")
+    def rename_workspace(wid: str, request: RenameRequest) -> dict[str, object]:
+        try:
+            return workspaces.rename(wid, request.name)
+        except (PermissionError, KeyError, WorkspaceImportError) as exc:
+            raise workspace_error(exc) from exc
+
+    @app.post("/api/workspaces/{wid}/tables", status_code=201)
+    async def add_workspace_tables(
+        wid: str,
+        files: Annotated[list[UploadFile] | None, File()] = None,
+        paste_text: Annotated[str | None, Form()] = None,
+        paste_table_name: Annotated[str | None, Form()] = None,
+    ) -> dict[str, object]:
+        incoming: FilePath | None = None
+        try:
+            sources, incoming = await receive_sources(files, paste_text, paste_table_name)
+            return workspaces.add_tables(wid, sources)
+        except HTTPException:
+            raise
+        except (PermissionError, KeyError, WorkspaceImportError) as exc:
+            raise workspace_error(exc) from exc
+        finally:
+            if incoming is not None:
+                shutil.rmtree(incoming, ignore_errors=True)
+
+    @app.delete("/api/workspaces/{wid}/tables/{table}")
+    def drop_workspace_table(wid: str, table: str) -> dict[str, object]:
+        try:
+            return workspaces.drop_table(wid, table)
+        except (PermissionError, KeyError, WorkspaceImportError) as exc:
+            raise workspace_error(exc) from exc
+
+    @app.put("/api/workspaces/{wid}/notes")
+    def update_workspace_notes(wid: str, notes: dict[str, object]) -> dict[str, object]:
+        try:
+            return workspaces.update_notes(wid, notes)
+        except (PermissionError, KeyError, WorkspaceImportError) as exc:
+            raise workspace_error(exc) from exc
+
+    @app.delete("/api/workspaces/{wid}", status_code=204)
+    def delete_workspace(wid: str) -> Response:
+        try:
+            workspaces.delete(wid)
+            store.drop_workspace(wid)
+            return Response(status_code=204)
+        except (PermissionError, KeyError, WorkspaceImportError) as exc:
+            raise workspace_error(exc) from exc
+
+    @app.get("/api/workspaces/{wid}/schema")
+    def workspace_schema(wid: str) -> dict[str, object]:
+        try:
+            workspace = workspaces.get(wid)
+            selected = workspaces.catalog(wid)
+        except KeyError as exc:
+            raise workspace_error(exc) from exc
+        response = _schema_response(selected)
+        response.update({
+            "workspace_id": wid,
+            "readonly": workspace.get("origin") == "sample",
+            "edited": workspace.get("edited", {"tables": [], "columns": []}),
+        })
+        return response
+
+    @app.get("/api/workspaces/{wid}/tables/{name}/preview")
+    def workspace_preview(
+        wid: str,
+        name: Annotated[str, Path()],
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        offset: Annotated[int, Query(ge=0)] = 0,
+        order_by: str | None = None,
+        desc: bool = False,
+    ) -> dict[str, object]:
+        try:
+            selected = workspaces.catalog(wid)
+        except KeyError as exc:
+            raise workspace_error(exc) from exc
+        if name not in selected.table_names():
+            raise HTTPException(status_code=404, detail="Không tìm thấy bảng")
+        table = next(item for item in selected.schema_context().tables if item.name == name)
+        columns = {column.name for column in table.columns}
+        if order_by is not None and order_by not in columns:
+            raise HTTPException(status_code=400, detail="Cột sắp xếp không tồn tại")
+        def quote(value: str) -> str:
+            return '"' + value.replace('"', '""') + '"'
+
+        order = f" ORDER BY {quote(order_by)} {'DESC' if desc else 'ASC'}" if order_by else ""
+        sql = f"SELECT * FROM {quote(name)}{order} LIMIT {limit} OFFSET {offset}"
+        result = execute(selected, sql, limit, current.query_timeout_s)
+        if result.error:
+            raise HTTPException(status_code=500, detail="Không thể xem trước bảng")
+        return {
+            "name": name,
+            "row_count": table.row_count,
+            "columns": [
+                {"name": column, "duckdb_type": dtype, "kind": column_kind(dtype)}
+                for column, dtype in zip(result.columns, result.column_types, strict=True)
+            ],
+            "rows": _json_rows(result.rows),
+        }
+
     @app.post("/api/sessions")
-    def create_session() -> dict[str, str]:
-        return {"session_id": store.create_session()}
+    def create_session(request: Annotated[SessionRequest | None, Body()] = None) -> dict[str, str]:
+        workspace_id = request.workspace_id if request is not None else WorkspaceRegistry.BUILTIN_ID
+        try:
+            workspaces.get(workspace_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Không tìm thấy không gian làm việc") from exc
+        return {"session_id": store.create_session(workspace_id), "workspace_id": workspace_id}
 
     @app.get("/api/sessions/{sid}/results")
     def list_results(sid: str) -> list[dict[str, object]]:
@@ -243,12 +470,17 @@ def create_app(
             raise HTTPException(status_code=400, detail="Mô hình không hợp lệ") from exc
         if not fake_llm and not available:
             raise HTTPException(status_code=409, detail="Mô hình chưa sẵn sàng")
+        try:
+            workspace_id = store.workspace_of(sid)
+            question_catalog = workspaces.catalog(workspace_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Không tìm thấy phiên") from exc
 
         def stream() -> Iterator[str]:
             answer = Answer(question=request.question)
             try:
                 llm = llm_factory(model_id) if llm_factory else LiteLLMClient(registry.settings_for(model_id, current))
-                for event in Pipeline(catalog, llm, current).stream_into(answer):
+                for event in Pipeline(question_catalog, llm, current).stream_into(answer):
                     converted = _event_payload(event)
                     if converted is not None:
                         yield _sse(event.type, converted)
@@ -259,6 +491,7 @@ def create_app(
                 answer.error = message[:300]
                 yield _sse("error", {"message": answer.error, "internal": True})
             record = _answer_record(answer, request.question, model_id)
+            record["workspace_id"] = workspace_id
             result_id = store.add(sid, record)
             record["id"] = result_id
             yield _sse("answer", record)

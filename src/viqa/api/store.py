@@ -13,10 +13,14 @@ class ResultStore:
         self._sessions: OrderedDict[str, dict[str, object]] = OrderedDict()
         self._lock = Lock()
 
-    def create_session(self) -> str:
+    def create_session(self, workspace_id: str = "olist") -> str:
         with self._lock:
             session_id = uuid4().hex
-            self._sessions[session_id] = {"next_id": 1, "records": OrderedDict()}
+            self._sessions[session_id] = {
+                "workspace_id": workspace_id,
+                "next_id": 1,
+                "records": OrderedDict(),
+            }
             while len(self._sessions) > self.max_sessions:
                 self._sessions.popitem(last=False)
             return session_id
@@ -24,6 +28,21 @@ class ResultStore:
     def has_session(self, session_id: str) -> bool:
         with self._lock:
             return session_id in self._sessions
+
+    def workspace_of(self, session_id: str) -> str:
+        with self._lock:
+            return str(self._session(session_id)["workspace_id"])
+
+    def drop_workspace(self, workspace_id: str) -> int:
+        with self._lock:
+            session_ids = [
+                session_id
+                for session_id, session in self._sessions.items()
+                if session["workspace_id"] == workspace_id
+            ]
+            for session_id in session_ids:
+                del self._sessions[session_id]
+            return len(session_ids)
 
     def add(self, session_id: str, record: dict[str, object]) -> str:
         with self._lock:
