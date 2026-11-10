@@ -11,17 +11,32 @@ describe("DataLoader", () => {
 
   it("validates extension, count, size and empty name", () => {
     const { rerender } = render(<DataLoader />);
+    expect(screen.queryByText("Tên workspace phải từ 1 đến 80 ký tự")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tạo workspace" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Tên workspace"), { target: { value: "Dữ liệu" } });
     fireEvent.change(screen.getByLabelText("Chọn file"), { target: { files: [file("bad.txt")] } });
-    expect(screen.getByText(/chỉ nhận CSV, TSV, JSON hoặc XLSX/)).toBeInTheDocument();
+    expect(screen.getByText('File "bad.txt": chỉ nhận CSV, TSV, JSON hoặc XLSX')).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Xóa bad.txt" }));
     rerender(<DataLoader />);
     fireEvent.change(screen.getByLabelText("Chọn file"), { target: { files: [file("large.csv", 51 * 1024 * 1024)] } });
-    expect(screen.getByText(/vượt quá 50 MB/)).toBeInTheDocument();
+    expect(screen.getByText('File "large.csv" vượt quá 50 MB')).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Xóa large.csv" }));
     fireEvent.change(screen.getByLabelText("Chọn file"), { target: { files: Array.from({ length: 11 }, (_, i) => file(`${i}.csv`)) } });
     expect(screen.getByText(/từ 1 đến 10 file/)).toBeInTheDocument();
+  });
+
+  it("shows the name error only after interaction or a submit attempt", () => {
+    render(<DataLoader />);
+    expect(screen.queryByText("Tên workspace phải từ 1 đến 80 ký tự")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Chọn file"), { target: { files: [file("a.csv")] } });
+    fireEvent.click(screen.getByRole("button", { name: "Tạo workspace" }));
+    expect(screen.getByText("Tên workspace phải từ 1 đến 80 ký tự")).toBeInTheDocument();
+  });
+
+  it("renders the file chooser as the lowercase link text", () => {
+    render(<DataLoader />);
+    expect(screen.getByText("Kéo thả file vào đây hoặc")).toBeInTheDocument();
+    expect(screen.getByText("chọn file")).toHaveClass("file-choice");
   });
 
   it("accepts two dropped files and submits FormData", async () => {

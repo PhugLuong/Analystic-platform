@@ -34,6 +34,7 @@ export interface WorkspaceSchema extends SchemaResponse {
 export interface WorkspaceSummary {
   id: string;
   name: string;
+  display_name?: string;
   origin: "sample" | "upload";
   readonly: boolean;
   table_count: number;

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { defaultEncoding } from "../chart/defaultEncoding";
 import { thumbnailCache } from "../chart/thumbnailCache";
+import { Trash2 } from "lucide-react";
 
 const statusText = { blocked: "Bị chặn", error: "Lỗi", empty: "Rỗng", out_of_scope: "Ngoài phạm vi", ok: "" };
 
@@ -24,7 +25,7 @@ export function DataFlow({ wid, onSchemaReload, onSource, onResult }: { wid?: st
         onClick={() => { dispatch(viewSource(table.name)); onSource(table.name); }}>
         <span><span aria-hidden>▦</span> {table.name}</span><span>{formatNumber(table.row_count)} · {table.columns.length} cột</span>
       </button>)}</div>
-      {wid && workspace?.origin === "upload" && <><a className="add-table" href={`#/w/${encodeURIComponent(wid)}/add`}>+ Thêm bảng</a>{schema?.tables.map((table) => <button className="delete-table" aria-label={`Xóa bảng ${table.name}`} key={`delete-${table.name}`} onClick={() => { if (window.confirm(`Xóa bảng “${table.name}”?`)) void fetch(`/api/workspaces/${encodeURIComponent(wid)}/tables/${encodeURIComponent(table.name)}`, { method: "DELETE" }).then(async (response) => { if (!response.ok) throw new Error((await response.json() as { detail?: string }).detail ?? "Không thể xóa bảng"); setDataError(""); onSchemaReload?.(); }).catch((error: unknown) => setDataError(error instanceof Error ? error.message : "Không thể xóa bảng")); }}>× {table.name}</button>)}</>}
+      {wid && workspace?.origin === "upload" && <><a className="add-table" href={`#/w/${encodeURIComponent(wid)}/add`}>+ Thêm bảng</a>{schema?.tables.map((table) => { const label = `Xóa bảng ${table.name}`; return <button className="delete-table" aria-label={label} title={label} key={`delete-${table.name}`} onClick={() => { if (window.confirm(`Xóa bảng “${table.name}”?`)) void fetch(`/api/workspaces/${encodeURIComponent(wid)}/tables/${encodeURIComponent(table.name)}`, { method: "DELETE" }).then(async (response) => { if (!response.ok) throw new Error((await response.json() as { detail?: string }).detail ?? "Không thể xóa bảng"); setDataError(""); onSchemaReload?.(); }).catch((error: unknown) => setDataError(error instanceof Error ? error.message : "Không thể xóa bảng")); }}><Trash2 size={14} strokeWidth={1.75} /></button>; })}</>}
       {dataError && <p className="field-error">{dataError}</p>}
     </section>
     <section className="result-flow">

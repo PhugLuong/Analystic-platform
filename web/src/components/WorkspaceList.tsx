@@ -41,7 +41,7 @@ export function WorkspaceList() {
     <section className="workspace-grid">
       <a className="workspace-card create-card" href="#/new"><strong>+ Tạo workspace mới</strong><span>Tải CSV, Excel, JSON hoặc dán dữ liệu</span></a>
       {items.map((item) => <article className="workspace-card" key={item.id}>
-        {editing === item.id ? <div className="inline-edit"><label>Tên workspace<input aria-label="Tên workspace" value={name} onChange={(event) => setName(event.target.value)} /></label><button type="button" onClick={() => void rename(item)}>Lưu tên</button></div> : <a href={`#/w/${encodeURIComponent(item.id)}`}><strong>{item.name}</strong></a>}
+        {editing === item.id ? <div className="inline-edit"><label>Tên workspace<input aria-label="Tên workspace" value={name} onChange={(event) => setName(event.target.value)} /></label><button type="button" onClick={() => void rename(item)}>Lưu tên</button></div> : <a href={`#/w/${encodeURIComponent(item.id)}`}><strong>{item.display_name ?? item.name}</strong></a>}
         {item.origin === "sample" ? <span className="badge">Mẫu</span> : <button className="menu-button" type="button" aria-label="Tùy chọn" onClick={() => setMenu(menu === item.id ? "" : item.id)}>⋯</button>}
         {menu === item.id && <div className="card-menu"><button type="button" onClick={() => { setEditing(item.id); setName(item.name); }}>Đổi tên</button><button type="button" onClick={() => void remove(item)}>Xóa</button></div>}
         <span>{item.table_count} bảng · {rowLabel(item.row_count)} dòng</span>

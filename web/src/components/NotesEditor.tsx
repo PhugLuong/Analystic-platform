@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { WorkspaceSchema } from "../api/types";
 
-export function NotesEditor({ wid, schema }: { wid: string; schema: WorkspaceSchema }) {
+export function NotesEditor({ wid, schema, onSchemaReload }: { wid: string; schema: WorkspaceSchema; onSchemaReload?: () => Promise<void> | void }) {
   const table = schema.tables[0];
   const initialColumns = useMemo(() => Object.fromEntries(table.columns.map((column) => [column.name, column.description_vi ?? ""])), [table.columns]);
   const [tableDescription, setTableDescription] = useState(table.description_vi); const [columns, setColumns] = useState(initialColumns);
@@ -19,7 +19,7 @@ export function NotesEditor({ wid, schema }: { wid: string; schema: WorkspaceSch
     const body: { tables?: Record<string, typeof tableChange>; conventions_vi?: string[] } = {};
     if (Object.keys(tableChange).length) body.tables = { [table.name]: tableChange };
     if (rulesChanged) body.conventions_vi = rules.filter((rule) => rule.trim()).map((rule) => rule.trim());
-    try { const response = await fetch(`/api/workspaces/${encodeURIComponent(wid)}/notes`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); if (!response.ok) throw new Error((await response.json() as { detail?: string }).detail); setSaved(true); setError(""); }
+    try { const response = await fetch(`/api/workspaces/${encodeURIComponent(wid)}/notes`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); if (!response.ok) throw new Error((await response.json() as { detail?: string }).detail); await onSchemaReload?.(); setSaved(true); setError(""); }
     catch (caught) { setError(caught instanceof Error ? caught.message : "Không thể lưu"); }
   };
   return <section className="notes-editor"><label>Mô tả bảng<textarea value={tableDescription} maxLength={500} onChange={(event) => setTableDescription(event.target.value)} /></label>
