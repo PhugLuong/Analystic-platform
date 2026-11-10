@@ -50,6 +50,7 @@ describe("App", () => {
     const fetchMock = mockApi();
     renderApp();
     await waitFor(() => expect(sessionStorage.getItem("viqa.sid.olist")).toBe("new-session"));
+    expect(screen.getByText("ViSight")).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
     expect((await screen.findAllByText("kq_1")).length).toBeGreaterThan(0);
     expect(screen.getByText("Sinh SQL và kiểm an toàn")).toBeInTheDocument();

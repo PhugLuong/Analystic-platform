@@ -143,7 +143,11 @@ def test_fake_app_answers_uploaded_store_revenue_question(catalog, tmp_path) -> 
     stores = tmp_path / "cua_hang.csv"
     stores.write_text("cua_hang_id,ten_cua_hang,thanh_pho\n1,Quận 1,HCM\n2,Hoàn Kiếm,Hà Nội\n", encoding="utf-8")
     sales = tmp_path / "ban_hang.csv"
-    sales.write_text("ban_hang_id,cua_hang_id,ngay,doanh_thu\n1,1,2026-01-01,100\n2,1,2026-01-02,50\n3,2,2026-01-01,80\n", encoding="utf-8")
+    sales.write_text(
+        "ban_hang_id,cua_hang_id,ngay,doanh_thu\n"
+        "1,1,2026-01-01,100\n2,1,2026-01-02,50\n3,2,2026-01-01,80\n",
+        encoding="utf-8",
+    )
     root = tmp_path / "workspaces"
     workspace = import_workspace([SourceFile(stores, stores.name), SourceFile(sales, sales.name)], root, "Cửa hàng")
     workspaces = WorkspaceRegistry(root, catalog, limits=ImportLimits())

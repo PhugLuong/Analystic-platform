@@ -60,8 +60,6 @@ function WorkspaceRoute({ wid, onMissing }: { wid: string; onMissing: () => void
       } catch (error) { if (error instanceof ApiError && error.status === 404) onMissing(); else dispatch(questionFailed(error instanceof Error ? error.message : "Không thể khởi tạo giao diện")); }
     })();
     return () => { active = false; controller.current?.abort(); };
-  // loadPreview changes only with wid; other store values must not reboot the workspace.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, loadPreview, onMissing, wid]);
   useEffect(() => { if (app.selectedModel) storageSet(localStorage, "viqa.model", app.selectedModel); }, [app.selectedModel]);
   const ask = useCallback(async (question: string) => {
