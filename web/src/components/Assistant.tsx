@@ -25,7 +25,7 @@ export function Assistant({ onAsk, onStop, onRetry }: { onAsk: (question: string
         </li>)}</ol>}
       </section>
       {ask.stopped && <div className="notice">Đã dừng</div>}
-      {ask.error && !ask.stopped && <div className="notice error">{ask.error}<button type="button" onClick={onRetry}>Thử lại</button></div>}
+      {ask.error && !ask.stopped && <div className="notice error">{ask.error}{ask.retryable && <button type="button" onClick={onRetry}>Thử lại</button>}</div>}
       <section className="suggestions"><h3>Gợi ý hỏi tiếp</h3>{SAMPLES.map((sample) => <button type="button" key={sample} onClick={() => { onAsk(sample); setQuestion(""); }} disabled={ask.status === "running"}>{sample}</button>)}</section>
     </div>
     <form className="ask-form" onSubmit={submit}>

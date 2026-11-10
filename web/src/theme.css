@@ -47,6 +47,7 @@ code, pre { font-family: var(--font-mono); }
 .mini-chart { grid-column: 1 / -1; display: flex; align-items: end; gap: 3px; height: 24px; }
 .mini-chart i { flex: 1; background: var(--chart); } .mini-chart i:nth-child(1) { height: 45%; } .mini-chart i:nth-child(2) { height: 90%; } .mini-chart i:nth-child(3) { height: 65%; } .mini-chart i:nth-child(4) { height: 80%; }
 .thumbnail { grid-column: 1 / -1; width: 100%; height: 42px; object-fit: cover; object-position: center; }
+.mini-kpi { grid-column: 1 / -1; color: var(--primary); font-size: 20px; font-weight: 700; }
 .main-panel { padding: 18px 20px 24px; background: var(--background); }
 .panel-title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); margin-bottom: var(--space-5); }
 .panel-title h1 { margin: 0; font-size: var(--font-title); }
@@ -61,7 +62,8 @@ code, pre { font-family: var(--font-mono); }
 .channels label { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); }
 .channels select { min-height: 30px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); font-family: var(--font-mono); }
 .chart-warning { color: var(--warning); }
-.chart { min-height: 300px; margin: var(--space-5) 0; padding: var(--space-5); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.chart { max-width: 100%; min-height: 300px; margin: var(--space-5) 0; padding: var(--space-5); overflow-x: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.chart > div, .chart svg { max-width: 100%; }
 .kpi { margin: var(--space-5) 0; padding: 42px; text-align: center; color: var(--primary); font-size: 42px; font-weight: 700; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .data-box { margin-top: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .data-box > header { display: flex; align-items: center; min-height: 42px; padding: 0 var(--space-5); border-bottom: 1px solid var(--border); }

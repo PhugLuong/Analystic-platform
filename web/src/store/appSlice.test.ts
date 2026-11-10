@@ -26,6 +26,7 @@ describe("ask reducer", () => {
       "Ngữ cảnh lược đồ", "Sinh SQL và kiểm an toàn", "Tự sửa lỗi lần 1", "Thực thi",
     ]);
     expect(state.ask.steps[1].status).toBe("error");
+    expect(state.ask.steps[1].detail).toBe("Đã kiểm an toàn");
     expect(state.ask.steps[2].detail).toContain("Binder lỗi cột");
     expect(state.ask.status).toBe("done");
     expect(state.session.results[0].id).toBe("kq_1");
@@ -37,6 +38,7 @@ describe("ask reducer", () => {
     state = appReducer(state, eventReceived({ event: "error", data: { message: "chỉ đọc", safety: true } }));
     state = appReducer(state, eventReceived({ event: "answer", data: record("blocked") }));
     expect(state.ask.steps.at(-1)?.status).toBe("error");
+    expect(state.ask.steps.at(-1)?.detail).toBe("Bị chặn");
     expect(state.session.results[0].status).toBe("blocked");
   });
 });

@@ -7,8 +7,13 @@ function responseFrom(chunks: Uint8Array[]): Response {
 }
 
 describe("readSSE", () => {
-  it.each([1, 9, 28])("keeps a block split at byte %i, including inside UTF-8", async (cut) => {
-    const bytes = new TextEncoder().encode('event: repair\ndata: {"message":"lỗi hệ thống"}\n\nevent: end\ndata: {}\n\n');
+  const streamText = 'event: repair\ndata: {"message":"lỗi hệ thống"}\n\nevent: end\ndata: {}\n\n';
+  const encoded = new TextEncoder().encode(streamText);
+  const multiByteCharacter = new TextEncoder().encode("ỗ");
+  const multiByteStart = encoded.findIndex((_, index) => multiByteCharacter.every((byte, offset) => encoded[index + offset] === byte));
+
+  it.each([1, 9, multiByteStart + 1])("keeps a block split at byte %i, including inside UTF-8", async (cut) => {
+    const bytes = new TextEncoder().encode(streamText);
     const seen: string[] = [];
     await readSSE(responseFrom([bytes.slice(0, cut), bytes.slice(cut)]), (message) => seen.push(String(message.data.message ?? message.event)));
     expect(seen).toEqual(["lỗi hệ thống", "end"]);

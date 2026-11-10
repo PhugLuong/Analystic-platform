@@ -26,3 +26,5 @@ npm run typecheck
 npm test -- --run
 npm run build
 ```
+
+Trên Windows, chạy Vitest từ đường dẫn có chữ ổ đĩa viết hoa `D:\…`. Đường dẫn chữ thường `d:/…` có thể làm `setup.ts` báo lỗi `failed to find the current suite`.

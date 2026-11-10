@@ -89,6 +89,20 @@ def test_fake_app_health_success_blocked_and_all_models_available(catalog, tmp_p
     assert blocked[-2][1]["status"] == "blocked"
 
 
+def test_fake_app_rejects_unknown_model_id(catalog, tmp_path) -> None:
+    app = create_app(catalog=catalog, registry=_registry(tmp_path), fake_llm=True)
+
+    with TestClient(app) as client:
+        sid = client.post("/api/sessions").json()["session_id"]
+        response = client.post(
+            f"/api/sessions/{sid}/ask",
+            json={"question": "Đếm sản phẩm", "model_id": "khong-co"},
+        )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Mô hình không hợp lệ"}
+
+
 def test_repair_event_includes_previous_error_and_pipeline_sequence_is_unchanged(catalog) -> None:
     scripts = {
         "Số đơn theo trạng thái": [
@@ -110,4 +124,5 @@ def test_ordered_only_uses_outer_select() -> None:
     assert _is_ordered("SELECT n FROM items ORDER BY n DESC") is True
     assert _is_ordered("SELECT n FROM items") is False
     assert _is_ordered("WITH ranked AS (SELECT n FROM items ORDER BY n) SELECT n FROM ranked") is False
+    assert _is_ordered("SELECT n FROM items UNION ALL SELECT n FROM items ORDER BY 1") is True
     assert _is_ordered("broken sql ???") is False
