@@ -63,9 +63,11 @@ def test_list_orders_samples_then_uploads_and_rejects_sample_changes(tmp_path, c
 
 def test_delete_closes_cached_catalog(registry, tmp_path):
     workspace = registry.create([write_source(tmp_path, "x.csv", "id\n1\n")], "Upload")
-    registry.catalog(workspace["id"])
+    cached = registry.catalog(workspace["id"])
     registry.delete(workspace["id"])
     assert not (registry.root / workspace["id"]).exists()
+    with pytest.raises(duckdb.Error):
+        cached.table_names()
 
 
 def test_add_tables_deduplicates_infers_new_fk_and_preserves_edited_notes(registry, tmp_path):

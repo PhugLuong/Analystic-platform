@@ -73,7 +73,9 @@ def test_schema_preview_health_and_docs_contract(catalog, monkeypatch, tmp_path)
     with make_client(catalog, monkeypatch, tmp_path) as client:
         health = client.get("/api/health")
         assert health.status_code == 200
-        assert health.json() == {"status": "ok", "dataset": "Tiny Retail", "tables": 5, "fake_llm": False}
+        assert health.json() == {
+            "status": "ok", "dataset": "Tiny Retail", "tables": 5, "fake_llm": False, "workspaces": 1,
+        }
 
         schema = client.get("/api/schema").json()
         assert schema["dataset"] == "Tiny Retail"
@@ -109,6 +111,13 @@ def test_schema_preview_health_and_docs_contract(catalog, monkeypatch, tmp_path)
             "/api/sessions/{sid}/results",
             "/api/sessions/{sid}/results/{rid}",
             "/api/sessions/{sid}/ask",
+            "/api/workspaces",
+            "/api/workspaces/{wid}",
+            "/api/workspaces/{wid}/tables",
+            "/api/workspaces/{wid}/tables/{table}",
+            "/api/workspaces/{wid}/notes",
+            "/api/workspaces/{wid}/schema",
+            "/api/workspaces/{wid}/tables/{name}/preview",
         }
 
 

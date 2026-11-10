@@ -171,10 +171,10 @@ def test_input_limits_and_extensions(tmp_path):
 
 def test_failed_second_source_is_atomic(tmp_path):
     good = source(tmp_path, "good.csv", "id\n1\n")
-    bad = source(tmp_path, "bad.json", "not json")
+    bad = source(tmp_path, "bad.csv", "id\n1\n2\n")
     root = tmp_path / "root"
     with pytest.raises(WorkspaceImportError):
-        import_workspace([good, bad], root, "Atomic")
+        import_workspace([good, bad], root, "Atomic", ImportLimits(max_rows_per_table=1))
     assert not root.exists() or not [path for path in root.iterdir() if path.name.startswith("ws_")]
     assert not list(root.glob(".tmp-*"))
 
