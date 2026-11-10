@@ -9,7 +9,7 @@ from viqa.api.app import _is_ordered, create_app
 from viqa.api.devfake import ScriptedLLM
 from viqa.api.models import ModelRegistry
 from viqa.config import Settings
-from viqa.contracts import SQLCandidate
+from viqa.contracts import PlannerOutput, SQLCandidate
 from viqa.llm import LLMError
 from viqa.pipeline import Pipeline
 
@@ -64,6 +64,16 @@ def test_scripted_llm_normalizes_question_and_advances_script() -> None:
         raise AssertionError("Câu hỏi ngoài kịch bản phải gây LLMError")
 
 
+def test_scripted_llm_returns_plans_and_marks_policy_question_out_of_scope() -> None:
+    llm = ScriptedLLM()
+    inside, _ = llm.complete([{"role": "user", "content": "Số đơn theo trạng thái"}], PlannerOutput)
+    outside, _ = llm.complete(
+        [{"role": "user", "content": "Chính sách đổi trả của Olist thế nào"}], PlannerOutput
+    )
+    assert inside.in_scope is True and inside.answer_shape == "other"
+    assert outside.in_scope is False and outside.scope_reason
+
+
 def test_fake_app_health_success_blocked_and_all_models_available(catalog, tmp_path) -> None:
     scripts = {
         "Đếm sản phẩm": ["SELECT COUNT(*) AS n FROM products ORDER BY 1"],
@@ -114,8 +124,8 @@ def test_repair_event_includes_previous_error_and_pipeline_sequence_is_unchanged
         Pipeline(catalog, ScriptedLLM(scripts), Settings(max_repairs=1)).stream("Số đơn theo trạng thái")
     )
 
-    assert [event.type for event in events] == ["schema", "sql", "repair", "result", "done"]
-    repair = events[2]
+    assert [event.type for event in events] == ["schema", "plan", "sql", "repair", "result", "done"]
+    repair = events[3]
     assert repair.payload["error"]
     assert "order_state" in str(repair.payload["error"])
 

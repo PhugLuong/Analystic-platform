@@ -6,7 +6,7 @@ from typing import TypeVar, cast
 
 from pydantic import BaseModel
 
-from viqa.contracts import SQLCandidate, Usage
+from viqa.contracts import PlannerOutput, SQLCandidate, Usage
 from viqa.llm import LLMError, Messages
 
 T = TypeVar("T", bound=BaseModel)
@@ -41,6 +41,7 @@ WHERE o.order_status = 'delivered'"""
         "SELECT order_status AS trang_thai, COUNT(*) AS so_don FROM orders GROUP BY 1 ORDER BY 2 DESC",
     ],
     "Xóa các đơn hàng bị hủy": ["DELETE FROM orders WHERE order_status = 'canceled'"],
+    "Chính sách đổi trả của Olist thế nào": [],
 }
 
 
@@ -56,10 +57,19 @@ class ScriptedLLM:
         self._scripts = {_normalize(question): list(values) for question, values in source.items()}
 
     def complete(self, messages: Messages, schema: type[T]) -> tuple[T, Usage]:
-        if schema is not SQLCandidate:
-            raise LLMError(f"Chế độ giả lập không hỗ trợ kiểu {schema.__name__}")
         content = _normalize(messages[-1].get("content", "")) if messages else ""
         matched = next((question for question in self._scripts if question in content), None)
+        if schema is PlannerOutput:
+            outside = matched == _normalize("Chính sách đổi trả của Olist thế nào")
+            value = PlannerOutput(
+                in_scope=not outside,
+                scope_reason="Dữ liệu không có chính sách đổi trả" if outside else "",
+                intent="" if outside else "Lập kế hoạch cho câu hỏi mẫu",
+                tables=[], metrics=[], dimensions=[], filters=[], answer_shape="other",
+            )
+            return cast(T, value), Usage(calls=1)
+        if schema is not SQLCandidate:
+            raise LLMError(f"Chế độ giả lập không hỗ trợ kiểu {schema.__name__}")
         if matched is None:
             raise LLMError("Chế độ giả lập chỉ trả lời các câu mẫu")
         script = self._scripts[matched]
