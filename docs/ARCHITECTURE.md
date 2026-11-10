@@ -96,3 +96,13 @@ Thêm trường mới phải có giá trị mặc định; đổi tên/xóa trư
 FastAPI trong `viqa.api` cung cấp `/api/health`, `/api/schema`, xem trước bảng tại
 `/api/tables/{name}/preview`, danh sách `/api/models`, cùng API phiên và kết quả dưới
 `/api/sessions`. Endpoint `/api/sessions/{sid}/ask` phát tiến trình hỏi đáp qua SSE.
+
+## 8. Không gian làm việc
+
+`viqa.workspaces` nhập CSV, TSV, JSON, XLSX hoặc dữ liệu dán vào một DuckDB riêng và tự tạo manifest tiếng Việt.
+Kết nối ghi chỉ tồn tại trong lúc nhập và được phép đọc file nguồn; mọi thao tác hỏi đáp, xem lược đồ và xem trước sau đó
+đều đi qua `Catalog` chỉ đọc với truy cập file/mạng bị khóa.
+
+Không gian mới được dựng trong thư mục `.tmp-*` rồi công bố bằng đổi tên nguyên tử. Khi sửa, hệ thống sao chép không
+gian sang `.tmp-*`, kiểm lại bằng `Catalog`, đổi thư mục hiện tại thành `.old-*`, đưa bản mới vào vị trí chính thức rồi
+xóa bản cũ. Khi khởi động, registry dọn bản tạm và phục hồi bản `.old-*` mới nhất nếu lần đổi tên trước bị gián đoạn.

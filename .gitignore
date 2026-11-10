@@ -24,6 +24,8 @@ web/dist/
 *.csv
 *.parquet
 bench/runs/
+/workspaces/
+data/samples/
 
 # OS / editor
 .DS_Store
