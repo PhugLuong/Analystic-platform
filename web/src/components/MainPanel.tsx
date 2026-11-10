@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import type { View } from "vega";
+import { ChartBarBig, ChartColumnBig, ChartLine, ChartPie, ChevronLeft, ChevronRight, Copy, Download, Loader2, Network, NotebookPen, Table as TableIcon, Table2, type LucideIcon } from "lucide-react";
 
 import { buildSpec } from "../chart/buildSpec";
 import type { ChartEncoding, ChartKind } from "../chart/defaultEncoding";
@@ -15,7 +16,7 @@ import { RelationDiagram } from "./RelationDiagram";
 import { TableView } from "./TableView";
 import { viewSource } from "../store/appSlice";
 
-const chartLabels: Array<[ChartKind, string]> = [["barH", "Cột ngang"], ["barV", "Cột đứng"], ["line", "Đường"], ["pie", "Tròn"], ["table", "Chỉ bảng"]];
+const chartLabels: Array<[ChartKind, string, LucideIcon]> = [["barH", "Cột ngang", ChartBarBig], ["barV", "Cột đứng", ChartColumnBig], ["line", "Đường", ChartLine], ["pie", "Tròn", ChartPie], ["table", "Chỉ bảng", TableIcon]];
 const kindIcon = { num: "#", str: "Aa", time: "◷", bool: "✓" };
 
 export function MainPanel({ wid, workspaceSchema, onSchemaReload }: { wid?: string; workspaceSchema?: WorkspaceSchema; onSchemaReload?: () => Promise<void> | void }) {
@@ -26,7 +27,7 @@ export function MainPanel({ wid, workspaceSchema, onSchemaReload }: { wid?: stri
   if (view.kind === "source") return <SourceView preview={preview?.name === view.table ? preview : null} description={schema?.tables.find((table) => table.name === view.table)?.description_vi ?? ""} />;
   const record = session.records[view.id];
   return record ? <ResultView key={record.id} record={record} encoding={encodings[record.id] ?? defaultEncoding(record.columns, record.rows ?? [], record.ordered)}
-    onEncoding={(encoding) => dispatch(encodingChanged({ id: record.id, encoding }))} /> : <main className="main-panel"><p>Đang tải kết quả…</p></main>;
+    onEncoding={(encoding) => dispatch(encodingChanged({ id: record.id, encoding }))} /> : <main className="main-panel"><p className="loading-page"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải kết quả…</p></main>;
 }
 
 function WorkspaceSourceView({ wid, schema, selected, onSchemaReload }: { wid: string; schema: WorkspaceSchema; selected: string; onSchemaReload?: () => Promise<void> | void }) {
@@ -40,7 +41,7 @@ function WorkspaceSourceView({ wid, schema, selected, onSchemaReload }: { wid: s
   if (!table) return <main className="main-panel"><p>Workspace chưa có bảng.</p></main>;
   const selectedSchema = { ...schema, tables: [table, ...schema.tables.filter((item) => item.name !== table.name)] };
   return <main className="main-panel workspace-main"><header className="panel-title"><div><h1>{table.name}</h1><p>{table.description_vi}</p></div></header>
-    <nav className="workspace-tabs"><button className={tab === "data" ? "active" : ""} onClick={() => setTab("data")}>Dữ liệu</button><button className={tab === "relations" ? "active" : ""} onClick={() => setTab("relations")}>Quan hệ</button><button className={tab === "notes" ? "active" : ""} onClick={() => setTab("notes")}>Mô tả & quy tắc</button></nav>
+    <nav className="workspace-tabs"><button className={tab === "data" ? "active" : ""} onClick={() => setTab("data")}><Table2 size={16} strokeWidth={1.75} aria-hidden />Dữ liệu</button><button className={tab === "relations" ? "active" : ""} onClick={() => setTab("relations")}><Network size={16} strokeWidth={1.75} aria-hidden />Quan hệ</button><button className={tab === "notes" ? "active" : ""} onClick={() => setTab("notes")}><NotebookPen size={16} strokeWidth={1.75} aria-hidden />Mô tả & quy tắc</button></nav>
     {tab === "data" && <TableView wid={wid} table={table} />}
     {tab === "relations" && <RelationDiagram schema={schema} onSelect={(name) => { dispatch(viewSource(name)); setTab("data"); }} />}
     {tab === "notes" && <NotesEditor wid={wid} schema={selectedSchema} onSchemaReload={onSchemaReload} />}
@@ -68,15 +69,15 @@ function ResultView({ record, encoding, onEncoding }: { record: import("../api/t
   const png = async () => { if (!vegaView) return; const url = await vegaView.toImageURL("png", 2); const link = document.createElement("a"); link.href = url; link.download = `${record.id}.png`; link.click(); };
   if (record.status !== "ok") return <main className="main-panel"><header className="panel-title"><h1>{title}</h1></header><StatusCard status={record.status} error={record.error} sql={record.sql} scopeReason={record.plan?.scope_reason} /></main>;
   return <main className="main-panel">
-    <header className="panel-title"><div><h1>{title}</h1><p>{record.id} · {record.row_count} dòng × {record.columns.length} cột</p></div><div className="exports">{spec && <button type="button" onClick={() => void png()}>Tải PNG</button>}<button type="button" onClick={() => downloadCsv(record.id, record.columns.map((column) => column.name), rows)}>Tải CSV</button></div></header>
+    <header className="panel-title"><div><h1>{title}</h1><p>{record.id} · {record.row_count} dòng × {record.columns.length} cột</p></div><div className="exports">{spec && <button type="button" onClick={() => void png()}><Download size={14} strokeWidth={1.75} aria-hidden />Tải PNG</button>}<button type="button" onClick={() => downloadCsv(record.id, record.columns.map((column) => column.name), rows)}><Download size={14} strokeWidth={1.75} aria-hidden />Tải CSV</button></div></header>
     {record.warnings.map((warning) => <p className="notice warning" key={warning}>{warning}</p>)}
-    <section className="encoding"><div className="chart-types">{chartLabels.map(([kind, label]) => <button type="button" className={encoding.chartKind === kind ? "active" : ""} onClick={() => selectKind(kind)} key={kind}>{label}</button>)}</div>
+    <section className="encoding"><div className="chart-types">{chartLabels.map(([kind, label, Icon]) => <button type="button" className={encoding.chartKind === kind ? "active icon-button" : "icon-button"} aria-label={label} title={label} onClick={() => selectKind(kind)} key={kind}><Icon size={16} strokeWidth={1.75} /></button>)}</div>
       <div className="channels">{(["x", "y", "color"] as const).map((channel) => <label key={channel}>{channel === "color" ? "màu" : channel}<select value={encoding[channel] ?? ""} onChange={(event) => onEncoding({ ...encoding, [channel]: event.target.value || undefined })}><option value="">{channel === "color" ? "Không" : "Chọn trường"}</option>{record.columns.map((column) => <option value={column.name} key={column.name}>{kindIcon[column.kind]} {column.name}</option>)}</select></label>)}</div>
       {encoding.chartKind === "pie" && rows.length > 8 && <p className="chart-warning">Biểu đồ tròn khó đọc với hơn 8 phần</p>}
     </section>
     {encoding.chartKind === "kpi" ? <div className="kpi">{displayValue(rows[0]?.[record.columns.findIndex((column) => column.name === encoding.y)]).text}</div> : spec ? <ChartView id={record.id} spec={spec} onView={onView} /> : null}
     <section className="data-box"><header><strong>{record.id}</strong><span> · {record.row_count} dòng × {record.columns.length} cột</span><nav><button className={tab === "table" ? "active" : ""} onClick={() => setTab("table")}>Bảng</button><button className={tab === "sql" ? "active" : ""} onClick={() => setTab("sql")}>SQL</button></nav></header>
-      {tab === "table" ? <><DataTable columns={record.columns} rows={rows.slice(page * 100, page * 100 + 100)} computed startIndex={page * 100} />{rows.length > 100 && <div className="pagination"><button disabled={page === 0} onClick={() => setPage(page - 1)}>Trước</button><span>Trang {page + 1}</span><button disabled={(page + 1) * 100 >= rows.length} onClick={() => setPage(page + 1)}>Sau</button></div>}{record.truncated && <p className="muted">Chỉ hiện 1.000 dòng đầu</p>}<p className="legend">cột tính toán · # số · Aa chữ · ◷ thời gian · chỉ xem</p></> : <SqlView record={record} />}
+      {tab === "table" ? <><DataTable columns={record.columns} rows={rows.slice(page * 100, page * 100 + 100)} computed startIndex={page * 100} />{rows.length > 100 && <div className="pagination"><button disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft size={14} strokeWidth={1.75} aria-hidden />Trước</button><span>Trang {page + 1}</span><button disabled={(page + 1) * 100 >= rows.length} onClick={() => setPage(page + 1)}>Sau<ChevronRight size={14} strokeWidth={1.75} aria-hidden /></button></div>}{record.truncated && <p className="muted">Chỉ hiện 1.000 dòng đầu</p>}<p className="legend">cột tính toán · # số · Aa chữ · ◷ thời gian · chỉ xem</p></> : <SqlView record={record} />}
     </section>
   </main>;
 }
@@ -87,7 +88,7 @@ function DataTable({ columns, rows, computed, startIndex = 0 }: { columns: impor
 
 function SqlView({ record }: { record: import("../api/types").ResultRecord }) {
   const attempts = record.attempts.length ? record.attempts : [{ sql: record.sql ?? "", stage: "initial" as const, error: record.error, safety_rejected: false }];
-  return <div className="sql-view"><button type="button" onClick={() => void navigator.clipboard?.writeText(record.sql ?? "")}>Sao chép</button>{attempts.map((attempt, index) => <div key={index}><h4>Lần thử {index + 1} · {attempt.stage}</h4><pre>{attempt.sql}</pre>{attempt.error && <p className="sql-error">{attempt.error}</p>}</div>)}</div>;
+  return <div className="sql-view"><button className="icon-button" type="button" aria-label="Sao chép" title="Sao chép" onClick={() => void navigator.clipboard?.writeText(record.sql ?? "")}><Copy size={14} strokeWidth={1.75} /></button>{attempts.map((attempt, index) => <div key={index}><h4>Lần thử {index + 1} · {attempt.stage}</h4><pre>{attempt.sql}</pre>{attempt.error && <p className="sql-error">{attempt.error}</p>}</div>)}</div>;
 }
 
 function StatusCard({ status, error, sql, scopeReason }: { status: import("../api/types").ResultStatus; error: string | null; sql: string | null; scopeReason?: string }) {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { X } from "lucide-react";
 
 import type { WorkspaceSchema } from "../api/types";
 
@@ -24,7 +25,7 @@ export function NotesEditor({ wid, schema, onSchemaReload }: { wid: string; sche
   };
   return <section className="notes-editor"><label>Mô tả bảng<textarea value={tableDescription} maxLength={500} onChange={(event) => setTableDescription(event.target.value)} /></label>
     <h3>Mô tả cột</h3>{table.columns.map((column) => <label key={column.name}>{column.name}{schema.edited.columns.includes(`${table.name}.${column.name}`) && <span className="edited">đã sửa</span>}<input aria-label={`Mô tả cột ${column.name}`} value={columns[column.name]} onChange={(event) => setColumns((value) => ({ ...value, [column.name]: event.target.value }))} /></label>)}
-    <h3>Quy tắc nghiệp vụ</h3>{rules.map((rule, index) => <div className="rule-row" key={index}><input aria-label={`Quy tắc ${index + 1}`} maxLength={300} value={rule} onChange={(event) => { const next = [...rules]; next[index] = event.target.value; setRules(next); setRulesChanged(true); }} /><button aria-label={`Xóa quy tắc ${index + 1}`} onClick={() => { setRules(rules.filter((_, item) => item !== index)); setRulesChanged(true); }}>×</button></div>)}
+    <h3>Quy tắc nghiệp vụ</h3>{rules.map((rule, index) => { const label = `Xóa quy tắc ${index + 1}`; return <div className="rule-row" key={index}><input aria-label={`Quy tắc ${index + 1}`} maxLength={300} value={rule} onChange={(event) => { const next = [...rules]; next[index] = event.target.value; setRules(next); setRulesChanged(true); }} /><button className="icon-button danger-button" aria-label={label} title={label} onClick={() => { setRules(rules.filter((_, item) => item !== index)); setRulesChanged(true); }}><X size={14} strokeWidth={1.75} /></button></div>; })}
     <button type="button" onClick={addRule}>Thêm quy tắc</button><p className="muted">Ví dụ: Doanh thu chỉ tính đơn có trạng thái 'Đã giao'</p>
     {error && <p className="field-error">{error}</p>}{saved && <p className="success">Đã lưu</p>}<button type="button" className="primary" onClick={() => void save()}>Lưu</button>
   </section>;

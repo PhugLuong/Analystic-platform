@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { ArrowLeft, ClipboardPaste, Cloud, Upload, X } from "lucide-react";
 
 import { ApiError } from "../api/client";
 
@@ -43,16 +44,16 @@ export function DataLoader({ wid }: { wid?: string }) {
     } catch (caught) { if (!(caught instanceof DOMException && caught.name === "AbortError")) setServerError(caught instanceof ApiError ? caught.detail : "Không thể kết nối máy chủ"); }
     finally { setSending(false); }
   };
-  return <main className="loader-page"><a href={wid ? `#/w/${encodeURIComponent(wid)}` : "#/"}>← Quay lại</a><h1>{wid ? "Thêm bảng" : "Tạo workspace mới"}</h1>
+  return <main className="loader-page"><a className="back-link" href={wid ? `#/w/${encodeURIComponent(wid)}` : "#/"}><ArrowLeft size={16} strokeWidth={1.75} aria-hidden />Quay lại</a><h1>{wid ? "Thêm bảng" : "Tạo workspace mới"}</h1>
     {!wid && <label>Tên workspace<input aria-label="Tên workspace" value={name} maxLength={80} onBlur={() => setNameInteracted(true)} onChange={(event) => { setName(event.target.value); setNameInteracted(true); }} /></label>}
     {nameError && <p className="field-error">{nameError}</p>}
-    <div className="loader-tabs"><button className={tab === "files" ? "active" : ""} onClick={() => setTab("files")}>Tải file</button><button className={tab === "paste" ? "active" : ""} onClick={() => setTab("paste")}>Dán dữ liệu</button></div>
+    <div className="loader-tabs"><button className={tab === "files" ? "active" : ""} onClick={() => setTab("files")}><Upload size={16} strokeWidth={1.75} aria-hidden />Tải file</button><button className={tab === "paste" ? "active" : ""} onClick={() => setTab("paste")}><ClipboardPaste size={16} strokeWidth={1.75} aria-hidden />Dán dữ liệu</button></div>
     {tab === "files" ? <><div className="drop-zone" data-testid="drop-zone" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); addFiles(event.dataTransfer.files); }}>
-      <span>Kéo thả file vào đây hoặc</span> <label className="file-choice">chọn file<input aria-label="Chọn file" type="file" multiple accept=".csv,.tsv,.json,.xlsx" onChange={(event) => event.target.files && addFiles(event.target.files)} /></label><small>CSV, TSV, JSON, XLSX · tối đa 10 file · mỗi file ≤ 50 MB</small>
-    </div>{files.map((file) => <div className="selected-file" key={file.name}><span>{file.name}</span><span>{Math.ceil(file.size / 1024)} kB</span><button aria-label={`Xóa ${file.name}`} onClick={() => setFiles((values) => values.filter((value) => value.name !== file.name))}>×</button></div>)}</>
+      <Upload size={20} strokeWidth={1.75} aria-hidden /><span>Kéo thả file vào đây hoặc</span> <label className="file-choice">chọn file<input aria-label="Chọn file" type="file" multiple accept=".csv,.tsv,.json,.xlsx" onChange={(event) => event.target.files && addFiles(event.target.files)} /></label><small>CSV, TSV, JSON, XLSX · tối đa 10 file · mỗi file ≤ 50 MB</small>
+    </div><div className="selected-files">{files.map((file) => { const label = `Xóa ${file.name}`; return <div className="selected-file" key={file.name}><span>{file.name}</span><span>{Math.ceil(file.size / 1024)} kB</span><button className="icon-button danger-button" aria-label={label} title={label} onClick={() => setFiles((values) => values.filter((value) => value.name !== file.name))}><X size={14} strokeWidth={1.75} /></button></div>; })}</div></>
       : <><p>Dán bảng từ Excel (phân cách bằng tab), CSV hoặc JSON</p><label>Tên bảng<input value={tableName} onChange={(event) => setTableName(event.target.value)} /></label><label>Dữ liệu<textarea aria-label="Dữ liệu dán" value={paste} onChange={(event) => setPaste(event.target.value)} /></label></>}
     {fileError && <p className="field-error">{fileError}</p>}{serverError && <div className="notice error">{serverError}</div>}
-    <p className="privacy-note">ⓘ Dữ liệu được lưu trên máy chủ ViSight. Khi hỏi đáp, lược đồ và vài giá trị mẫu được gửi tới mô hình ngôn ngữ đã chọn.</p>
+    <p className="privacy-note"><Cloud size={16} strokeWidth={1.75} aria-hidden />Dữ liệu được lưu trên máy chủ ViSight. Khi hỏi đáp, lược đồ và vài giá trị mẫu được gửi tới mô hình ngôn ngữ đã chọn.</p>
     <div className="loader-actions"><button type="button" onClick={() => sending ? controller.current?.abort() : history.back()}>Hủy</button><button type="button" className="primary" disabled={disabled} onClick={() => void submit()}>{sending ? "Đang nạp…" : wid ? "Thêm bảng" : "Tạo workspace"}</button></div>
   </main>;
 }

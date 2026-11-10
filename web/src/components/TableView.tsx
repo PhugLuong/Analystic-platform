@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { api } from "../api/client";
 import type { PreviewResponse, TableSchema } from "../api/types";
@@ -21,10 +22,13 @@ export function TableView({ wid, table }: { wid: string; table: TableSchema }) {
     setPage(0);
     setSort((value) => value?.column !== column ? { column, desc: false } : value.desc ? null : { column, desc: true });
   };
+  const sortIcon = (column: string) => sort?.column !== column
+    ? <ArrowUpDown size={14} strokeWidth={1.75} aria-hidden />
+    : sort.desc ? <ArrowDown size={14} strokeWidth={1.75} aria-hidden /> : <ArrowUp size={14} strokeWidth={1.75} aria-hidden />;
   const offset = page * 50; const end = Math.min(offset + (preview?.rows.length ?? 0), table.row_count);
   return <section className="workspace-table-view">{error && <div className="notice error">{error}</div>}
-    <div className="table-wrap"><table><thead><tr><th>#</th>{table.columns.map((column) => <th className={column.kind === "num" ? "numeric" : ""} title={column.description_vi} key={column.name}><button type="button" onClick={() => changeSort(column.name)}>{kindIcon[column.kind]} {column.name}{sort?.column === column.name ? sort.desc ? " ↓" : " ↑" : ""}</button></th>)}</tr></thead>
+    <div className="table-wrap"><table><thead><tr><th>#</th>{table.columns.map((column) => <th className={column.kind === "num" ? "numeric" : ""} title={column.description_vi} key={column.name}><button type="button" onClick={() => changeSort(column.name)}>{kindIcon[column.kind]} {column.name} {sortIcon(column.name)}</button></th>)}</tr></thead>
       <tbody>{preview?.rows.map((row, rowIndex) => <tr key={rowIndex}><td>{offset + rowIndex + 1}</td>{table.columns.map((column, columnIndex) => { const value = displayValue(row[columnIndex], column.kind); return <td className={column.kind === "num" ? "numeric" : ""} title={value.title} key={column.name}>{value.text}</td>; })}</tr>)}</tbody></table></div>
-    <div className="pagination"><button disabled={page === 0} onClick={() => setPage((value) => value - 1)}>Trước</button><span>Dòng {table.row_count ? offset + 1 : 0}–{end} / {formatNumber(table.row_count)}</span><button disabled={end >= table.row_count} onClick={() => setPage((value) => value + 1)}>Sau</button></div>
+    <div className="pagination"><button disabled={page === 0} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={14} strokeWidth={1.75} aria-hidden />Trước</button><span>Dòng {table.row_count ? offset + 1 : 0}–{end} / {formatNumber(table.row_count)}</span><button disabled={end >= table.row_count} onClick={() => setPage((value) => value + 1)}>Sau<ChevronRight size={14} strokeWidth={1.75} aria-hidden /></button></div>
   </section>;
 }
