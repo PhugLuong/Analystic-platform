@@ -1,0 +1,100 @@
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+
+import type { ChartEncoding } from "../chart/defaultEncoding";
+import { defaultEncoding } from "../chart/defaultEncoding";
+import type { HealthResponse, ModelInfo, PreviewResponse, ResultRecord, SchemaResponse, SSEEventName } from "../api/types";
+
+export interface AskStep { id: string; label: string; detail: string; status: "running" | "done" | "error" | "warning" }
+export interface AppState {
+  health: HealthResponse | null;
+  schema: SchemaResponse | null;
+  models: ModelInfo[];
+  selectedModel: string;
+  session: { sid: string; results: ResultRecord[]; records: Record<string, ResultRecord> };
+  ask: { status: "idle" | "running" | "done" | "failed"; question: string; steps: AskStep[]; error: string; stopped: boolean };
+  view: { kind: "source"; table: string } | { kind: "result"; id: string };
+  preview: PreviewResponse | null;
+  encodings: Record<string, ChartEncoding>;
+}
+
+const initialState: AppState = {
+  health: null, schema: null, models: [], selectedModel: "",
+  session: { sid: "", results: [], records: {} },
+  ask: { status: "idle", question: "", steps: [], error: "", stopped: false },
+  view: { kind: "source", table: "orders" }, preview: null, encodings: {},
+};
+
+const doneRunning = (steps: AskStep[]) => {
+  const current = [...steps].reverse().find((step) => step.status === "running");
+  if (current) current.status = current.id.startsWith("repair-") ? "warning" : "done";
+};
+const clip = (value: unknown) => String(value ?? "").slice(0, 160);
+
+const slice = createSlice({
+  name: "app",
+  initialState,
+  reducers: {
+    bootstrapped(state, action: PayloadAction<{ health: HealthResponse; schema: SchemaResponse; models: ModelInfo[] }>) {
+      state.health = action.payload.health; state.schema = action.payload.schema; state.models = action.payload.models;
+      if (!state.selectedModel) state.selectedModel = action.payload.models.find((model) => model.default)?.id ?? action.payload.models[0]?.id ?? "";
+      const viewedTable = state.view.kind === "source" ? state.view.table : null;
+      if (viewedTable !== null && !action.payload.schema.tables.some((table) => table.name === viewedTable)) {
+        state.view = { kind: "source", table: action.payload.schema.tables[0]?.name ?? "orders" };
+      }
+    },
+    modelSelected(state, action: PayloadAction<string>) { state.selectedModel = action.payload; },
+    sessionLoaded(state, action: PayloadAction<{ sid: string; results: ResultRecord[] }>) {
+      state.session.sid = action.payload.sid; state.session.results = action.payload.results;
+      for (const record of action.payload.results) state.session.records[record.id] = record;
+    },
+    previewLoaded(state, action: PayloadAction<PreviewResponse>) { state.preview = action.payload; },
+    resultLoaded(state, action: PayloadAction<ResultRecord>) { state.session.records[action.payload.id] = action.payload; },
+    viewSource(state, action: PayloadAction<string>) { state.view = { kind: "source", table: action.payload }; },
+    viewResult(state, action: PayloadAction<string>) { state.view = { kind: "result", id: action.payload }; },
+    encodingChanged(state, action: PayloadAction<{ id: string; encoding: ChartEncoding }>) { state.encodings[action.payload.id] = action.payload.encoding; },
+    questionStarted(state, action: PayloadAction<string>) {
+      state.ask = { status: "running", question: action.payload, steps: [], error: "", stopped: false };
+    },
+    questionStopped(state) { state.ask.status = "idle"; state.ask.stopped = true; state.ask.error = "Đã dừng"; doneRunning(state.ask.steps); },
+    questionFailed(state, action: PayloadAction<string>) { state.ask.status = "failed"; state.ask.error = action.payload; doneRunning(state.ask.steps); },
+    eventReceived(state, action: PayloadAction<{ event: SSEEventName; data: unknown }>) {
+      const data = action.payload.data as Record<string, unknown>;
+      switch (action.payload.event) {
+        case "schema":
+          doneRunning(state.ask.steps);
+          state.ask.steps.push({ id: "schema", label: "Ngữ cảnh lược đồ", detail: `${(data.tables as unknown[] | undefined)?.length ?? 0} bảng`, status: "done" });
+          break;
+        case "sql":
+          doneRunning(state.ask.steps);
+          state.ask.steps.push({ id: `sql-${String(data.attempt)}`, label: "Sinh SQL và kiểm an toàn", detail: "Đang kiểm tra truy vấn chỉ đọc", status: "running" });
+          break;
+        case "repair": {
+          const current = [...state.ask.steps].reverse().find((step) => step.status === "running");
+          if (current) current.status = "error";
+          state.ask.steps.push({ id: `repair-${String(data.attempt)}`, label: `Tự sửa lỗi lần ${String(data.attempt)}`, detail: clip(data.error), status: "running" });
+          break;
+        }
+        case "result":
+          doneRunning(state.ask.steps);
+          state.ask.steps.push({ id: "result", label: "Thực thi", detail: `${String(data.row_count ?? 0)} dòng · ${Math.round(Number(data.elapsed_ms ?? 0))} ms`, status: "done" });
+          break;
+        case "error": {
+          const current = [...state.ask.steps].reverse().find((step) => step.status === "running"); if (current) current.status = "error";
+          state.ask.error = clip(data.message); break;
+        }
+        case "answer": {
+          const record = action.payload.data as ResultRecord;
+          doneRunning(state.ask.steps);
+          state.session.results.push(record); state.session.records[record.id] = record;
+          state.view = { kind: "result", id: record.id };
+          if (record.status === "ok") state.encodings[record.id] = defaultEncoding(record.columns, record.rows ?? [], record.ordered);
+          break;
+        }
+        case "end": state.ask.status = state.ask.error ? "failed" : "done"; break;
+      }
+    },
+  },
+});
+
+export const { bootstrapped, modelSelected, sessionLoaded, previewLoaded, resultLoaded, viewSource, viewResult, encodingChanged, questionStarted, questionStopped, questionFailed, eventReceived } = slice.actions;
+export const appReducer = slice.reducer;

@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+
+import type { ResultRecord } from "../api/types";
+import { appReducer, eventReceived, questionStarted } from "./appSlice";
+
+const record = (status: ResultRecord["status"]): ResultRecord => ({
+  id: "kq_1", question: "Số đơn?", model_id: "fake", created_at: "", status,
+  tables_used: ["orders"], columns: [], rows: [], row_count: 0, truncated: false,
+  ordered: false, sql: "SELECT 1", attempts: [], error: status === "blocked" ? "blocked" : null,
+  timings_ms: {}, usage: {},
+});
+
+describe("ask reducer", () => {
+  it("builds ordered steps and a repair step from SSE", () => {
+    let state = appReducer(undefined, questionStarted("Số đơn?"));
+    for (const [event, data] of [
+      ["schema", { tables: ["orders"] }],
+      ["sql", { sql: "bad", attempt: 0 }],
+      ["repair", { sql: "good", attempt: 1, error: "Binder lỗi cột" }],
+      ["result", { row_count: 2, elapsed_ms: 4 }],
+      ["answer", record("ok")],
+      ["end", {}],
+    ] as const) state = appReducer(state, eventReceived({ event, data }));
+
+    expect(state.ask.steps.map((step) => step.label)).toEqual([
+      "Ngữ cảnh lược đồ", "Sinh SQL và kiểm an toàn", "Tự sửa lỗi lần 1", "Thực thi",
+    ]);
+    expect(state.ask.steps[1].status).toBe("error");
+    expect(state.ask.steps[2].detail).toContain("Binder lỗi cột");
+    expect(state.ask.status).toBe("done");
+    expect(state.session.results[0].id).toBe("kq_1");
+  });
+
+  it("marks SQL failed and keeps a blocked result card", () => {
+    let state = appReducer(undefined, questionStarted("Xóa đơn"));
+    state = appReducer(state, eventReceived({ event: "sql", data: { sql: "DELETE", attempt: 0 } }));
+    state = appReducer(state, eventReceived({ event: "error", data: { message: "chỉ đọc", safety: true } }));
+    state = appReducer(state, eventReceived({ event: "answer", data: record("blocked") }));
+    expect(state.ask.steps.at(-1)?.status).toBe("error");
+    expect(state.session.results[0].status).toBe("blocked");
+  });
+});

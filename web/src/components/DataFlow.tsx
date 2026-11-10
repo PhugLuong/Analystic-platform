@@ -1,0 +1,40 @@
+import { useAppDispatch, useAppSelector } from "../store";
+import { viewResult, viewSource } from "../store/appSlice";
+import { formatNumber } from "../format";
+
+const statusText = { blocked: "Bị chặn", error: "Lỗi", empty: "Rỗng", ok: "" };
+
+export function DataFlow({ onSource, onResult }: { onSource: (name: string) => void; onResult: (id: string) => void }) {
+  const dispatch = useAppDispatch();
+  const { schema, session, view } = useAppSelector((state) => state.app);
+  const [, setRevision] = useState(0);
+  useEffect(() => thumbnailCache.subscribe(() => setRevision((value) => value + 1)), []);
+  return <aside className="data-flow">
+    <section>
+      <h2>Bảng nguồn</h2>
+      <div className="source-list">{schema?.tables.map((table) => <button type="button" key={table.name}
+        className={view.kind === "source" && view.table === table.name ? "source active" : "source"}
+        onClick={() => { dispatch(viewSource(table.name)); onSource(table.name); }}>
+        <span><span aria-hidden>▦</span> {table.name}</span><span>{formatNumber(table.row_count)}</span>
+      </button>)}</div>
+    </section>
+    <section className="result-flow">
+      <h2>Kết quả từ câu hỏi</h2>
+      {session.results.length === 0 && <p className="muted">Kết quả sẽ xuất hiện ở đây sau khi bạn đặt câu hỏi.</p>}
+      {session.results.map((result) => <article className="branch" key={result.id}>
+        <p className="from">từ <code>{result.tables_used.join(" + ") || "—"}</code></p>
+        <p className="branch-question">{result.question}</p>
+        <button type="button" onClick={() => { dispatch(viewResult(result.id)); onResult(result.id); }}
+          className={view.kind === "result" && view.id === result.id ? "result-card active" : `result-card ${result.status}`}>
+          <strong>{result.id}</strong>
+          <span>{result.row_count} dòng × {result.columns.length} cột</span>
+          {result.status !== "ok" && <em>{statusText[result.status]}</em>}
+          {result.status === "ok" && (thumbnailCache.get(result.id) ? <img className="thumbnail" src={thumbnailCache.get(result.id)} alt="" /> : <span className="mini-chart" aria-hidden><i /><i /><i /><i /></span>)}
+        </button>
+      </article>)}
+    </section>
+  </aside>;
+}
+import { useEffect, useState } from "react";
+
+import { thumbnailCache } from "../chart/thumbnailCache";
