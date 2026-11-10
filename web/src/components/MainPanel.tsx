@@ -42,9 +42,10 @@ function ResultView({ record, encoding, onEncoding }: { record: import("../api/t
   };
   const onView = useCallback((value: View) => setVegaView(value), []);
   const png = async () => { if (!vegaView) return; const url = await vegaView.toImageURL("png", 2); const link = document.createElement("a"); link.href = url; link.download = `${record.id}.png`; link.click(); };
-  if (record.status !== "ok") return <main className="main-panel"><header className="panel-title"><h1>{title}</h1></header><StatusCard status={record.status} error={record.error} sql={record.sql} /></main>;
+  if (record.status !== "ok") return <main className="main-panel"><header className="panel-title"><h1>{title}</h1></header><StatusCard status={record.status} error={record.error} sql={record.sql} scopeReason={record.plan?.scope_reason} /></main>;
   return <main className="main-panel">
     <header className="panel-title"><div><h1>{title}</h1><p>{record.id} · {record.row_count} dòng × {record.columns.length} cột</p></div><div className="exports">{spec && <button type="button" onClick={() => void png()}>Tải PNG</button>}<button type="button" onClick={() => downloadCsv(record.id, record.columns.map((column) => column.name), rows)}>Tải CSV</button></div></header>
+    {record.warnings.map((warning) => <p className="notice warning" key={warning}>{warning}</p>)}
     <section className="encoding"><div className="chart-types">{chartLabels.map(([kind, label]) => <button type="button" className={encoding.chartKind === kind ? "active" : ""} onClick={() => selectKind(kind)} key={kind}>{label}</button>)}</div>
       <div className="channels">{(["x", "y", "color"] as const).map((channel) => <label key={channel}>{channel === "color" ? "màu" : channel}<select value={encoding[channel] ?? ""} onChange={(event) => onEncoding({ ...encoding, [channel]: event.target.value || undefined })}><option value="">{channel === "color" ? "Không" : "Chọn trường"}</option>{record.columns.map((column) => <option value={column.name} key={column.name}>{kindIcon[column.kind]} {column.name}</option>)}</select></label>)}</div>
       {encoding.chartKind === "pie" && rows.length > 8 && <p className="chart-warning">Biểu đồ tròn khó đọc với hơn 8 phần</p>}
@@ -65,7 +66,7 @@ function SqlView({ record }: { record: import("../api/types").ResultRecord }) {
   return <div className="sql-view"><button type="button" onClick={() => void navigator.clipboard?.writeText(record.sql ?? "")}>Sao chép</button>{attempts.map((attempt, index) => <div key={index}><h4>Lần thử {index + 1} · {attempt.stage}</h4><pre>{attempt.sql}</pre>{attempt.error && <p className="sql-error">{attempt.error}</p>}</div>)}</div>;
 }
 
-function StatusCard({ status, error, sql }: { status: import("../api/types").ResultStatus; error: string | null; sql: string | null }) {
-  const message = status === "blocked" ? "Câu lệnh bị chặn: chỉ cho phép truy vấn đọc dữ liệu" : status === "empty" ? "Truy vấn chạy được nhưng không có dòng nào" : error || "Không thể hoàn tất câu hỏi";
-  return <section className={`status-card ${status}`}><h2>{message}</h2>{sql && <pre>{sql}</pre>}{status === "error" && <p>Thử diễn đạt lại câu hỏi cụ thể hơn</p>}</section>;
+function StatusCard({ status, error, sql, scopeReason }: { status: import("../api/types").ResultStatus; error: string | null; sql: string | null; scopeReason?: string }) {
+  const message = status === "blocked" ? "Câu lệnh bị chặn: chỉ cho phép truy vấn đọc dữ liệu" : status === "empty" ? "Truy vấn chạy được nhưng không có dòng nào" : status === "out_of_scope" ? "Câu hỏi nằm ngoài phạm vi dữ liệu" : error || "Không thể hoàn tất câu hỏi";
+  return <section className={`status-card ${status}`}><h2>{message}</h2>{status === "out_of_scope" && <><p>{scopeReason}</p><p>Hệ thống chỉ trả lời từ dữ liệu bán hàng Olist (đơn, khách, sản phẩm, người bán, thanh toán, đánh giá)</p></>}{sql && <pre>{sql}</pre>}{status === "error" && <p>Thử diễn đạt lại câu hỏi cụ thể hơn</p>}</section>;
 }

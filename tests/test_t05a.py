@@ -67,9 +67,9 @@ def test_catalog_copies_conventions_in_order_and_defaults_to_empty(retail_db):
 def test_pipeline_applies_convention_switch_to_generation_and_repair(retail_db, enabled):
     convention = "Chỉ tính các bản ghi đã hoàn tất."
     catalog = Catalog(retail_db, manifest={"conventions_vi": [convention]})
-    settings = Settings(max_repairs=1, row_limit=100, query_timeout_s=5)
+    settings = Settings(max_repairs=1, row_limit=100, query_timeout_s=5, planner=False)
     if not enabled:
-        settings = Settings(max_repairs=1, row_limit=100, query_timeout_s=5, prompt_conventions=False)
+        settings = Settings(max_repairs=1, row_limit=100, query_timeout_s=5, prompt_conventions=False, planner=False)
     llm = FakeLLM(
         [
             SQLCandidate(sql="SELECT missing FROM products"),

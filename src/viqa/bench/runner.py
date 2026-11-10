@@ -17,7 +17,7 @@ from viqa.bench.linking import extract_schema_refs, schema_link_error
 from viqa.bench.metrics import render_summary_md, summarize
 from viqa.catalog import Catalog
 from viqa.config import Settings
-from viqa.contracts import Answer, SQLCandidate, Usage
+from viqa.contracts import Answer, PlannerOutput, SQLCandidate, Usage
 from viqa.executor import execute
 from viqa.llm import LLMClient, LLMError, Messages, T
 from viqa.pipeline import Pipeline
@@ -35,6 +35,7 @@ class CaseRecord(BaseModel):
     attempts: list[dict[str, Any]] = Field(default_factory=list)
     in_scope_pred: bool | None = None
     first_error: bool = False
+    first_shape_rejected: bool = False
     first_safety_rejected: bool = False
     executed: bool = False
     correct: bool = False
@@ -61,8 +62,15 @@ class OracleLLM:
         self.case = case
 
     def complete(self, messages: Messages, schema: type[T]) -> tuple[T, Usage]:
+        if schema is PlannerOutput:
+            value = PlannerOutput(
+                in_scope=self.case.gold_sql is not None,
+                scope_reason="" if self.case.gold_sql is not None else "Ngoài phạm vi dữ liệu",
+                intent="", tables=[], metrics=[], dimensions=[], filters=[], answer_shape="other",
+            )
+            return value, Usage(calls=1)  # type: ignore[return-value]
         if schema is not SQLCandidate or not self.case.gold_sql:
-            raise LLMError("Oracle chỉ hỗ trợ SQLCandidate cho câu in-scope")
+            raise LLMError("Oracle chỉ hỗ trợ PlannerOutput và SQLCandidate cho câu in-scope")
         value = SQLCandidate(sql=self.case.gold_sql, rationale="oracle")
         return value, Usage(calls=1)  # type: ignore[return-value]
 
@@ -115,6 +123,7 @@ def _record(
         attempts=[attempt.model_dump(mode="json") for attempt in answer.attempts],
         in_scope_pred=in_scope_pred,
         first_error=bool(first and first.error and not first.safety_rejected),
+        first_shape_rejected=bool(first and first.shape_rejected),
         first_safety_rejected=bool(first and first.safety_rejected),
         executed=answer.result is not None,
         correct=correct,
@@ -186,7 +195,10 @@ def run_benchmark(
     if resume:
         if meta_path.exists():
             old_meta = json.loads(meta_path.read_text(encoding="utf-8"))
-            for key in ("model", "cases_sha256", "prompt_sha256", "split"):
+            for key in (
+                "model", "cases_sha256", "prompt_sha256", "manifest_sha256", "schema_prompt_sha256",
+                "planner", "shape_check", "split",
+            ):
                 if old_meta.get(key) != meta.get(key):
                     raise ValueError(f"meta không khớp trường {key}")
     else:

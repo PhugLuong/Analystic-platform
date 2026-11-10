@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from viqa.api.app import create_app
 from viqa.api.models import ModelRegistry
 from viqa.config import Settings
-from viqa.contracts import SQLCandidate
+from viqa.contracts import PlannerOutput, SQLCandidate
 from viqa.llm import FakeLLM
 
 
@@ -40,7 +40,7 @@ def make_registry(tmp_path):
     return ModelRegistry.load(path)
 
 
-def make_client(catalog, monkeypatch, tmp_path, factory=None, registry=None):
+def make_client(catalog, monkeypatch, tmp_path, factory=None, registry=None, settings=None):
     monkeypatch.setenv("FAKE_KEY", "sk-test-SECRET")
     monkeypatch.setenv("FAKE_BASE", "https://fake.invalid/v1")
     monkeypatch.delenv("MISSING_KEY", raising=False)
@@ -50,9 +50,8 @@ def make_client(catalog, monkeypatch, tmp_path, factory=None, registry=None):
     if factory is None:
         def factory(_):
             return FakeLLM([SQLCandidate(sql="SELECT SUM(product_id) AS total FROM products")])
-    app = create_app(
-        Settings(row_limit=100, max_repairs=1), catalog=catalog, llm_factory=factory, registry=registry
-    )
+    app = create_app(settings or Settings(row_limit=100, max_repairs=1, planner=False),
+                     catalog=catalog, llm_factory=factory, registry=registry)
     return TestClient(app)
 
 
@@ -203,6 +202,25 @@ def test_ask_success_streams_ordered_events_and_stores_results(catalog, monkeypa
         summaries = client.get(f"/api/sessions/{sid}/results").json()
         assert len(summaries) == 2 and all("rows" not in item for item in summaries)
         assert "rows" in client.get(f"/api/sessions/{sid}/results/kq_1").json()
+
+
+def test_ask_out_of_scope_streams_plan_and_stores_reason(catalog, monkeypatch, tmp_path):
+    def factory(_):
+        return FakeLLM([PlannerOutput(
+            in_scope=False, scope_reason="Không có dữ liệu chính sách", intent="", tables=[], metrics=[],
+            dimensions=[], filters=[], answer_shape="other",
+        )])
+
+    settings = Settings(row_limit=100, max_repairs=1, planner=True)
+    with make_client(catalog, monkeypatch, tmp_path, factory, settings=settings) as client:
+        sid = create_session(client)
+        stream = events(client.post(f"/api/sessions/{sid}/ask", json={"question": "Chính sách đổi trả?"}))
+
+    assert [name for name, _ in stream] == ["schema", "plan", "answer", "end"]
+    answer = stream[-2][1]
+    assert answer["status"] == "out_of_scope"
+    assert answer["plan"]["scope_reason"] == "Không có dữ liệu chính sách"
+    assert answer["warnings"] == []
 
 
 def test_ask_repair_block_internal_error_and_validation(catalog, monkeypatch, tmp_path):

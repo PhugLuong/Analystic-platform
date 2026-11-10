@@ -9,6 +9,7 @@ from viqa.config import Settings
 from viqa.contracts import Answer, Attempt, Event
 from viqa.executor import execute
 from viqa.llm import LLMClient, LLMError
+from viqa.planner import plan_question
 from viqa.repair import repair_sql
 from viqa.safety import check_read_only
 from viqa.sqlgen import generate_sql
@@ -50,6 +51,13 @@ class Pipeline:
         yield Event(type="schema", payload={"tables": sorted(schema.table_names())})
         model_schema = schema if self.settings.prompt_conventions else schema.model_copy(update={"conventions": []})
 
+        if self.settings.planner:
+            answer.plan, usage = plan_question(self.llm, question, model_schema)
+            answer.usage.add(usage)
+            yield Event(type="plan", payload=answer.plan.model_dump(mode="json"))
+            if not answer.plan.in_scope:
+                return
+
         candidate, usage = generate_sql(self.llm, question, model_schema, answer.plan)
         answer.usage.add(usage)
         sql, stage = candidate.sql, "initial"
@@ -67,11 +75,23 @@ class Pipeline:
                 yield Event(type="error", payload={"message": verdict.reason, "safety": True})
                 return
             result = execute(self.catalog, sql, self.settings.row_limit, self.settings.query_timeout_s)
-            answer.attempts.append(Attempt(sql=sql, stage=stage, error=result.error))
             if result.error is None:
+                shape_error = self._shape_error(answer, result.row_count)
+                answer.attempts.append(Attempt(
+                    sql=sql, stage=stage, error=shape_error, shape_rejected=shape_error is not None,
+                ))
+                if shape_error is not None and attempt_no < self.settings.max_repairs:
+                    candidate, usage = repair_sql(self.llm, question, model_schema, sql, shape_error)
+                    answer.usage.add(usage)
+                    previous_error = shape_error
+                    sql, stage = candidate.sql, "repair"
+                    continue
                 answer.sql, answer.result = sql, result
+                if shape_error is not None:
+                    answer.warnings.append(shape_error)
                 yield Event(type="result", payload=result.model_dump(mode="json"))
                 return
+            answer.attempts.append(Attempt(sql=sql, stage=stage, error=result.error))
             if attempt_no == self.settings.max_repairs:
                 answer.error = result.error
                 yield Event(type="error", payload={"message": result.error})
@@ -80,3 +100,13 @@ class Pipeline:
             answer.usage.add(usage)
             previous_error = result.error
             sql, stage = candidate.sql, "repair"
+
+    def _shape_error(self, answer: Answer, row_count: int) -> str | None:
+        if not (self.settings.planner and self.settings.shape_check and answer.plan):
+            return None
+        if answer.plan.answer_shape != "single_value" or row_count == 1:
+            return None
+        return (
+            f"Câu hỏi cần đúng một dòng kết quả nhưng truy vấn trả về {row_count} dòng. "
+            "Gộp thành một dòng (ví dụ bọc truy vấn con rồi COUNT/SUM ở ngoài, hoặc bỏ GROUP BY thừa)."
+        )

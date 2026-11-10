@@ -69,6 +69,7 @@ class SchemaContext(BaseModel):
 
 class AnalysisPlan(BaseModel):
     in_scope: bool = True
+    scope_reason: str = ""
     intent: str = ""
     tables: list[str] = Field(default_factory=list)
     metrics: list[str] = Field(default_factory=list)
@@ -76,6 +77,17 @@ class AnalysisPlan(BaseModel):
     filters: list[str] = Field(default_factory=list)
     answer_shape: Literal["single_value", "list", "ranking", "trend", "comparison", "other"] = "other"
     notes: str = ""
+
+
+class PlannerOutput(BaseModel):
+    in_scope: bool
+    scope_reason: str
+    intent: str
+    tables: list[str]
+    metrics: list[str]
+    dimensions: list[str]
+    filters: list[str]
+    answer_shape: Literal["single_value", "list", "ranking", "trend", "comparison", "other"]
 
 
 class SQLCandidate(BaseModel):
@@ -103,6 +115,7 @@ class Attempt(BaseModel):
     stage: Literal["initial", "repair"]
     error: str | None = None
     safety_rejected: bool = False
+    shape_rejected: bool = False
 
 
 class Usage(BaseModel):
@@ -129,6 +142,7 @@ class Answer(BaseModel):
     chart_spec: dict[str, Any] | None = None
     rag_answer: str | None = None
     error: str | None = None
+    warnings: list[str] = Field(default_factory=list)
     usage: Usage = Field(default_factory=Usage)
     timings_ms: dict[str, float] = Field(default_factory=dict)
 

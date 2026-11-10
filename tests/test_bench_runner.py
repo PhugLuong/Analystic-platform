@@ -20,7 +20,7 @@ from viqa.contracts import SQLCandidate, Usage
 from viqa.llm import FakeLLM, LLMError
 from viqa.pipeline import Pipeline
 
-SETTINGS = Settings(max_repairs=1, row_limit=100, query_timeout_s=5)
+SETTINGS = Settings(max_repairs=1, row_limit=100, query_timeout_s=5, planner=False)
 GOOD_SQL = "SELECT COUNT(*) AS n FROM products"
 
 

@@ -67,6 +67,15 @@ const slice = createSlice({
           doneRunning(state.ask.steps);
           state.ask.steps.push({ id: "schema", label: "Ngữ cảnh lược đồ", detail: `${(data.tables as unknown[] | undefined)?.length ?? 0} bảng`, status: "done" });
           break;
+        case "plan":
+          doneRunning(state.ask.steps);
+          state.ask.steps.push({
+            id: "plan",
+            label: data.intent ? `Lập kế hoạch — ${clip(data.intent)}` : "Lập kế hoạch",
+            detail: clip(data.answer_shape),
+            status: "done",
+          });
+          break;
         case "sql":
           doneRunning(state.ask.steps);
           state.ask.steps.push({ id: `sql-${String(data.attempt)}`, label: "Sinh SQL và kiểm an toàn", detail: "Đang kiểm tra truy vấn chỉ đọc", status: "running" });
@@ -92,7 +101,6 @@ const slice = createSlice({
           state.session.results.push(record); state.session.records[record.id] = record;
           state.view = { kind: "result", id: record.id };
           if (record.status === "ok") state.encodings[record.id] = defaultEncoding(record.columns, record.rows ?? [], record.ordered);
-          else state.ask.retryable = false;
           break;
         }
         case "end": state.ask.status = state.ask.error ? "failed" : "done"; break;

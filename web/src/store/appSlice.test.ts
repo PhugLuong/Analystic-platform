@@ -7,10 +7,25 @@ const record = (status: ResultRecord["status"]): ResultRecord => ({
   id: "kq_1", question: "Số đơn?", model_id: "fake", created_at: "", status,
   tables_used: ["orders"], columns: [], rows: [], row_count: 0, truncated: false,
   ordered: false, sql: "SELECT 1", attempts: [], error: status === "blocked" ? "blocked" : null,
-  timings_ms: {}, usage: {},
+  plan: null, warnings: [], timings_ms: {}, usage: {},
 });
 
 describe("ask reducer", () => {
+  it("adds a planner step, ignores unknown events and preserves internal retry", () => {
+    let state = appReducer(undefined, questionStarted("Chính sách?"));
+    state = appReducer(state, eventReceived({ event: "schema", data: { tables: ["orders"] } }));
+    state = appReducer(state, eventReceived({ event: "plan", data: { intent: "", answer_shape: "other" } }));
+    const beforeUnknown = state.ask.steps.length;
+    state = appReducer(state, eventReceived({ event: "foo", data: {} }));
+    state = appReducer(state, eventReceived({ event: "error", data: { message: "boom", internal: true } }));
+    state = appReducer(state, eventReceived({ event: "answer", data: record("error") }));
+
+    expect(state.ask.steps[1]).toMatchObject({ label: "Lập kế hoạch", detail: "other" });
+    expect(beforeUnknown).toBe(2);
+    expect(state.ask.steps).toHaveLength(2);
+    expect(state.ask.retryable).toBe(true);
+  });
+
   it("builds ordered steps and a repair step from SSE", () => {
     let state = appReducer(undefined, questionStarted("Số đơn?"));
     for (const [event, data] of [

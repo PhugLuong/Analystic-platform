@@ -63,6 +63,8 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
         status = "blocked"
     elif answer.error:
         status = "error"
+    elif answer.plan is not None and not answer.plan.in_scope:
+        status = "out_of_scope"
     elif result and result.row_count == 0:
         status = "empty"
     else:
@@ -102,6 +104,8 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
         "sql": sql,
         "attempts": [attempt.model_dump(mode="json") for attempt in answer.attempts],
         "error": answer.error,
+        "plan": answer.plan.model_dump(mode="json") if answer.plan is not None else None,
+        "warnings": list(answer.warnings),
         "timings_ms": dict(answer.timings_ms),
         "usage": answer.usage.model_dump(mode="json"),
     }
@@ -268,6 +272,11 @@ def create_app(
 def _event_payload(event: Event) -> dict[str, object] | None:
     if event.type == "schema":
         return {"tables": event.payload.get("tables", [])}
+    if event.type == "plan":
+        return {
+            key: event.payload.get(key)
+            for key in ("in_scope", "scope_reason", "intent", "answer_shape", "tables")
+        }
     if event.type == "sql":
         return {"sql": event.payload.get("sql"), "attempt": event.payload.get("attempt")}
     if event.type == "repair":

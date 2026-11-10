@@ -65,7 +65,7 @@ def test_executor_sets_column_types_and_default_result_remains_valid(catalog):
 
 def test_pipeline_stream_into_matches_stream_and_preserves_python_values(catalog):
     sql = "SELECT CAST(12.30 AS DECIMAL(10,2)) AS amount"
-    settings = Settings(max_repairs=0)
+    settings = Settings(max_repairs=0, planner=False)
     streamed = list(Pipeline(catalog, FakeLLM([SQLCandidate(sql=sql)]), settings).stream("q"))
     answer = Answer(question="q")
     into = list(Pipeline(catalog, FakeLLM([SQLCandidate(sql=sql)]), settings).stream_into(answer))

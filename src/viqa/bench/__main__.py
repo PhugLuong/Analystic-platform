@@ -19,6 +19,7 @@ from viqa.bench.metrics import diff_runs, render_summary_md, summarize
 from viqa.bench.runner import OracleLLM, run_benchmark
 from viqa.catalog import Catalog
 from viqa.config import Settings
+from viqa.contracts import SchemaContext
 from viqa.llm import LiteLLMClient
 from viqa.manifest import load_manifest
 
@@ -63,6 +64,8 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--provider-retries", type=int, default=2)
     run.add_argument("--sleep-between", type=float, default=0.0)
     run.add_argument("--prompt-conventions", choices=["on", "off"])
+    run.add_argument("--planner", choices=["on", "off"])
+    run.add_argument("--shape-check", choices=["on", "off"])
     run.add_argument("--min-interval", type=float)
     run.add_argument("--retry-wait", type=float, default=20.0)
     run.add_argument("--allow-test", action="store_true")
@@ -81,7 +84,13 @@ def _configure_console() -> None:
             reconfigure(encoding="utf-8")
 
 
-def _build_meta(args: argparse.Namespace, settings: Settings, cases: list[Any], run_id: str) -> dict[str, Any]:
+def _build_meta(
+    args: argparse.Namespace,
+    settings: Settings,
+    cases: list[Any],
+    run_id: str,
+    schema: SchemaContext | None = None,
+) -> dict[str, Any]:
     prompt_hashes = {path.name: _hash(path) for path in sorted(Path("src/viqa/prompts").glob("*.md"))}
     api_base = _api_base_host(settings.api_base)
     safe_settings = dataclasses.asdict(settings)
@@ -96,6 +105,11 @@ def _build_meta(args: argparse.Namespace, settings: Settings, cases: list[Any], 
         "api_base": api_base,
         "json_mode": settings.json_mode,
         "prompt_conventions": settings.prompt_conventions,
+        "planner": settings.planner,
+        "shape_check": settings.shape_check,
+        "schema_prompt_sha256": hashlib.sha256(
+            (schema.to_prompt() if schema is not None else "").encode("utf-8")
+        ).hexdigest(),
         "llm_min_interval_s": settings.llm_min_interval_s,
         "retry_wait_s": args.retry_wait,
         "llm_mode": args.llm,
@@ -188,12 +202,19 @@ def main(argv: list[str] | None = None) -> int:
                 settings = dataclasses.replace(settings, json_mode=args.json_mode)
             if args.prompt_conventions:
                 settings = dataclasses.replace(settings, prompt_conventions=args.prompt_conventions == "on")
+            if args.planner:
+                settings = dataclasses.replace(settings, planner=args.planner == "on")
+            if args.shape_check:
+                settings = dataclasses.replace(settings, shape_check=args.shape_check == "on")
             if args.min_interval is not None:
                 settings = dataclasses.replace(settings, llm_min_interval_s=args.min_interval)
             safe_model = re.sub(r"[^A-Za-z0-9._-]+", "-", settings.model).strip("-")
             run_id = args.run_id or f"{datetime.now():%Y%m%d-%H%M%S}_{safe_model}_{args.split}"
             out_dir = Path(args.out_root) / run_id
-            meta = _build_meta(args, settings, selected, run_id)
+            model_schema = catalog.schema_context()
+            if not settings.prompt_conventions:
+                model_schema = model_schema.model_copy(update={"conventions": []})
+            meta = _build_meta(args, settings, selected, run_id, model_schema)
             if args.llm == "oracle":
                 def factory(case: Any) -> OracleLLM:
                     return OracleLLM(case)
