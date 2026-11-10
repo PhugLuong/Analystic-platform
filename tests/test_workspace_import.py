@@ -15,7 +15,7 @@ from viqa.executor import execute
 from viqa.manifest import check_manifest, load_manifest
 from viqa.workspaces import ImportLimits, SourceFile, WorkspaceImportError, import_workspace, paste_to_source
 from viqa.workspaces.__main__ import main as workspace_main
-from viqa.workspaces.importer import safe_identifier
+from viqa.workspaces.importer import infer_foreign_keys, safe_identifier
 
 
 def source(tmp_path: Path, name: str, content: str | bytes) -> SourceFile:
@@ -126,10 +126,10 @@ def test_xlsx_multiple_sheets_datetime_and_empty_workbook(tmp_path):
     book.create_sheet("Rỗng")
     book.save(path)
     workspace = import_workspace([SourceFile(path, "report.xlsx")], tmp_path / "root", "XLSX")
-    assert [table["name"] for table in workspace["tables"]] == ["report_ban_hang", "report_chi_tiet"]
+    assert [table["name"] for table in workspace["tables"]] == ["ban_hang", "chi_tiet"]
     con = duckdb.connect(str(tmp_path / "root" / workspace["id"] / "data.duckdb"), read_only=True)
     try:
-        columns = dict((row[0], row[1]) for row in con.execute("DESCRIBE report_ban_hang").fetchall())
+        columns = dict((row[0], row[1]) for row in con.execute("DESCRIBE ban_hang").fetchall())
         assert columns["created_at"] == "TIMESTAMP"
     finally:
         con.close()
@@ -167,6 +167,68 @@ def test_input_limits_and_extensions(tmp_path):
     too_big = source(tmp_path, "big.csv", "id\n12345\n")
     with pytest.raises(WorkspaceImportError, match="vượt quá"):
         import_workspace([too_big], tmp_path / "d", "x", ImportLimits(max_file_bytes=3))
+
+
+def test_vietnamese_keys_and_relationships_from_xlsx_sheets(tmp_path):
+    path = tmp_path / "sales.xlsx"
+    book = Workbook()
+    orders = book.active
+    orders.title = "Đơn hàng"
+    orders.append(["Mã đơn", "Mã KH", "Ngày đặt", "Thành tiền"])
+    orders.append(["D01", "KH01", "2026-01-01", 100])
+    orders.append(["D02", "KH02", "2026-01-02", 200])
+    customers = book.create_sheet("Khách hàng")
+    customers.append(["Mã KH", "Tên KH"])
+    customers.append(["KH01", "An"])
+    customers.append(["KH02", "Bình"])
+    book.save(path)
+
+    workspace = import_workspace([SourceFile(path, "sales.xlsx")], tmp_path / "root", "Bán hàng")
+    manifest = load_manifest(tmp_path / "root" / workspace["id"] / "manifest.yaml")
+
+    assert manifest["tables"]["don_hang"]["primary_key"] == ["ma_don"]
+    assert manifest["tables"]["khach_hang"]["primary_key"] == ["ma_kh"]
+    assert manifest["foreign_keys"] == [{
+        "table": "don_hang", "column": "ma_kh", "ref_table": "khach_hang", "ref_column": "ma_kh",
+    }]
+
+
+def test_foreign_key_requires_matching_type_family(tmp_path):
+    con = duckdb.connect()
+    try:
+        con.execute("CREATE TABLE customers(id BIGINT); INSERT INTO customers VALUES (1), (2)")
+        con.execute("CREATE TABLE orders(id VARCHAR); INSERT INTO orders VALUES ('1'), ('2')")
+        tables = {
+            "customers": {"primary_key": ["id"], "columns": {"id": "Mã"}},
+            "orders": {"primary_key": [], "columns": {"id": "Mã"}},
+        }
+        assert infer_foreign_keys(con, tables) == []
+    finally:
+        con.close()
+
+
+def test_primary_key_rejects_null_and_header_only_csv(tmp_path):
+    nullable = source(tmp_path, "items.csv", "id,name\n1,A\n,B\n")
+    workspace = import_workspace([nullable], tmp_path / "root", "Nullable")
+    manifest = load_manifest(tmp_path / "root" / workspace["id"] / "manifest.yaml")
+    assert manifest["tables"]["items"]["primary_key"] == []
+
+    with pytest.raises(WorkspaceImportError, match="không có dòng dữ liệu"):
+        import_workspace([source(tmp_path, "empty.csv", "id,name\n")], tmp_path / "empty", "Empty")
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "workspace_name"),
+    [
+        ("bad.txt", "x", "Valid"),
+        ("empty.csv", "id\n", "Valid"),
+        ("valid.csv", "id\n1\n", ""),
+    ],
+)
+def test_import_errors_do_not_contain_markdown_emphasis(tmp_path, name, content, workspace_name):
+    with pytest.raises(WorkspaceImportError) as caught:
+        import_workspace([source(tmp_path, name, content)], tmp_path / "root", workspace_name)
+    assert "**" not in str(caught.value)
 
 
 def test_failed_second_source_is_atomic(tmp_path):
