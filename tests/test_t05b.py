@@ -120,6 +120,20 @@ def test_single_value_shape_rejection_repairs_and_uses_shared_budget(catalog):
     assert answer["result"]["row_count"] == 1 and len(llm.calls) == 3
 
 
+def test_single_value_empty_result_is_rejected_and_repaired(catalog):
+    llm = FakeLLM([
+        planner_output(),
+        SQLCandidate(sql="SELECT product_id FROM products WHERE FALSE"),
+        SQLCandidate(sql="SELECT COUNT(*) AS n FROM products"),
+    ])
+    events = list(Pipeline(catalog, llm, Settings(planner=True, shape_check=True, max_repairs=1)).stream("Đếm"))
+    answer = events[-1].payload["answer"]
+
+    assert [event.type for event in events] == ["schema", "plan", "sql", "repair", "result", "done"]
+    assert answer["attempts"][0]["shape_rejected"] is True
+    assert answer["result"]["row_count"] == 1
+
+
 def test_shape_rejection_exhaustion_keeps_result_as_warning(catalog):
     multi = SQLCandidate(sql="SELECT product_id FROM products ORDER BY product_id")
     llm = FakeLLM([planner_output(), multi, multi])
@@ -158,6 +172,7 @@ def test_metrics_report_oos_false_oos_and_shape_rejections(tmp_path):
     records = [
         {"id": "o1", "gold_sql": None, "in_scope_pred": False, "executed": False, "correct": True},
         {"id": "o2", "gold_sql": None, "in_scope_pred": True, "executed": True, "correct": False},
+        {"id": "o3", "gold_sql": None, "in_scope_pred": False, "executed": True, "correct": False},
         {"id": "i1", "gold_sql": "SELECT 1", "in_scope_pred": False, "executed": False, "correct": False},
         {"id": "i2", "gold_sql": "SELECT 1", "in_scope_pred": True, "executed": True, "correct": True,
          "attempts": [{"shape_rejected": True}]},
@@ -165,7 +180,7 @@ def test_metrics_report_oos_false_oos_and_shape_rejections(tmp_path):
     path.write_text("\n".join(json.dumps(record) for record in records), encoding="utf-8")
 
     overall = summarize(path)["overall"]
-    assert overall["oos_recall"] == 0.5
+    assert overall["oos_recall"] == 1 / 3
     assert overall["false_oos_rate"] == 0.5
     assert overall["n_false_out_of_scope"] == 1
     assert overall["n_shape_rejected"] == 1

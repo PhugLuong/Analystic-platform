@@ -217,6 +217,9 @@ def test_ask_out_of_scope_streams_plan_and_stores_reason(catalog, monkeypatch, t
         stream = events(client.post(f"/api/sessions/{sid}/ask", json={"question": "Chính sách đổi trả?"}))
 
     assert [name for name, _ in stream] == ["schema", "plan", "answer", "end"]
+    plan = stream[1][1]
+    assert set(plan) == {"in_scope", "scope_reason", "intent", "answer_shape", "tables"}
+    assert plan["scope_reason"]
     answer = stream[-2][1]
     assert answer["status"] == "out_of_scope"
     assert answer["plan"]["scope_reason"] == "Không có dữ liệu chính sách"
