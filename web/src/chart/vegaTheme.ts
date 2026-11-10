@@ -1,9 +1,11 @@
+import type { EmbedOptions } from "vega-embed";
+
 export const vegaOptions = {
   renderer: "svg" as const,
   actions: false as const,
   config: {
     // Vega cannot resolve CSS custom properties. Keep these values aligned with UI_STYLE.md §7.
-    background: null,
+    background: "transparent",
     font: "Inter",
     mark: { color: "#2753d8" },
     range: {
@@ -40,4 +42,4 @@ export const vegaOptions = {
     months: ["Tháng 1", "Tháng 2", "Tháng 3", "Tháng 4", "Tháng 5", "Tháng 6", "Tháng 7", "Tháng 8", "Tháng 9", "Tháng 10", "Tháng 11", "Tháng 12"],
     shortMonths: ["Thg 1", "Thg 2", "Thg 3", "Thg 4", "Thg 5", "Thg 6", "Thg 7", "Thg 8", "Thg 9", "Thg 10", "Thg 11", "Thg 12"],
   },
-};
+} satisfies EmbedOptions;
