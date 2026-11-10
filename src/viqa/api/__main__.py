@@ -14,12 +14,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m viqa.api")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--fake-llm", action="store_true")
     args = parser.parse_args(argv)
     load_dotenv(Path.cwd() / ".env", override=False)
     if not Settings().db_path:
         print("Lỗi: chưa đặt VIQA_DB_PATH (trong .env hoặc biến môi trường)", file=sys.stderr)
         return 2
-    uvicorn.run("viqa.api.app:create_app", factory=True, host=args.host, port=args.port)
+    factory = "viqa.api.app:create_fake_app" if args.fake_llm else "viqa.api.app:create_app"
+    uvicorn.run(factory, factory=True, host=args.host, port=args.port)
     return 0
 
 

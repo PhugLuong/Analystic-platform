@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import json
+
+import yaml
+from fastapi.testclient import TestClient
+
+from viqa.api.app import _is_ordered, create_app
+from viqa.api.devfake import ScriptedLLM
+from viqa.api.models import ModelRegistry
+from viqa.config import Settings
+from viqa.contracts import SQLCandidate
+from viqa.llm import LLMError
+from viqa.pipeline import Pipeline
+
+
+def _registry(tmp_path) -> ModelRegistry:
+    path = tmp_path / "models.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "default": "fake",
+                "models": [
+                    {
+                        "id": "fake",
+                        "label": "Fake",
+                        "model": "provider/fake",
+                        "json_mode": "json_schema",
+                        "requires_env": ["NEVER_CONFIGURED"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return ModelRegistry.load(path)
+
+
+def _events(response) -> list[tuple[str, dict[str, object]]]:
+    parsed = []
+    for block in response.text.strip().split("\n\n"):
+        lines = block.splitlines()
+        parsed.append((lines[0].removeprefix("event: "), json.loads(lines[1].removeprefix("data: "))))
+    return parsed
+
+
+def test_scripted_llm_normalizes_question_and_advances_script() -> None:
+    broken = "SELECT order_state, COUNT(*) AS so_don FROM orders GROUP BY 1"
+    fixed = "SELECT order_number, COUNT(*) AS so_don FROM orders GROUP BY 1 ORDER BY 2 DESC"
+    llm = ScriptedLLM({"Số đơn theo trạng thái": [broken, fixed]})
+
+    first, _ = llm.complete([{"role": "user", "content": "  SỐ ĐƠN THEO TRẠNG THÁI?  "}], SQLCandidate)
+    second, _ = llm.complete(
+        [{"role": "user", "content": "Câu hỏi: Số đơn theo trạng thái\nSQL lỗi: ..."}], SQLCandidate
+    )
+
+    assert first.sql == broken
+    assert second.sql == fixed
+    try:
+        llm.complete([{"role": "user", "content": "Câu hỏi lạ"}], SQLCandidate)
+    except LLMError as error:
+        assert "chỉ trả lời các câu mẫu" in str(error)
+    else:
+        raise AssertionError("Câu hỏi ngoài kịch bản phải gây LLMError")
+
+
+def test_fake_app_health_success_blocked_and_all_models_available(catalog, tmp_path) -> None:
+    scripts = {
+        "Đếm sản phẩm": ["SELECT COUNT(*) AS n FROM products ORDER BY 1"],
+        "Xóa đơn": ["DELETE FROM orders"],
+    }
+    app = create_app(
+        Settings(max_repairs=1),
+        catalog=catalog,
+        registry=_registry(tmp_path),
+        fake_llm=True,
+        fake_scripts=scripts,
+    )
+
+    with TestClient(app) as client:
+        assert client.get("/api/health").json()["fake_llm"] is True
+        assert client.get("/api/models").json()[0]["available"] is True
+        sid = client.post("/api/sessions").json()["session_id"]
+        ok = _events(client.post(f"/api/sessions/{sid}/ask", json={"question": "Đếm sản phẩm"}))
+        blocked = _events(client.post(f"/api/sessions/{sid}/ask", json={"question": "Xóa đơn"}))
+
+    assert ok[-2][1]["status"] == "ok"
+    assert ok[-2][1]["ordered"] is True
+    assert blocked[-2][1]["status"] == "blocked"
+
+
+def test_repair_event_includes_previous_error_and_pipeline_sequence_is_unchanged(catalog) -> None:
+    scripts = {
+        "Số đơn theo trạng thái": [
+            "SELECT order_state, COUNT(*) AS so_don FROM orders GROUP BY 1",
+            "SELECT order_number, COUNT(*) AS so_don FROM orders GROUP BY 1 ORDER BY 2 DESC",
+        ]
+    }
+    events = list(
+        Pipeline(catalog, ScriptedLLM(scripts), Settings(max_repairs=1)).stream("Số đơn theo trạng thái")
+    )
+
+    assert [event.type for event in events] == ["schema", "sql", "repair", "result", "done"]
+    repair = events[2]
+    assert repair.payload["error"]
+    assert "order_state" in str(repair.payload["error"])
+
+
+def test_ordered_only_uses_outer_select() -> None:
+    assert _is_ordered("SELECT n FROM items ORDER BY n DESC") is True
+    assert _is_ordered("SELECT n FROM items") is False
+    assert _is_ordered("WITH ranked AS (SELECT n FROM items ORDER BY n) SELECT n FROM ranked") is False
+    assert _is_ordered("broken sql ???") is False

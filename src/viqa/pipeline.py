@@ -53,8 +53,12 @@ class Pipeline:
         candidate, usage = generate_sql(self.llm, question, model_schema, answer.plan)
         answer.usage.add(usage)
         sql, stage = candidate.sql, "initial"
+        previous_error: str | None = None
         for attempt_no in range(self.settings.max_repairs + 1):
-            yield Event(type="sql" if stage == "initial" else "repair", payload={"sql": sql, "attempt": attempt_no})
+            payload: dict[str, object] = {"sql": sql, "attempt": attempt_no}
+            if stage == "repair":
+                payload["error"] = previous_error or ""
+            yield Event(type="sql" if stage == "initial" else "repair", payload=payload)
             verdict = check_read_only(sql, schema.table_names())
             if not verdict.ok:
                 # Safety failures are final: they never enter the repair loop.
@@ -74,4 +78,5 @@ class Pipeline:
                 return
             candidate, usage = repair_sql(self.llm, question, model_schema, sql, result.error)
             answer.usage.add(usage)
+            previous_error = result.error
             sql, stage = candidate.sql, "repair"

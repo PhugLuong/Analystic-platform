@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Annotated
@@ -10,7 +10,10 @@ from fastapi import FastAPI, HTTPException, Path, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
+from sqlglot import exp, parse_one
+from sqlglot.errors import ParseError
 
+from viqa.api.devfake import ScriptedLLM
 from viqa.api.models import ModelRegistry
 from viqa.api.serialize import column_kind, computed_columns, jsonable
 from viqa.api.store import ResultStore
@@ -38,6 +41,16 @@ def _dataset(catalog: Catalog) -> str:
 
 def _json_rows(rows: list[list[object]]) -> list[list[object]]:
     return [[jsonable(value) for value in row] for row in rows]
+
+
+def _is_ordered(sql: str) -> bool:
+    try:
+        tree = parse_one(sql, read="duckdb")
+    except (ParseError, ValueError):
+        return False
+    while isinstance(tree, exp.SetOperation):
+        tree = tree.this
+    return isinstance(tree, exp.Select) and tree.args.get("order") is not None
 
 
 def _sse(event: str, data: dict[str, object]) -> str:
@@ -87,6 +100,7 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
         "rows": rows,
         "row_count": row_count,
         "truncated": truncated,
+        "ordered": _is_ordered(sql or ""),
         "sql": sql,
         "attempts": [attempt.model_dump(mode="json") for attempt in answer.attempts],
         "error": answer.error,
@@ -101,6 +115,8 @@ def create_app(
     catalog: Catalog | None = None,
     llm_factory: Callable[[str], LLMClient] | None = None,
     registry: ModelRegistry | None = None,
+    fake_llm: bool = False,
+    fake_scripts: Mapping[str, Sequence[str]] | None = None,
 ) -> FastAPI:
     current = settings or Settings()
     owns_catalog = catalog is None
@@ -109,6 +125,11 @@ def create_app(
     if registry is None:
         registry = ModelRegistry.load(current.models_path)
     store = ResultStore()
+    if fake_llm and llm_factory is None:
+        def make_scripted(_: str) -> ScriptedLLM:
+            return ScriptedLLM(fake_scripts)
+
+        llm_factory = make_scripted
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -129,7 +150,12 @@ def create_app(
 
     @app.get("/api/health")
     def health() -> dict[str, object]:
-        return {"status": "ok", "dataset": _dataset(catalog), "tables": len(catalog.table_names())}
+        return {
+            "status": "ok",
+            "dataset": _dataset(catalog),
+            "tables": len(catalog.table_names()),
+            "fake_llm": fake_llm,
+        }
 
     @app.get("/api/schema")
     def schema() -> dict[str, object]:
@@ -181,7 +207,10 @@ def create_app(
 
     @app.get("/api/models")
     def models() -> list[dict[str, object]]:
-        return registry.public_list()
+        values = registry.public_list()
+        if fake_llm:
+            return [{**value, "available": True} for value in values]
+        return values
 
     @app.post("/api/sessions")
     def create_session() -> dict[str, str]:
@@ -207,7 +236,7 @@ def create_app(
             raise HTTPException(status_code=404, detail="Không tìm thấy phiên")
         model_id = request.model_id or registry.default
         try:
-            available = registry.available(model_id)
+            available = True if fake_llm else registry.available(model_id)
         except KeyError as exc:
             raise HTTPException(status_code=400, detail="Mô hình không hợp lệ") from exc
         if not available:
@@ -241,8 +270,14 @@ def create_app(
 def _event_payload(event: Event) -> dict[str, object] | None:
     if event.type == "schema":
         return {"tables": event.payload.get("tables", [])}
-    if event.type in {"sql", "repair"}:
+    if event.type == "sql":
         return {"sql": event.payload.get("sql"), "attempt": event.payload.get("attempt")}
+    if event.type == "repair":
+        return {
+            "sql": event.payload.get("sql"),
+            "attempt": event.payload.get("attempt"),
+            "error": event.payload.get("error", ""),
+        }
     if event.type == "error":
         return {"message": event.payload.get("message", ""), "safety": bool(event.payload.get("safety", False))}
     if event.type == "result":
@@ -252,3 +287,7 @@ def _event_payload(event: Event) -> dict[str, object] | None:
             "elapsed_ms": event.payload.get("elapsed_ms", 0.0),
         }
     return None
+
+
+def create_fake_app() -> FastAPI:
+    return create_app(fake_llm=True)
