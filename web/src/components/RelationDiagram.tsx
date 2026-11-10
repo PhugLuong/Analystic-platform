@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { KeyRound, Network } from "lucide-react";
 
 import type { WorkspaceSchema } from "../api/types";
 import { formatNumber } from "../format";
@@ -16,7 +17,7 @@ export function RelationDiagram({ schema, onSelect }: { schema: WorkspaceSchema;
     </svg>
     <div className="relation-grid">{ordered.map((table) => { const linked = new Set(schema.foreign_keys.filter((key) => key.table === table.name).map((key) => key.column)); const visible = expanded[table.name] ? table.columns : table.columns.filter((column) => table.primary_key.includes(column.name) || linked.has(column.name)); return <article data-table-box className="relation-box" key={table.name}>
       <button type="button" className="relation-title" onClick={() => onSelect(table.name)}><strong>{table.name}</strong><span>{formatNumber(table.row_count)} dòng</span></button>
-      <ul>{visible.map((column) => <li key={column.name}>{table.primary_key.includes(column.name) ? "🔑 " : linked.has(column.name) ? "↗ " : ""}{column.name}</li>)}</ul>
+      <ul>{visible.map((column) => <li key={column.name}>{table.primary_key.includes(column.name) ? <KeyRound size={12} strokeWidth={1.75} aria-label="Khóa chính" /> : linked.has(column.name) ? <Network size={12} strokeWidth={1.75} aria-label="Khóa ngoại" /> : null}{column.name}</li>)}</ul>
       {visible.length < table.columns.length && <button type="button" onClick={() => setExpanded((value) => ({ ...value, [table.name]: true }))}>Hiện mọi cột</button>}
     </article>; })}</div>
   </section>;

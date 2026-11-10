@@ -8,7 +8,7 @@ export interface VegaLiteSpec {
   width: "container";
   height: number;
   data: { values: Array<Record<string, unknown>> };
-  mark: { type: string; tooltip: boolean };
+  mark: { type: string; tooltip: boolean; cornerRadiusEnd?: number; strokeWidth?: number; point?: boolean };
   encoding: { x?: VegaField; y?: VegaField; theta?: VegaField; color?: VegaField; tooltip: VegaField[] };
 }
 
@@ -64,7 +64,9 @@ export function buildSpec(encoding: ChartEncoding, columns: Column[], rows: unkn
     width: "container",
     height: horizontal ? Math.max(200, rows.length * 22) : 300,
     data: { values },
-    mark: { type: encoding.chartKind === "line" ? "line" : "bar", tooltip: true },
+    mark: encoding.chartKind === "line"
+      ? { type: "line", tooltip: true, strokeWidth: 2, point: false }
+      : { type: "bar", tooltip: true, cornerRadiusEnd: 2 },
     encoding: {
       x,
       y,

@@ -32,4 +32,22 @@ describe("TopBar cloud disclosure", () => {
     const local = view("upload", "local"); expect(screen.queryByText(/chạy trên đám mây/)).not.toBeInTheDocument(); local.unmount();
     view("sample", "cloud"); expect(screen.queryByText(/chạy trên đám mây/)).not.toBeInTheDocument();
   });
+
+  it("shows the current workspace table count instead of the health count", () => {
+    const store = makeStore();
+    store.dispatch(workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
+    store.dispatch(bootstrapped({
+      health: { status: "ok", dataset: "Olist", tables: 8, fake_llm: false },
+      schema: { ...schema, tables: [
+        { name: "orders", row_count: 1, description_vi: "", primary_key: [], columns: [] },
+        { name: "items", row_count: 1, description_vi: "", primary_key: [], columns: [] },
+      ] },
+      models,
+    }));
+
+    render(<Provider store={store}><TopBar /></Provider>);
+
+    expect(screen.getByText(/Shop · 2 bảng/)).toBeInTheDocument();
+    expect(screen.queryByText(/Shop · 8 bảng/)).not.toBeInTheDocument();
+  });
 });

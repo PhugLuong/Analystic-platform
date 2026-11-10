@@ -1,7 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { WorkspaceSchema } from "../api/types";
+import { Provider } from "react-redux";
+import { makeStore } from "../store";
+import { bootstrapped, workspaceChanged } from "../store/appSlice";
+import { DataFlow } from "./DataFlow";
 import { NotesEditor } from "./NotesEditor";
 import { RelationDiagram } from "./RelationDiagram";
 import { TableView } from "./TableView";
@@ -34,11 +39,33 @@ describe("workspace panels", () => {
     });
     render(<TableView wid="ws_x" table={schema.tables[0]} />);
     await screen.findByText("A");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("offset=0");
     fireEvent.click(screen.getByRole("button", { name: "Sau" }));
     expect(await screen.findByRole("cell", { name: "51" })).toBeInTheDocument();
+    expect(String(fetchMock.mock.calls[1][0])).toContain("offset=50");
     fireEvent.click(screen.getByRole("button", { name: /id/ }));
     fireEvent.click(screen.getByRole("button", { name: /id/ }));
     await waitFor(() => expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain("order_by=id&desc=true"));
+  });
+
+  it("shows icon-only table deletion for uploads but not samples", () => {
+    const renderFlow = (origin: "upload" | "sample") => {
+      const store = makeStore();
+      store.dispatch(workspaceChanged({ id: "ws_x", name: "Shop", origin }));
+      store.dispatch(bootstrapped({
+        health: { status: "ok", dataset: "Shop", tables: 3, fake_llm: false },
+        schema,
+        models: [],
+      }));
+      return render(<Provider store={store}><DataFlow wid="ws_x" onSource={() => undefined} onResult={() => undefined} /></Provider>);
+    };
+
+    const upload = renderFlow("upload");
+    expect(screen.getByRole("button", { name: "Xóa bảng orders" })).toHaveAttribute("title", "Xóa bảng orders");
+    expect(screen.getByRole("button", { name: "Xóa bảng orders" })).toHaveTextContent("");
+    upload.unmount();
+    renderFlow("sample");
+    expect(screen.queryByRole("button", { name: "Xóa bảng orders" })).not.toBeInTheDocument();
   });
 
   it("draws deterministic boxes and relationship lines and selects a table", () => {
@@ -62,6 +89,29 @@ describe("workspace panels", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(body).toEqual({ tables: { orders: { columns: { name: "Tên mới" } } } });
+  });
+
+  it("reloads schema after saving and sends only the next change on a second save", async () => {
+    const firstSaved = {
+      ...schema,
+      edited: { tables: [], columns: ["orders.name"] },
+      tables: schema.tables.map((table) => table.name === "orders"
+        ? { ...table, columns: table.columns.map((column) => column.name === "name" ? { ...column, description_vi: "Tên mới" } : column) }
+        : table),
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({}));
+    function Harness() {
+      const [current, setCurrent] = React.useState(schema);
+      return <NotesEditor wid="ws_x" schema={current} onSchemaReload={async () => setCurrent(firstSaved)} />;
+    }
+    render(<Harness />);
+    fireEvent.change(screen.getByLabelText("Mô tả cột name"), { target: { value: "Tên mới" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    expect(await screen.findByText("đã sửa")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Mô tả cột id"), { target: { value: "Mã mới" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ tables: { orders: { columns: { id: "Mã mới" } } } });
   });
 
   it("keeps sample notes read-only", () => {

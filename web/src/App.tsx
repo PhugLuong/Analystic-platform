@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Loader2 } from "lucide-react";
 
 import { ApiError, api } from "./api/client";
 import type { WorkspaceSchema } from "./api/types";
@@ -32,7 +33,7 @@ export function App() {
 function AddRoute({ wid, onMissing }: { wid: string; onMissing: () => void }) {
   const [ready, setReady] = useState(false);
   useEffect(() => { void api.workspaceSchema(wid).then((schema) => { if (schema.readonly) window.location.hash = `#/w/${encodeURIComponent(wid)}`; else setReady(true); }).catch(onMissing); }, [onMissing, wid]);
-  return ready ? <DataLoader wid={wid} /> : <p className="loading-page">Đang tải…</p>;
+  return ready ? <DataLoader wid={wid} /> : <p className="loading-page"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải…</p>;
 }
 
 function WorkspaceRoute({ wid, onMissing }: { wid: string; onMissing: () => void }) {
@@ -68,6 +69,6 @@ function WorkspaceRoute({ wid, onMissing }: { wid: string; onMissing: () => void
     try { await postSSE(`/api/sessions/${encodeURIComponent(app.session.sid)}/ask`, { question, model_id: app.selectedModel }, (message) => dispatch(eventReceived(message)), controller.current.signal); }
     catch (error) { if (!controller.current.signal.aborted) dispatch(questionFailed(error instanceof ApiError && error.status === 409 ? "Mô hình chưa được cấu hình trên máy chủ" : error instanceof Error ? error.message : "Lỗi mạng")); }
   }, [app.ask.status, app.selectedModel, app.session.sid, dispatch]);
-  if (!ready || !workspaceSchema) return <p className="loading-page">Đang tải workspace…</p>;
-  return <div className="app-shell"><TopBar /><div className="workspace"><DataFlow wid={wid} onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={(id) => void loadResult(id)} /><MainPanel wid={wid} workspaceSchema={workspaceSchema} /><Assistant onAsk={(question) => void ask(question)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={() => void ask(lastQuestion.current)} /></div></div>;
+  if (!ready || !workspaceSchema) return <p className="loading-page"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải workspace…</p>;
+  return <div className="app-shell"><TopBar /><div className="workspace"><DataFlow wid={wid} onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={(id) => void loadResult(id)} /><MainPanel wid={wid} workspaceSchema={workspaceSchema} onSchemaReload={reloadSchema} /><Assistant onAsk={(question) => void ask(question)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={() => void ask(lastQuestion.current)} /></div></div>;
 }

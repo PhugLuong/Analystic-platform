@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { X } from "lucide-react";
 
 import type { WorkspaceSchema } from "../api/types";
 
-export function NotesEditor({ wid, schema }: { wid: string; schema: WorkspaceSchema }) {
+export function NotesEditor({ wid, schema, onSchemaReload }: { wid: string; schema: WorkspaceSchema; onSchemaReload?: () => Promise<void> | void }) {
   const table = schema.tables[0];
   const initialColumns = useMemo(() => Object.fromEntries(table.columns.map((column) => [column.name, column.description_vi ?? ""])), [table.columns]);
   const [tableDescription, setTableDescription] = useState(table.description_vi); const [columns, setColumns] = useState(initialColumns);
@@ -19,12 +20,12 @@ export function NotesEditor({ wid, schema }: { wid: string; schema: WorkspaceSch
     const body: { tables?: Record<string, typeof tableChange>; conventions_vi?: string[] } = {};
     if (Object.keys(tableChange).length) body.tables = { [table.name]: tableChange };
     if (rulesChanged) body.conventions_vi = rules.filter((rule) => rule.trim()).map((rule) => rule.trim());
-    try { const response = await fetch(`/api/workspaces/${encodeURIComponent(wid)}/notes`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); if (!response.ok) throw new Error((await response.json() as { detail?: string }).detail); setSaved(true); setError(""); }
+    try { const response = await fetch(`/api/workspaces/${encodeURIComponent(wid)}/notes`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); if (!response.ok) throw new Error((await response.json() as { detail?: string }).detail); await onSchemaReload?.(); setSaved(true); setError(""); }
     catch (caught) { setError(caught instanceof Error ? caught.message : "Không thể lưu"); }
   };
   return <section className="notes-editor"><label>Mô tả bảng<textarea value={tableDescription} maxLength={500} onChange={(event) => setTableDescription(event.target.value)} /></label>
     <h3>Mô tả cột</h3>{table.columns.map((column) => <label key={column.name}>{column.name}{schema.edited.columns.includes(`${table.name}.${column.name}`) && <span className="edited">đã sửa</span>}<input aria-label={`Mô tả cột ${column.name}`} value={columns[column.name]} onChange={(event) => setColumns((value) => ({ ...value, [column.name]: event.target.value }))} /></label>)}
-    <h3>Quy tắc nghiệp vụ</h3>{rules.map((rule, index) => <div className="rule-row" key={index}><input aria-label={`Quy tắc ${index + 1}`} maxLength={300} value={rule} onChange={(event) => { const next = [...rules]; next[index] = event.target.value; setRules(next); setRulesChanged(true); }} /><button aria-label={`Xóa quy tắc ${index + 1}`} onClick={() => { setRules(rules.filter((_, item) => item !== index)); setRulesChanged(true); }}>×</button></div>)}
+    <h3>Quy tắc nghiệp vụ</h3>{rules.map((rule, index) => { const label = `Xóa quy tắc ${index + 1}`; return <div className="rule-row" key={index}><input aria-label={`Quy tắc ${index + 1}`} maxLength={300} value={rule} onChange={(event) => { const next = [...rules]; next[index] = event.target.value; setRules(next); setRulesChanged(true); }} /><button className="icon-button danger-button" aria-label={label} title={label} onClick={() => { setRules(rules.filter((_, item) => item !== index)); setRulesChanged(true); }}><X size={14} strokeWidth={1.75} /></button></div>; })}
     <button type="button" onClick={addRule}>Thêm quy tắc</button><p className="muted">Ví dụ: Doanh thu chỉ tính đơn có trạng thái 'Đã giao'</p>
     {error && <p className="field-error">{error}</p>}{saved && <p className="success">Đã lưu</p>}<button type="button" className="primary" onClick={() => void save()}>Lưu</button>
   </section>;
