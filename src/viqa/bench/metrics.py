@@ -47,6 +47,7 @@ def _percentile_90(values: list[float]) -> float | None:
 def _bucket(records: list[dict[str, Any]], excluded_count: int = 0) -> dict[str, Any]:
     valid = [record for record in records if not record.get("provider_error", False)]
     in_scope = [record for record in valid if record.get("gold_sql") is not None]
+    out_of_scope = [record for record in valid if record.get("gold_sql") is None]
     first_errors = [record for record in in_scope if record.get("first_error", False)]
     latencies = [float(record.get("latency_ms", 0)) for record in valid]
     usages = [record.get("usage") or {} for record in valid]
@@ -64,6 +65,10 @@ def _bucket(records: list[dict[str, Any]], excluded_count: int = 0) -> dict[str,
         "n_first_error": len(first_errors),
         "n_internal_error": sum(bool(record.get("internal_error")) for record in valid),
         "n_safety_rejected": sum(bool(record.get("first_safety_rejected")) for record in valid),
+        "n_false_out_of_scope": sum(record.get("in_scope_pred") is False for record in in_scope),
+        "n_shape_rejected": sum(
+            any(bool(attempt.get("shape_rejected")) for attempt in record.get("attempts", [])) for record in valid
+        ),
         "n_excluded_provider": excluded_count,
         "ea": _ratio(correct, len(valid)),
         "ea_strict": _ratio(strict, len(valid)),
@@ -73,6 +78,13 @@ def _bucket(records: list[dict[str, Any]], excluded_count: int = 0) -> dict[str,
         "scr": _ratio(sum(bool(record.get("executed")) for record in first_errors), len(first_errors)),
         "scr_correct": _ratio(sum(bool(record.get("correct")) for record in first_errors), len(first_errors)),
         "schema_link_error_rate": _ratio(sum(link_values), len(link_values)),
+        "oos_recall": _ratio(
+            sum(record.get("in_scope_pred") is False and not record.get("executed", False) for record in out_of_scope),
+            len(out_of_scope),
+        ),
+        "false_oos_rate": _ratio(
+            sum(record.get("in_scope_pred") is False for record in in_scope), len(in_scope),
+        ),
         "latency_mean_ms": statistics.fmean(latencies) if latencies else None,
         "latency_median_ms": statistics.median(latencies) if latencies else None,
         "latency_p90_ms": _percentile_90(latencies),
@@ -129,7 +141,14 @@ def render_summary_md(summary: dict[str, Any]) -> str:
             f"{_format_number(metrics['output_tokens_mean'])} |"
         )
 
-    lines += ["## Tổng", "", columns, separator, row("Tất cả", summary["overall"]), ""]
+    overall = summary["overall"]
+    lines += [
+        "## Tổng", "",
+        f"OOS recall: {_format_rate(overall['oos_recall'])}",
+        f"False OOS rate: {_format_rate(overall['false_oos_rate'])}",
+        f"Số câu bị từ chối hình dạng: {overall['n_shape_rejected']}", "",
+        columns, separator, row("Tất cả", overall), "",
+    ]
     for dimension, title in (("group", "Theo nhóm"), ("difficulty", "Theo độ khó"), ("split", "Theo split")):
         lines += [f"## {title}", "", columns, separator]
         lines += [row(name, metrics) for name, metrics in summary[f"by_{dimension}"].items()]

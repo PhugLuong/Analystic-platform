@@ -3,7 +3,7 @@ from viqa.contracts import SQLCandidate
 from viqa.llm import FakeLLM
 from viqa.pipeline import Pipeline
 
-SETTINGS = Settings(max_repairs=2, row_limit=100, query_timeout_s=5)
+SETTINGS = Settings(max_repairs=2, row_limit=100, query_timeout_s=5, planner=False)
 QUESTION = "Sản phẩm nào được đặt nhiều nhất?"
 GOOD_SQL = ("SELECT p.product_name, COUNT(*) AS so_lan FROM order_products op "
             "JOIN products p ON p.product_id = op.product_id GROUP BY 1 ORDER BY 2 DESC LIMIT 1")

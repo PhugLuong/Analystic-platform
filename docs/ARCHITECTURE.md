@@ -24,9 +24,9 @@ câu hỏi tiếng Việt
   ├─(2) LinkingHints       linking.py     ánh xạ cụm từ tiếng Việt → bảng/cột/giá trị (từ điển miền)
   ├─(3) AnalysisPlan       planner.py     trong phạm vi?, ý định, bảng, chỉ số, chiều, bộ lọc        [LLM]
   │       └─ ngoài phạm vi dữ liệu bảng ──► rag/ (BM25 trên tài liệu đã nạp) ──► câu trả lời văn bản  [LLM]
-  ├─(4) SQLCandidate       sqlgen.py      một câu SELECT; few-shot chọn từ tập dev                    [LLM]
+  ├─(4) SQLCandidate       sqlgen.py      một câu SELECT theo AnalysisPlan                            [LLM]
   ├─(5) SafetyVerdict      safety.py      đúng 1 câu đọc, không DDL/DML, không hàm đọc file
-  ├─(6) ExecutionResult    executor.py    DuckDB read-only, timeout, giới hạn dòng
+  ├─(6) ExecutionResult    executor.py    DuckDB read-only, timeout, giới hạn dòng; kiểm answer_shape
   │       └─ lỗi thực thi / kết quả bất thường ──► repair.py (≤ 2 lần) ──► (5)                    [LLM]
   ├─(7) ResultStats        stats.py       trung bình, trung vị, min/max, ngoại lai, chênh lệch %
   ├─(8) Insight            insight.py     sự kiện / phép tính / nhận xét, chỉ dựa trên ResultStats   [LLM]

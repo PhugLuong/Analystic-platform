@@ -36,6 +36,8 @@ class Settings:
     row_limit: int = field(default_factory=lambda: int(_env("ROW_LIMIT", "1000")))
     query_timeout_s: float = field(default_factory=lambda: float(_env("QUERY_TIMEOUT_S", "20")))
     prompt_conventions: bool = field(default_factory=lambda: _bool_env("PROMPT_CONVENTIONS", "1"))
+    planner: bool = field(default_factory=lambda: _bool_env("PLANNER", "1"))
+    shape_check: bool = field(default_factory=lambda: _bool_env("SHAPE_CHECK", "1"))
     llm_min_interval_s: float = field(default_factory=lambda: float(_env("LLM_MIN_INTERVAL_S", "0")))
     db_path: str = field(default_factory=lambda: _env("DB_PATH", ""))
     manifest_path: str = field(default_factory=lambda: _env("MANIFEST_PATH", "bench/retail/manifest.yaml"))
