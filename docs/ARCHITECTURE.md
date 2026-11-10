@@ -81,6 +81,8 @@ Thêm trường mới phải có giá trị mặc định; đổi tên/xóa trư
   cấm DDL/DML/`PRAGMA`/`COPY`/`ATTACH`/`INSTALL`/`LOAD`/`SET`/…; cấm hàm đọc file/mạng; chỉ cho bảng có trong catalog.
 - `catalog`: `duckdb.connect(db_path, read_only=True)`, `enable_external_access=false`, tắt tự cài/tải extension, khóa cấu hình.
 - `executor`: ngắt truy vấn khi quá `query_timeout_s`, lấy tối đa `row_limit` dòng.
+- Lỗi do mô hình viết sai (không phân tích được, bảng không có, nhiều câu lệnh, SQL rỗng) có `repairable = True`: đi vào vòng
+  tự sửa như lỗi thực thi, dùng chung `max_repairs`. Câu lệnh ghi, hàm bị cấm, schema khác vẫn bị chặn ngay, không sửa.
 
 ## 6. Benchmark và độ đo
 
@@ -106,3 +108,19 @@ Kết nối ghi chỉ tồn tại trong lúc nhập và được phép đọc fi
 Không gian mới được dựng trong thư mục `.tmp-*` rồi công bố bằng đổi tên nguyên tử. Khi sửa, hệ thống sao chép không
 gian sang `.tmp-*`, kiểm lại bằng `Catalog`, đổi thư mục hiện tại thành `.old-*`, đưa bản mới vào vị trí chính thức rồi
 xóa bản cũ. Khi khởi động, registry dọn bản tạm và phục hồi bản `.old-*` mới nhất nếu lần đổi tên trước bị gián đoạn.
+
+## 9. Tri thức 3 tầng (D12, task T09)
+
+| Tầng | Nội dung | Nơi lưu | Dùng ở |
+|---|---|---|---|
+| A. Tri thức miền | Định nghĩa chỉ số, quy tắc chung, từ đồng nghĩa; theo gói (`ban_le`, `kinh_doanh_chung`) | `viqa/knowledge/builtin/<gói>/*.md` (chỉ đọc) + `VIQA_KNOWLEDGE_ROOT/<gói>/*.md` (tùy chỉnh qua API) | Lược đồ trong prompt planner, sinh SQL, sửa lỗi |
+| B. Tri thức workspace | Mô tả bảng/cột, quy ước nghiệp vụ (`conventions_vi`) | `manifest.yaml` của workspace | Như trên; ưu tiên hơn A khi mâu thuẫn |
+| C. Phương pháp phân tích | Quy trình, khung phân tích, chọn biểu đồ, nhận xét, báo cáo; mỗi mục có `kinds` (`describe`/`analyze`/`report`) | `viqa/knowledge/builtin/phuong_phap/` | Nhận xét, tài liệu mô tả dữ liệu, báo cáo (T17, T21, T18) |
+
+Mỗi mục là Markdown có phần đầu YAML (`title`, `tier`, `tags`, `always_apply`, `kinds`). Mỗi câu hỏi:
+mục tầng A có `always_apply` luôn được đưa vào; các mục khác được tìm bằng BM25 trên văn bản đã bỏ dấu
+(âm tiết + cặp âm tiết liền nhau; tiêu đề nặng ×3, thẻ ×2), lấy tối đa `VIQA_KNOWLEDGE_TOP_K` mục, bỏ mục dưới 35% điểm
+của mục tốt nhất. Kết quả nằm trong `SchemaContext.knowledge`, được in sau quy ước nghiệp vụ, kèm sự kiện SSE `knowledge`
+(tiêu đề các mục đã dùng). `VIQA_KNOWLEDGE=0`, hoặc không truyền kho vào `Pipeline`, cho prompt giống hệt trước T09
+(dùng cho ablation); `meta.json` của benchmark ghi `knowledge` và `knowledge_sha256`.
+

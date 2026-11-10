@@ -26,6 +26,7 @@ from viqa.catalog import Catalog
 from viqa.config import Settings
 from viqa.contracts import Answer, Event
 from viqa.executor import execute
+from viqa.knowledge import BUILTIN_DIR, KnowledgeError, KnowledgeItem, KnowledgeStore
 from viqa.llm import LiteLLMClient, LLMClient
 from viqa.manifest import load_manifest
 from viqa.pipeline import Pipeline
@@ -56,6 +57,31 @@ class RenameRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     name: str
+
+
+class KnowledgeBody(BaseModel):
+    """Fields a client may set on a custom knowledge item (id, pack and source are fixed by the URL)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = None
+    tier: str | None = None
+    tags: list[str] | None = None
+    always_apply: bool | None = None
+    kinds: list[str] | None = None
+    body: str | None = None
+
+
+class KnowledgeCreate(KnowledgeBody):
+    pack: str
+    slug: str
+
+
+def _knowledge_json(item: KnowledgeItem, score: float | None = None) -> dict[str, object]:
+    value: dict[str, object] = item.model_dump(mode="json")
+    if score is not None:
+        value["score"] = round(score, 3)
+    return value
 
 
 def _dataset(catalog: Catalog) -> str:
@@ -172,6 +198,7 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
         "error": answer.error,
         "plan": answer.plan.model_dump(mode="json") if answer.plan is not None else None,
         "warnings": list(answer.warnings),
+        "knowledge_used": list(answer.knowledge_used),
         "timings_ms": dict(answer.timings_ms),
         "usage": answer.usage.model_dump(mode="json"),
     }
@@ -184,6 +211,7 @@ def create_app(
     llm_factory: Callable[[str], LLMClient] | None = None,
     registry: ModelRegistry | None = None,
     workspaces: WorkspaceRegistry | None = None,
+    knowledge: KnowledgeStore | None = None,
     fake_llm: bool = False,
     fake_scripts: Mapping[str, Sequence[str]] | None = None,
 ) -> FastAPI:
@@ -206,6 +234,8 @@ def create_app(
             limits=limits,
             max_workspaces=current.max_workspaces,
         )
+    if knowledge is None:
+        knowledge = KnowledgeStore(BUILTIN_DIR, FilePath(current.knowledge_root))
     store = ResultStore()
     if fake_llm and llm_factory is None:
         def make_scripted(_: str) -> ScriptedLLM:
@@ -311,6 +341,58 @@ def create_app(
         if fake_llm:
             return [{**value, "available": True} for value in values]
         return values
+
+    def knowledge_error(error: Exception) -> HTTPException:
+        if isinstance(error, PermissionError):
+            return HTTPException(status_code=403, detail="Mục tri thức có sẵn chỉ đọc")
+        if isinstance(error, KeyError):
+            return HTTPException(status_code=404, detail="Không tìm thấy mục tri thức")
+        if isinstance(error, FileExistsError):
+            return HTTPException(status_code=409, detail="Mục tri thức đã tồn tại")
+        return HTTPException(status_code=400, detail=str(error))
+
+    @app.get("/api/knowledge")
+    def list_knowledge(tier: str | None = None, pack: str | None = None) -> list[dict[str, object]]:
+        return [_knowledge_json(item) for item in knowledge.items(tier=tier, pack=pack)]
+
+    @app.get("/api/knowledge/search")
+    def search_knowledge(
+        q: Annotated[str, Query(min_length=1, max_length=500)],
+        tier: str = "domain",
+        k: Annotated[int, Query(ge=1, le=20)] = 5,
+    ) -> list[dict[str, object]]:
+        found = knowledge.search(q, tier=tier, k=k, include_always=True)
+        return [_knowledge_json(item, score) for item, score in found]
+
+    @app.get("/api/knowledge/{pack}/{slug}")
+    def get_knowledge(pack: str, slug: str) -> dict[str, object]:
+        try:
+            return _knowledge_json(knowledge.get(f"{pack}/{slug}"))
+        except KeyError as exc:
+            raise knowledge_error(exc) from exc
+
+    @app.post("/api/knowledge", status_code=201)
+    def create_knowledge(request: KnowledgeCreate) -> dict[str, object]:
+        data = request.model_dump(exclude={"pack", "slug"}, exclude_none=True)
+        try:
+            return _knowledge_json(knowledge.create(request.pack, request.slug, data))
+        except (KnowledgeError, FileExistsError, PermissionError) as exc:
+            raise knowledge_error(exc) from exc
+
+    @app.put("/api/knowledge/{pack}/{slug}")
+    def update_knowledge(pack: str, slug: str, request: KnowledgeBody) -> dict[str, object]:
+        try:
+            return _knowledge_json(knowledge.update(f"{pack}/{slug}", request.model_dump(exclude_none=True)))
+        except (KnowledgeError, KeyError, PermissionError) as exc:
+            raise knowledge_error(exc) from exc
+
+    @app.delete("/api/knowledge/{pack}/{slug}", status_code=204)
+    def delete_knowledge(pack: str, slug: str) -> Response:
+        try:
+            knowledge.delete(f"{pack}/{slug}")
+        except (KeyError, PermissionError) as exc:
+            raise knowledge_error(exc) from exc
+        return Response(status_code=204)
 
     @app.get("/api/workspaces")
     def list_workspaces() -> list[dict[str, object]]:
@@ -480,7 +562,7 @@ def create_app(
             answer = Answer(question=request.question)
             try:
                 llm = llm_factory(model_id) if llm_factory else LiteLLMClient(registry.settings_for(model_id, current))
-                for event in Pipeline(question_catalog, llm, current).stream_into(answer):
+                for event in Pipeline(question_catalog, llm, current, knowledge).stream_into(answer):
                     converted = _event_payload(event)
                     if converted is not None:
                         yield _sse(event.type, converted)
@@ -503,6 +585,8 @@ def create_app(
 
 
 def _event_payload(event: Event) -> dict[str, object] | None:
+    if event.type == "knowledge":
+        return {"items": event.payload.get("items", [])}
     if event.type == "schema":
         return {"tables": event.payload.get("tables", [])}
     if event.type == "plan":

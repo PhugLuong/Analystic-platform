@@ -37,13 +37,13 @@ def _func_name(node: exp.Expression) -> str:
 def check_read_only(sql: str, allowed_tables: set[str], dialect: str = "duckdb") -> SafetyVerdict:
     """Accept exactly one read-only query that only touches `allowed_tables` (case-insensitive)."""
     if not sql or not sql.strip():
-        return SafetyVerdict(ok=False, reason="SQL rỗng")
+        return SafetyVerdict(ok=False, reason="SQL rỗng", repairable=True)
     try:
         statements = [s for s in sqlglot.parse(sql, read=dialect) if s is not None]
     except sqlglot.errors.ParseError as err:
-        return SafetyVerdict(ok=False, reason=f"Không phân tích được SQL: {str(err).splitlines()[0]}")
+        return SafetyVerdict(ok=False, reason=f"Không phân tích được SQL: {str(err).splitlines()[0]}", repairable=True)
     if len(statements) != 1:
-        return SafetyVerdict(ok=False, reason="Chỉ cho phép đúng một câu lệnh")
+        return SafetyVerdict(ok=False, reason="Chỉ cho phép đúng một câu lệnh", repairable=True)
     tree = statements[0]
     if not isinstance(tree, _QUERY_ROOTS):
         return SafetyVerdict(ok=False, reason=f"Chỉ cho phép truy vấn đọc, nhận được {type(tree).__name__}")
@@ -63,5 +63,5 @@ def check_read_only(sql: str, allowed_tables: set[str], dialect: str = "duckdb")
         if table.args.get("catalog") or (table.db and table.db.lower() != "main"):
             return SafetyVerdict(ok=False, reason=f"Không được truy cập schema khác: {table.sql()}")
         if name not in allowed and name not in cte_names:
-            return SafetyVerdict(ok=False, reason=f"Bảng không có trong dữ liệu: {table.name}")
+            return SafetyVerdict(ok=False, reason=f"Bảng không có trong dữ liệu: {table.name}", repairable=True)
     return SafetyVerdict(ok=True)
