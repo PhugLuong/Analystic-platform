@@ -13,7 +13,7 @@ vi.mock("vega-embed", () => ({ default: vi.fn(async () => ({ view: { toImageURL:
 
 const schema = { dataset: "Olist", conventions_vi: [], foreign_keys: [], tables: [{ name: "orders", row_count: 3, description_vi: "Đơn hàng", primary_key: ["id"], columns: [{ name: "status", duckdb_type: "VARCHAR", kind: "str" }] }] };
 const models = [{ id: "fake", label: "Fake", available: true, default: true }, { id: "off", label: "Offline", available: false, default: false }];
-const answer: ResultRecord = { id: "kq_1", question: "Số đơn theo trạng thái", model_id: "fake", created_at: "", status: "ok", tables_used: ["orders"], columns: [{ name: "trang_thai", duckdb_type: "VARCHAR", kind: "str", computed: false }, { name: "so_don", duckdb_type: "BIGINT", kind: "num", computed: true }], rows: [["delivered", 3]], row_count: 1, truncated: false, ordered: true, sql: "SELECT status, COUNT(*) FROM orders GROUP BY 1", attempts: [], error: null, timings_ms: {}, usage: {} };
+const answer: ResultRecord = { id: "kq_1", question: "Số đơn theo trạng thái", model_id: "fake", created_at: "", status: "ok", tables_used: ["orders"], columns: [{ name: "trang_thai", duckdb_type: "VARCHAR", kind: "str", computed: false }, { name: "so_don", duckdb_type: "BIGINT", kind: "num", computed: true }], rows: [["delivered", 3]], row_count: 1, truncated: false, ordered: true, sql: "SELECT status, COUNT(*) FROM orders GROUP BY 1", attempts: [], error: null, warnings: [], plan: null, timings_ms: {}, usage: {} };
 
 function json(data: unknown, status = 200): Response { return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }); }
 function stream(): Response {
@@ -82,6 +82,28 @@ describe("App", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
     expect(await screen.findByText("Câu lệnh bị chặn: chỉ cho phép truy vấn đọc dữ liệu")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+  });
+
+  it("shows out-of-scope guidance without a chart and labels the branch", () => {
+    const outside = { ...answer, status: "out_of_scope" as const, rows: [], row_count: 0, sql: null,
+      plan: { in_scope: false, scope_reason: "Không có dữ liệu chính sách", intent: "", answer_shape: "other" as const, tables: [] } };
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "sid", results: [outside] }));
+    store.dispatch(viewResult(outside.id));
+    const { container } = render(<Provider store={store}><><DataFlow onSource={() => undefined} onResult={() => undefined} /><MainPanel /></></Provider>);
+    expect(screen.getByText("Câu hỏi nằm ngoài phạm vi dữ liệu")).toBeInTheDocument();
+    expect(screen.getByText("Không có dữ liệu chính sách")).toBeInTheDocument();
+    expect(screen.getByText("Ngoài phạm vi")).toBeInTheDocument();
+    expect(container.querySelector(".chart-view")).not.toBeInTheDocument();
+  });
+
+  it("renders shape warnings below the result heading", () => {
+    const warned = { ...answer, warnings: ["Kết quả vẫn có nhiều dòng"] };
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "sid", results: [warned] }));
+    store.dispatch(viewResult(warned.id));
+    render(<Provider store={store}><MainPanel /></Provider>);
+    expect(screen.getByText("Kết quả vẫn có nhiều dòng")).toBeInTheDocument();
   });
 
   it("resets the table tab and page when switching result records", async () => {

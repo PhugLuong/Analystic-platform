@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { defaultEncoding } from "../chart/defaultEncoding";
 import { thumbnailCache } from "../chart/thumbnailCache";
 
-const statusText = { blocked: "Bị chặn", error: "Lỗi", empty: "Rỗng", ok: "" };
+const statusText = { blocked: "Bị chặn", error: "Lỗi", empty: "Rỗng", out_of_scope: "Ngoài phạm vi", ok: "" };
 
 export function DataFlow({ onSource, onResult }: { onSource: (name: string) => void; onResult: (id: string) => void }) {
   const dispatch = useAppDispatch();

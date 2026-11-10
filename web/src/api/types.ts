@@ -35,9 +35,18 @@ export interface Attempt {
   stage: "initial" | "repair";
   error: string | null;
   safety_rejected: boolean;
+  shape_rejected?: boolean;
 }
 
-export type ResultStatus = "ok" | "empty" | "error" | "blocked";
+export type ResultStatus = "ok" | "empty" | "error" | "blocked" | "out_of_scope";
+
+export interface AnalysisPlan {
+  in_scope: boolean;
+  scope_reason: string;
+  intent: string;
+  answer_shape: "single_value" | "list" | "ranking" | "trend" | "comparison" | "other";
+  tables: string[];
+}
 
 export interface ResultRecord {
   id: string;
@@ -54,6 +63,8 @@ export interface ResultRecord {
   sql: string | null;
   attempts: Attempt[];
   error: string | null;
+  plan: AnalysisPlan | null;
+  warnings: string[];
   timings_ms: Record<string, number>;
   usage: Record<string, number>;
 }
@@ -72,5 +83,5 @@ export interface HealthResponse {
   fake_llm: boolean;
 }
 
-export type SSEEventName = "schema" | "sql" | "repair" | "result" | "error" | "answer" | "end";
+export type SSEEventName = "schema" | "plan" | "sql" | "repair" | "result" | "error" | "answer" | "end" | (string & {});
 export interface SSEMessage<T = Record<string, unknown>> { event: SSEEventName; data: T }
