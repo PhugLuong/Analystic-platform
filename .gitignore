@@ -32,3 +32,6 @@ data/samples/
 Thumbs.db
 .vscode/
 .idea/
+
+# Custom knowledge items (task T09)
+/knowledge/

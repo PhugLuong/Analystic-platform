@@ -35,6 +35,8 @@ class SchemaContext(BaseModel):
     tables: list[TableInfo]
     foreign_keys: list[ForeignKey] = Field(default_factory=list)
     conventions: list[str] = Field(default_factory=list)
+    # Domain knowledge retrieved for the current question (tier A, task T09); empty = section omitted.
+    knowledge: list[str] = Field(default_factory=list)
 
     def table_names(self) -> set[str]:
         return {t.name for t in self.tables}
@@ -64,6 +66,13 @@ class SchemaContext(BaseModel):
             lines.append("Quy ước nghiệp vụ (bắt buộc, trừ khi câu hỏi nói rõ khác):")
             for index, convention in enumerate(self.conventions, start=1):
                 lines.append(f"  {index}. {convention}")
+        if self.knowledge:
+            lines.append(
+                "Tri thức nghiệp vụ chung (chỉ áp dụng khi dữ liệu có cột tương ứng; "
+                "nếu mâu thuẫn thì quy ước nghiệp vụ ở trên được ưu tiên):"
+            )
+            for item in self.knowledge:
+                lines.append(f"  - {item}")
         return "\n".join(lines)
 
 
@@ -98,6 +107,9 @@ class SQLCandidate(BaseModel):
 class SafetyVerdict(BaseModel):
     ok: bool
     reason: str = ""
+    # True for mistakes the model can fix (unparseable SQL, unknown table, several statements).
+    # Writes, forbidden functions and other schemas stay final and never enter the repair loop.
+    repairable: bool = False
 
 
 class ExecutionResult(BaseModel):
@@ -143,11 +155,14 @@ class Answer(BaseModel):
     rag_answer: str | None = None
     error: str | None = None
     warnings: list[str] = Field(default_factory=list)
+    knowledge_used: list[str] = Field(default_factory=list)
     usage: Usage = Field(default_factory=Usage)
     timings_ms: dict[str, float] = Field(default_factory=dict)
 
 
-EventType = Literal["schema", "plan", "sql", "repair", "result", "stats", "insight", "chart", "rag", "error", "done"]
+EventType = Literal[
+    "schema", "knowledge", "plan", "sql", "repair", "result", "stats", "insight", "chart", "rag", "error", "done",
+]
 
 
 class Event(BaseModel):

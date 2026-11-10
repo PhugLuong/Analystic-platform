@@ -30,7 +30,7 @@ dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-viqa = ["prompts/*.md"]
+viqa = ["prompts/*.md", "knowledge/builtin/*/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

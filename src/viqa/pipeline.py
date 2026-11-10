@@ -8,6 +8,7 @@ from viqa.catalog import Catalog
 from viqa.config import Settings
 from viqa.contracts import Answer, Attempt, Event
 from viqa.executor import execute
+from viqa.knowledge import KnowledgeStore, domain_context
 from viqa.llm import LLMClient, LLMError
 from viqa.planner import plan_question
 from viqa.repair import repair_sql
@@ -16,10 +17,19 @@ from viqa.sqlgen import generate_sql
 
 
 class Pipeline:
-    def __init__(self, catalog: Catalog, llm: LLMClient, settings: Settings | None = None):
+    def __init__(
+        self,
+        catalog: Catalog,
+        llm: LLMClient,
+        settings: Settings | None = None,
+        knowledge: KnowledgeStore | None = None,
+    ):
         self.catalog = catalog
         self.llm = llm
         self.settings = settings or Settings()
+        # Tier-A domain knowledge is used only when a store is given and the switch is on,
+        # so callers without a store (and VIQA_KNOWLEDGE=0) keep the exact pre-T09 prompts.
+        self.knowledge = knowledge if self.settings.knowledge else None
 
     def run(self, question: str) -> Answer:
         """Consume the stream and return the final Answer (used by the benchmark)."""
@@ -50,6 +60,13 @@ class Pipeline:
         schema = self.catalog.schema_context()
         yield Event(type="schema", payload={"tables": sorted(schema.table_names())})
         model_schema = schema if self.settings.prompt_conventions else schema.model_copy(update={"conventions": []})
+        if self.knowledge is not None:
+            items = domain_context(self.knowledge, question, self.settings.knowledge_top_k)
+            if items:
+                answer.knowledge_used = [item.title for item in items]
+                model_schema = model_schema.model_copy(update={"knowledge": [item.prompt_line() for item in items]})
+                summary = [{"id": item.id, "title": item.title, "always_apply": item.always_apply} for item in items]
+                yield Event(type="knowledge", payload={"items": summary})
 
         if self.settings.planner:
             answer.plan, usage = plan_question(self.llm, question, model_schema)
@@ -68,12 +85,25 @@ class Pipeline:
                 payload["error"] = previous_error or ""
             yield Event(type="sql" if stage == "initial" else "repair", payload=payload)
             verdict = check_read_only(sql, schema.table_names())
-            if not verdict.ok:
-                # Safety failures are final: they never enter the repair loop.
+            if not verdict.ok and not verdict.repairable:
+                # Writes, forbidden functions and other schemas are final: never repaired.
                 answer.attempts.append(Attempt(sql=sql, stage=stage, error=verdict.reason, safety_rejected=True))
                 answer.error = verdict.reason
                 yield Event(type="error", payload={"message": verdict.reason, "safety": True})
                 return
+            if not verdict.ok:
+                # Unparseable SQL, unknown tables or several statements: a model mistake, so repair it
+                # like an execution error (shares the max_repairs budget).
+                answer.attempts.append(Attempt(sql=sql, stage=stage, error=verdict.reason))
+                if attempt_no == self.settings.max_repairs:
+                    answer.error = verdict.reason
+                    yield Event(type="error", payload={"message": verdict.reason})
+                    return
+                candidate, usage = repair_sql(self.llm, question, model_schema, sql, verdict.reason)
+                answer.usage.add(usage)
+                previous_error = verdict.reason
+                sql, stage = candidate.sql, "repair"
+                continue
             result = execute(self.catalog, sql, self.settings.row_limit, self.settings.query_timeout_s)
             if result.error is None:
                 shape_error = self._shape_error(answer, result.row_count)

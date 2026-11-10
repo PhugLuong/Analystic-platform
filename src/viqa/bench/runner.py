@@ -19,6 +19,7 @@ from viqa.catalog import Catalog
 from viqa.config import Settings
 from viqa.contracts import Answer, PlannerOutput, SQLCandidate, Usage
 from viqa.executor import execute
+from viqa.knowledge import KnowledgeStore
 from viqa.llm import LLMClient, LLMError, Messages, T
 from viqa.pipeline import Pipeline
 
@@ -184,6 +185,7 @@ def run_benchmark(
     provider_retries: int = 2,
     sleep_between_s: float = 0.0,
     retry_wait_s: float = 0.0,
+    knowledge: KnowledgeStore | None = None,
 ) -> dict[str, Any]:
     issues = check_gold(cases, catalog, settings)
     if issues:
@@ -197,7 +199,7 @@ def run_benchmark(
             old_meta = json.loads(meta_path.read_text(encoding="utf-8"))
             for key in (
                 "model", "cases_sha256", "prompt_sha256", "manifest_sha256", "schema_prompt_sha256",
-                "planner", "shape_check", "split",
+                "planner", "shape_check", "knowledge", "knowledge_sha256", "split",
             ):
                 if old_meta.get(key) != meta.get(key):
                     raise ValueError(f"meta không khớp trường {key}")
@@ -227,7 +229,7 @@ def run_benchmark(
                 attempts[item.id] += 1
                 started = time.perf_counter()
                 try:
-                    answer = Pipeline(catalog, llm_factory(item), settings).run(item.question)
+                    answer = Pipeline(catalog, llm_factory(item), settings, knowledge).run(item.question)
                     exception_error = None
                     provider_exception = False
                     internal_error = False

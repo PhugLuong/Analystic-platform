@@ -50,7 +50,7 @@ def make_client(catalog, monkeypatch, tmp_path, factory=None, registry=None, set
     if factory is None:
         def factory(_):
             return FakeLLM([SQLCandidate(sql="SELECT SUM(product_id) AS total FROM products")])
-    app = create_app(settings or Settings(row_limit=100, max_repairs=1, planner=False),
+    app = create_app(settings or Settings(row_limit=100, max_repairs=1, planner=False, knowledge=False),
                      catalog=catalog, llm_factory=factory, registry=registry)
     return TestClient(app)
 
@@ -118,6 +118,9 @@ def test_schema_preview_health_and_docs_contract(catalog, monkeypatch, tmp_path)
             "/api/workspaces/{wid}/notes",
             "/api/workspaces/{wid}/schema",
             "/api/workspaces/{wid}/tables/{name}/preview",
+            "/api/knowledge",
+            "/api/knowledge/search",
+            "/api/knowledge/{pack}/{slug}",
         }
 
 
@@ -220,7 +223,7 @@ def test_ask_out_of_scope_streams_plan_and_stores_reason(catalog, monkeypatch, t
             dimensions=[], filters=[], answer_shape="other",
         )])
 
-    settings = Settings(row_limit=100, max_repairs=1, planner=True)
+    settings = Settings(row_limit=100, max_repairs=1, planner=True, knowledge=False)
     with make_client(catalog, monkeypatch, tmp_path, factory, settings=settings) as client:
         sid = create_session(client)
         stream = events(client.post(f"/api/sessions/{sid}/ask", json={"question": "Chính sách đổi trả?"}))

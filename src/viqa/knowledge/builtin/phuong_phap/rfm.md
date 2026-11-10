@@ -1,0 +1,14 @@
+---
+title: Phân khúc khách hàng RFM
+tier: method
+tags:
+- RFM
+- phân khúc
+- khách hàng
+always_apply: false
+kinds:
+- analyze
+- report
+---
+
+Recency = số ngày từ đơn gần nhất đến ngày cuối của dữ liệu; Frequency = số đơn; Monetary = tổng chi tiêu. Chia mỗi chỉ số thành 3–5 mức bằng `ntile`; nhóm 'giá trị cao' là R tốt, F và M cao; nhóm 'có nguy cơ rời bỏ' là R kém nhưng F, M từng cao.
