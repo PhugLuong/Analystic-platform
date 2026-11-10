@@ -3,13 +3,17 @@ import { Provider } from "react-redux";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
+import type { ResultRecord } from "./api/types";
+import { DataFlow } from "./components/DataFlow";
+import { MainPanel } from "./components/MainPanel";
 import { makeStore } from "./store";
+import { sessionLoaded, viewResult } from "./store/appSlice";
 
 vi.mock("vega-embed", () => ({ default: vi.fn(async () => ({ view: { toImageURL: vi.fn(async () => "data:image/png;base64,x"), finalize: vi.fn() } })) }));
 
 const schema = { dataset: "Olist", conventions_vi: [], foreign_keys: [], tables: [{ name: "orders", row_count: 3, description_vi: "Đơn hàng", primary_key: ["id"], columns: [{ name: "status", duckdb_type: "VARCHAR", kind: "str" }] }] };
 const models = [{ id: "fake", label: "Fake", available: true, default: true }, { id: "off", label: "Offline", available: false, default: false }];
-const answer = { id: "kq_1", question: "Số đơn theo trạng thái", model_id: "fake", created_at: "", status: "ok", tables_used: ["orders"], columns: [{ name: "trang_thai", duckdb_type: "VARCHAR", kind: "str", computed: false }, { name: "so_don", duckdb_type: "BIGINT", kind: "num", computed: true }], rows: [["delivered", 3]], row_count: 1, truncated: false, ordered: true, sql: "SELECT status, COUNT(*) FROM orders GROUP BY 1", attempts: [], error: null, timings_ms: {}, usage: {} };
+const answer: ResultRecord = { id: "kq_1", question: "Số đơn theo trạng thái", model_id: "fake", created_at: "", status: "ok", tables_used: ["orders"], columns: [{ name: "trang_thai", duckdb_type: "VARCHAR", kind: "str", computed: false }, { name: "so_don", duckdb_type: "BIGINT", kind: "num", computed: true }], rows: [["delivered", 3]], row_count: 1, truncated: false, ordered: true, sql: "SELECT status, COUNT(*) FROM orders GROUP BY 1", attempts: [], error: null, timings_ms: {}, usage: {} };
 
 function json(data: unknown, status = 200): Response { return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }); }
 function stream(): Response {
@@ -63,6 +67,52 @@ describe("App", () => {
     mockApi(() => json({ detail: "no" }, 409)); renderApp();
     fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
     expect(await screen.findByText("Mô hình chưa được cấu hình trên máy chủ")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
+  });
+
+  it("does not offer retry when the answer is blocked", async () => {
+    const blocked = { ...answer, status: "blocked", rows: [], row_count: 0, error: "chỉ đọc" };
+    mockApi(() => new Response([
+      `event: sql\ndata: {"sql":"DELETE","attempt":0}\n\n`,
+      `event: error\ndata: {"message":"chỉ đọc","safety":true}\n\n`,
+      `event: answer\ndata: ${JSON.stringify(blocked)}\n\n`,
+      `event: end\ndata: {}\n\n`,
+    ].join("")));
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
+    expect(await screen.findByText("Câu lệnh bị chặn: chỉ cho phép truy vấn đọc dữ liệu")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+  });
+
+  it("resets the table tab and page when switching result records", async () => {
+    const long = { ...answer, rows: Array.from({ length: 150 }, (_, index) => [`s${index}`, index]), row_count: 150 };
+    const short = { ...answer, id: "kq_2", rows: [["a", 1], ["b", 2], ["c", 3]], row_count: 3 };
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "sid", results: [long, short] }));
+    store.dispatch(viewResult(long.id));
+    const { container } = render(<Provider store={store}><MainPanel /></Provider>);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sau" }));
+    expect(container.querySelector("tbody td")?.textContent).toBe("101");
+    fireEvent.click(screen.getByRole("button", { name: "SQL" }));
+    store.dispatch(viewResult(short.id));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Bảng" })).toHaveClass("active"));
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
+    expect(container.querySelector("tbody td")?.textContent).toBe("1");
+  });
+
+  it("shows a KPI value and no fake mini chart for KPI or table-only results", () => {
+    const kpi = { ...answer, id: "kq_kpi", columns: [{ name: "tong", duckdb_type: "BIGINT", kind: "num" as const, computed: true }], rows: [[42]], row_count: 1 };
+    const table = { ...answer, id: "kq_table", columns: [{ name: "ten", duckdb_type: "VARCHAR", kind: "str" as const }], rows: [["A"]], row_count: 1 };
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "sid", results: [kpi, table] }));
+
+    const { container } = render(<Provider store={store}><DataFlow onSource={() => undefined} onResult={() => undefined} /></Provider>);
+
+    expect(container.querySelector(".mini-kpi")?.textContent).toBe("42");
+    expect(container.querySelector(".mini-chart")).not.toBeInTheDocument();
+    expect(container.querySelector(".thumbnail")).not.toBeInTheDocument();
   });
 
   it("creates a new session when a stored session returns 404", async () => {

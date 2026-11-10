@@ -11,7 +11,7 @@ export interface AppState {
   models: ModelInfo[];
   selectedModel: string;
   session: { sid: string; results: ResultRecord[]; records: Record<string, ResultRecord> };
-  ask: { status: "idle" | "running" | "done" | "failed"; question: string; steps: AskStep[]; error: string; stopped: boolean };
+  ask: { status: "idle" | "running" | "done" | "failed"; question: string; steps: AskStep[]; error: string; stopped: boolean; retryable: boolean };
   view: { kind: "source"; table: string } | { kind: "result"; id: string };
   preview: PreviewResponse | null;
   encodings: Record<string, ChartEncoding>;
@@ -20,13 +20,16 @@ export interface AppState {
 const initialState: AppState = {
   health: null, schema: null, models: [], selectedModel: "",
   session: { sid: "", results: [], records: {} },
-  ask: { status: "idle", question: "", steps: [], error: "", stopped: false },
+  ask: { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false },
   view: { kind: "source", table: "orders" }, preview: null, encodings: {},
 };
 
 const doneRunning = (steps: AskStep[]) => {
   const current = [...steps].reverse().find((step) => step.status === "running");
-  if (current) current.status = current.id.startsWith("repair-") ? "warning" : "done";
+  if (current) {
+    current.status = current.id.startsWith("repair-") ? "warning" : "done";
+    if (current.id.startsWith("sql-")) current.detail = "Đã kiểm an toàn";
+  }
 };
 const clip = (value: unknown) => String(value ?? "").slice(0, 160);
 
@@ -53,10 +56,10 @@ const slice = createSlice({
     viewResult(state, action: PayloadAction<string>) { state.view = { kind: "result", id: action.payload }; },
     encodingChanged(state, action: PayloadAction<{ id: string; encoding: ChartEncoding }>) { state.encodings[action.payload.id] = action.payload.encoding; },
     questionStarted(state, action: PayloadAction<string>) {
-      state.ask = { status: "running", question: action.payload, steps: [], error: "", stopped: false };
+      state.ask = { status: "running", question: action.payload, steps: [], error: "", stopped: false, retryable: false };
     },
-    questionStopped(state) { state.ask.status = "idle"; state.ask.stopped = true; state.ask.error = "Đã dừng"; doneRunning(state.ask.steps); },
-    questionFailed(state, action: PayloadAction<string>) { state.ask.status = "failed"; state.ask.error = action.payload; doneRunning(state.ask.steps); },
+    questionStopped(state) { state.ask.status = "idle"; state.ask.stopped = true; state.ask.error = "Đã dừng"; state.ask.retryable = false; doneRunning(state.ask.steps); },
+    questionFailed(state, action: PayloadAction<string>) { state.ask.status = "failed"; state.ask.error = action.payload; state.ask.retryable = true; doneRunning(state.ask.steps); },
     eventReceived(state, action: PayloadAction<{ event: SSEEventName; data: unknown }>) {
       const data = action.payload.data as Record<string, unknown>;
       switch (action.payload.event) {
@@ -70,7 +73,7 @@ const slice = createSlice({
           break;
         case "repair": {
           const current = [...state.ask.steps].reverse().find((step) => step.status === "running");
-          if (current) current.status = "error";
+          if (current) { current.status = "error"; if (current.id.startsWith("sql-")) current.detail = "Đã kiểm an toàn"; }
           state.ask.steps.push({ id: `repair-${String(data.attempt)}`, label: `Tự sửa lỗi lần ${String(data.attempt)}`, detail: clip(data.error), status: "running" });
           break;
         }
@@ -80,7 +83,8 @@ const slice = createSlice({
           break;
         case "error": {
           const current = [...state.ask.steps].reverse().find((step) => step.status === "running"); if (current) current.status = "error";
-          state.ask.error = clip(data.message); break;
+          if (current?.id.startsWith("sql-")) current.detail = data.safety ? "Bị chặn" : "Đã kiểm an toàn";
+          state.ask.error = clip(data.message); state.ask.retryable = Boolean(data.internal); break;
         }
         case "answer": {
           const record = action.payload.data as ResultRecord;
@@ -88,6 +92,7 @@ const slice = createSlice({
           state.session.results.push(record); state.session.records[record.id] = record;
           state.view = { kind: "result", id: record.id };
           if (record.status === "ok") state.encodings[record.id] = defaultEncoding(record.columns, record.rows ?? [], record.ordered);
+          else state.ask.retryable = false;
           break;
         }
         case "end": state.ask.status = state.ask.error ? "failed" : "done"; break;
