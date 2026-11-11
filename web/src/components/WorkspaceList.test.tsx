@@ -30,7 +30,6 @@ describe("WorkspaceList", () => {
       return json(items);
     });
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    sessionStorage.setItem("viqa.sid.ws_x", "sid");
     render(<WorkspaceList />);
     fireEvent.click((await screen.findAllByRole("button", { name: "Tùy chọn" }))[0]);
     fireEvent.click(screen.getByRole("button", { name: "Đổi tên" }));
@@ -40,6 +39,5 @@ describe("WorkspaceList", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tùy chọn" }));
     fireEvent.click(screen.getByRole("button", { name: "Xóa" }));
     await waitFor(() => expect(screen.queryByText("Tên mới")).not.toBeInTheDocument());
-    expect(sessionStorage.getItem("viqa.sid.ws_x")).toBeNull();
   });
 });

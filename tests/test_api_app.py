@@ -40,7 +40,7 @@ def make_registry(tmp_path):
     return ModelRegistry.load(path)
 
 
-def make_client(catalog, monkeypatch, tmp_path, factory=None, registry=None, settings=None):
+def make_client(catalog, monkeypatch, tmp_path, factory=None, registry=None, settings=None, session_max_results=500):
     monkeypatch.setenv("FAKE_KEY", "sk-test-SECRET")
     monkeypatch.setenv("FAKE_BASE", "https://fake.invalid/v1")
     monkeypatch.delenv("MISSING_KEY", raising=False)
@@ -51,7 +51,8 @@ def make_client(catalog, monkeypatch, tmp_path, factory=None, registry=None, set
         def factory(_):
             return FakeLLM([SQLCandidate(sql="SELECT SUM(product_id) AS total FROM products")])
     app = create_app(settings or Settings(row_limit=100, max_repairs=1, planner=False, knowledge=False),
-                     catalog=catalog, llm_factory=factory, registry=registry)
+                     catalog=catalog, llm_factory=factory, registry=registry, sessions_db=":memory:",
+                     session_max_results=session_max_results)
     return TestClient(app)
 
 
@@ -108,6 +109,7 @@ def test_schema_preview_health_and_docs_contract(catalog, monkeypatch, tmp_path)
             "/api/tables/{name}/preview",
             "/api/models",
             "/api/sessions",
+            "/api/sessions/{sid}",
             "/api/sessions/{sid}/results",
             "/api/sessions/{sid}/results/{rid}",
             "/api/sessions/{sid}/ask",
@@ -214,6 +216,83 @@ def test_ask_success_streams_ordered_events_and_stores_results(catalog, monkeypa
         summaries = client.get(f"/api/sessions/{sid}/results").json()
         assert len(summaries) == 2 and all("rows" not in item for item in summaries)
         assert "rows" in client.get(f"/api/sessions/{sid}/results/kq_1").json()
+
+
+def test_session_management_lists_renames_validates_and_deletes(catalog, monkeypatch, tmp_path):
+    with make_client(catalog, monkeypatch, tmp_path) as client:
+        assert client.get("/api/sessions").status_code == 422
+        created = client.post("/api/sessions", json={"workspace_id": "olist", "title": "Phân tích tuần"})
+        assert created.status_code == 200
+        body = created.json()
+        assert body["title"] == "Phân tích tuần"
+        sid = body["session_id"]
+
+        listed = client.get("/api/sessions", params={"workspace_id": "olist"}).json()
+        assert listed[0]["id"] == sid and listed[0]["result_count"] == 0
+        renamed = client.patch(f"/api/sessions/{sid}", json={"title": "  Báo cáo tháng  "})
+        assert renamed.status_code == 200 and renamed.json()["title"] == "Báo cáo tháng"
+        assert client.patch(f"/api/sessions/{sid}", json={"title": " "}).status_code == 422
+        assert client.patch(f"/api/sessions/{sid}", json={"title": "x" * 81}).status_code == 422
+
+        client.post(f"/api/sessions/{sid}/ask", json={"question": "Đếm sản phẩm"})
+        deleted = client.delete(f"/api/sessions/{sid}")
+        assert deleted.status_code == 204
+        assert client.get(f"/api/sessions/{sid}/results").status_code == 404
+        assert client.delete(f"/api/sessions/{sid}").status_code == 404
+
+
+def test_ask_follow_up_validates_parent_and_records_relationship(catalog, monkeypatch, tmp_path):
+    def factory(_):
+        def response(messages):
+            content = messages[-1]["content"]
+            if "Kết quả cha đang được dùng như bảng tạm `kq_1`" in content:
+                return SQLCandidate(sql="SELECT * FROM kq_1 LIMIT 1")
+            if "xóa dữ liệu" in content.casefold():
+                return SQLCandidate(sql="DELETE FROM products")
+            return SQLCandidate(sql="SELECT product_id, product_name FROM products ORDER BY product_id")
+
+        return FakeLLM([response])
+
+    with make_client(catalog, monkeypatch, tmp_path, factory) as client:
+        sid = create_session(client)
+        root = events(client.post(f"/api/sessions/{sid}/ask", json={"question": "Liệt kê sản phẩm"}))[-2][1]
+        assert root["id"] == "kq_1"
+        follow = client.post(
+            f"/api/sessions/{sid}/ask",
+            json={"question": "Chỉ lấy một dòng", "parent_id": "kq_1"},
+        )
+        assert follow.status_code == 200
+        child = events(follow)[-2][1]
+        assert child["parent_id"] == "kq_1"
+        assert child["sql"].startswith("WITH kq_1 AS (")
+
+        other_sid = create_session(client)
+        cross_session = client.post(
+            f"/api/sessions/{other_sid}/ask",
+            json={"question": "Chỉ lấy một dòng", "parent_id": "kq_1"},
+        )
+        assert cross_session.status_code == 400
+        assert cross_session.json()["detail"] == "Chỉ hỏi tiếp được từ một kết quả thành công trong phiên này"
+
+        failed = events(client.post(f"/api/sessions/{sid}/ask", json={"question": "Xóa dữ liệu"}))[-2][1]
+        invalid_parent = client.post(
+            f"/api/sessions/{sid}/ask",
+            json={"question": "Hỏi tiếp", "parent_id": failed["id"]},
+        )
+        assert invalid_parent.status_code == 400
+        assert client.post(
+            f"/api/sessions/{sid}/ask", json={"question": "Hỏi tiếp", "parent_id": "bad"}
+        ).status_code == 422
+
+
+def test_ask_returns_conflict_when_session_is_full(catalog, monkeypatch, tmp_path):
+    with make_client(catalog, monkeypatch, tmp_path, session_max_results=1) as client:
+        sid = create_session(client)
+        assert client.post(f"/api/sessions/{sid}/ask", json={"question": "Lần một"}).status_code == 200
+        full = client.post(f"/api/sessions/{sid}/ask", json={"question": "Lần hai"})
+
+    assert full.status_code == 409
+    assert full.json() == {"detail": "Phiên đã đủ 500 kết quả, hãy tạo phiên mới"}
 
 
 def test_ask_out_of_scope_streams_plan_and_stores_reason(catalog, monkeypatch, tmp_path):

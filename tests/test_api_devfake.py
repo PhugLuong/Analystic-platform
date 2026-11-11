@@ -9,7 +9,8 @@ from viqa.api.app import _is_ordered, create_app
 from viqa.api.devfake import ScriptedLLM
 from viqa.api.models import ModelRegistry
 from viqa.config import Settings
-from viqa.contracts import PlannerOutput, SQLCandidate
+from viqa.contracts import ColumnRef, FollowUp, PlannerOutput, SQLCandidate
+from viqa.followup import prepend_follow_up
 from viqa.llm import LLMError
 from viqa.pipeline import Pipeline
 from viqa.workspaces import ImportLimits, SourceFile, WorkspaceRegistry, import_workspace
@@ -73,6 +74,26 @@ def test_scripted_llm_returns_plans_and_marks_policy_question_out_of_scope() -> 
     )
     assert inside.in_scope is True and inside.answer_shape == "other"
     assert outside.in_scope is False and outside.scope_reason
+
+
+def test_scripted_llm_uses_current_follow_up_question_and_substitutes_parent() -> None:
+    llm = ScriptedLLM()
+    follow_up = FollowUp(
+        result_id="kq_7",
+        question="Tổng doanh thu theo cửa hàng",
+        sql="SELECT ten_cua_hang, tong_doanh_thu FROM sales",
+        columns=[
+            ColumnRef(name="ten_cua_hang", dtype="VARCHAR"),
+            ColumnRef(name="tong_doanh_thu", dtype="DOUBLE"),
+        ],
+    )
+    user = prepend_follow_up("Chỉ lấy 3 dòng đầu", follow_up)
+
+    plan, _ = llm.complete([{"role": "user", "content": user}], PlannerOutput)
+    sql, _ = llm.complete([{"role": "user", "content": user}], SQLCandidate)
+
+    assert plan.in_scope is True
+    assert sql.sql == "SELECT * FROM kq_7 LIMIT 3"
 
 
 def test_fake_app_health_success_blocked_and_all_models_available(catalog, tmp_path) -> None:
@@ -153,16 +174,35 @@ def test_fake_app_answers_uploaded_store_revenue_question(catalog, tmp_path) -> 
     workspaces = WorkspaceRegistry(root, catalog, limits=ImportLimits())
     app = create_app(
         Settings(planner=False, workspace_root=str(root)), catalog=catalog, registry=_registry(tmp_path),
-        workspaces=workspaces, fake_llm=True,
+        workspaces=workspaces, fake_llm=True, sessions_db=tmp_path / "sessions.sqlite",
     )
     try:
         with TestClient(app) as client:
             sid = client.post("/api/sessions", json={"workspace_id": workspace["id"]}).json()["session_id"]
-            events = _events(client.post(
+            root_events = _events(client.post(
                 f"/api/sessions/{sid}/ask", json={"question": "Tổng doanh thu theo cửa hàng"}
             ))
-        answer = events[-2][1]
-        assert answer["status"] == "ok"
-        assert answer["row_count"] == 2
+            child_events = _events(client.post(
+                f"/api/sessions/{sid}/ask",
+                json={"question": "Chỉ lấy 3 dòng đầu", "parent_id": "kq_1"},
+            ))
+            grandchild_events = _events(client.post(
+                f"/api/sessions/{sid}/ask",
+                json={"question": "Sắp xếp tăng dần theo cột số", "parent_id": "kq_2"},
+            ))
+        assert root_events[-2][1]["status"] == "ok" and root_events[-2][1]["row_count"] == 2
+        assert child_events[-2][1]["parent_id"] == "kq_1"
+        assert grandchild_events[-2][1]["parent_id"] == "kq_2"
+        assert [row[1] for row in grandchild_events[-2][1]["rows"]] == [80, 150]
+
+        restarted = create_app(
+            Settings(planner=False, workspace_root=str(root)), catalog=catalog, registry=_registry(tmp_path),
+            workspaces=workspaces, fake_llm=True, sessions_db=tmp_path / "sessions.sqlite",
+        )
+        with TestClient(restarted) as client:
+            summaries = client.get("/api/sessions", params={"workspace_id": workspace["id"]}).json()
+            restored = client.get(f"/api/sessions/{sid}/results").json()
+        assert summaries[0]["id"] == sid and summaries[0]["result_count"] == 3
+        assert [record["parent_id"] for record in restored] == [None, "kq_1", "kq_2"]
     finally:
         workspaces.close()

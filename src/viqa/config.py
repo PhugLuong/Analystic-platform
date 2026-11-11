@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Literal
 
 
@@ -46,6 +47,7 @@ class Settings:
     manifest_path: str = field(default_factory=lambda: _env("MANIFEST_PATH", "bench/retail/manifest.yaml"))
     models_path: str = field(default_factory=lambda: _env("MODELS_PATH", "config/models.yaml"))
     workspace_root: str = field(default_factory=lambda: _env("WORKSPACE_ROOT", "workspaces"))
+    sessions_db: str = field(default_factory=lambda: _env("SESSIONS_DB", ""))
     samples_path: str = field(default_factory=lambda: _env("SAMPLES_PATH", "config/samples.yaml"))
     upload_max_mb: int = field(default_factory=lambda: int(_env("UPLOAD_MAX_MB", "50")))
     upload_max_files: int = field(default_factory=lambda: int(_env("UPLOAD_MAX_FILES", "10")))
@@ -53,5 +55,7 @@ class Settings:
     cors_origins: tuple[str, ...] = field(default_factory=_origins)
 
     def __post_init__(self) -> None:
+        if not self.sessions_db:
+            object.__setattr__(self, "sessions_db", str(Path(self.workspace_root) / "sessions.sqlite"))
         if self.json_mode not in {"json_schema", "json_object", "prompt"}:
             raise ValueError(f"VIQA_JSON_MODE không hợp lệ: {self.json_mode}")

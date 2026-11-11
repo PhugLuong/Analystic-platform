@@ -6,8 +6,9 @@ from collections.abc import Iterator
 
 from viqa.catalog import Catalog
 from viqa.config import Settings
-from viqa.contracts import Answer, Attempt, Event
+from viqa.contracts import Answer, Attempt, Event, FollowUp
 from viqa.executor import execute
+from viqa.followup import FollowUpCompositionError, compose_followup
 from viqa.knowledge import KnowledgeStore, domain_context
 from viqa.llm import LLMClient, LLMError
 from viqa.planner import plan_question
@@ -41,13 +42,13 @@ class Pipeline:
     def stream(self, question: str) -> Iterator[Event]:
         yield from self._stream(Answer(question=question))
 
-    def stream_into(self, answer: Answer) -> Iterator[Event]:
-        yield from self._stream(answer)
+    def stream_into(self, answer: Answer, follow_up: FollowUp | None = None) -> Iterator[Event]:
+        yield from self._stream(answer, follow_up)
 
-    def _stream(self, answer: Answer) -> Iterator[Event]:
+    def _stream(self, answer: Answer, follow_up: FollowUp | None = None) -> Iterator[Event]:
         started = time.perf_counter()
         try:
-            yield from self._stages(answer)
+            yield from self._stages(answer, follow_up)
         except LLMError as err:
             answer.usage.add(err.usage)
             answer.error = str(err)
@@ -55,7 +56,7 @@ class Pipeline:
         answer.timings_ms["total"] = (time.perf_counter() - started) * 1000
         yield Event(type="done", payload={"answer": answer.model_dump(mode="json")})
 
-    def _stages(self, answer: Answer) -> Iterator[Event]:
+    def _stages(self, answer: Answer, follow_up: FollowUp | None = None) -> Iterator[Event]:
         question = answer.question
         schema = self.catalog.schema_context()
         yield Event(type="schema", payload={"tables": sorted(schema.table_names())})
@@ -69,13 +70,13 @@ class Pipeline:
                 yield Event(type="knowledge", payload={"items": summary})
 
         if self.settings.planner:
-            answer.plan, usage = plan_question(self.llm, question, model_schema)
+            answer.plan, usage = plan_question(self.llm, question, model_schema, follow_up)
             answer.usage.add(usage)
             yield Event(type="plan", payload=answer.plan.model_dump(mode="json"))
             if not answer.plan.in_scope:
                 return
 
-        candidate, usage = generate_sql(self.llm, question, model_schema, answer.plan)
+        candidate, usage = generate_sql(self.llm, question, model_schema, answer.plan, follow_up)
         answer.usage.add(usage)
         sql, stage = candidate.sql, "initial"
         previous_error: str | None = None
@@ -84,7 +85,25 @@ class Pipeline:
             if stage == "repair":
                 payload["error"] = previous_error or ""
             yield Event(type="sql" if stage == "initial" else "repair", payload=payload)
-            verdict = check_read_only(sql, schema.table_names())
+            try:
+                composed_sql = (
+                    compose_followup(follow_up.sql, follow_up.result_id, sql)
+                    if follow_up is not None
+                    else sql
+                )
+            except FollowUpCompositionError as error:
+                message = str(error)
+                answer.attempts.append(Attempt(sql=sql, stage=stage, error=message))
+                if attempt_no == self.settings.max_repairs:
+                    answer.error = message
+                    yield Event(type="error", payload={"message": message})
+                    return
+                candidate, usage = repair_sql(self.llm, question, model_schema, sql, message, follow_up)
+                answer.usage.add(usage)
+                previous_error = message
+                sql, stage = candidate.sql, "repair"
+                continue
+            verdict = check_read_only(composed_sql, schema.table_names())
             if not verdict.ok and not verdict.repairable:
                 # Writes, forbidden functions and other schemas are final: never repaired.
                 answer.attempts.append(Attempt(sql=sql, stage=stage, error=verdict.reason, safety_rejected=True))
@@ -99,24 +118,24 @@ class Pipeline:
                     answer.error = verdict.reason
                     yield Event(type="error", payload={"message": verdict.reason})
                     return
-                candidate, usage = repair_sql(self.llm, question, model_schema, sql, verdict.reason)
+                candidate, usage = repair_sql(self.llm, question, model_schema, sql, verdict.reason, follow_up)
                 answer.usage.add(usage)
                 previous_error = verdict.reason
                 sql, stage = candidate.sql, "repair"
                 continue
-            result = execute(self.catalog, sql, self.settings.row_limit, self.settings.query_timeout_s)
+            result = execute(self.catalog, composed_sql, self.settings.row_limit, self.settings.query_timeout_s)
             if result.error is None:
                 shape_error = self._shape_error(answer, result.row_count)
                 answer.attempts.append(Attempt(
                     sql=sql, stage=stage, error=shape_error, shape_rejected=shape_error is not None,
                 ))
                 if shape_error is not None and attempt_no < self.settings.max_repairs:
-                    candidate, usage = repair_sql(self.llm, question, model_schema, sql, shape_error)
+                    candidate, usage = repair_sql(self.llm, question, model_schema, sql, shape_error, follow_up)
                     answer.usage.add(usage)
                     previous_error = shape_error
                     sql, stage = candidate.sql, "repair"
                     continue
-                answer.sql, answer.result = sql, result
+                answer.sql, answer.result = composed_sql, result
                 if shape_error is not None:
                     answer.warnings.append(shape_error)
                 yield Event(type="result", payload=result.model_dump(mode="json"))
@@ -126,7 +145,7 @@ class Pipeline:
                 answer.error = result.error
                 yield Event(type="error", payload={"message": result.error})
                 return
-            candidate, usage = repair_sql(self.llm, question, model_schema, sql, result.error)
+            candidate, usage = repair_sql(self.llm, question, model_schema, sql, result.error, follow_up)
             answer.usage.add(usage)
             previous_error = result.error
             sql, stage = candidate.sql, "repair"

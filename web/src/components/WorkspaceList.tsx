@@ -33,7 +33,6 @@ export function WorkspaceList() {
       const response = await fetch(`/api/workspaces/${encodeURIComponent(item.id)}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Không thể xóa workspace");
       setItems((values) => values.filter((value) => value.id !== item.id));
-      sessionStorage.removeItem(`viqa.sid.${item.id}`);
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Không thể xóa workspace"); }
   };
   return <main className="workspace-list-page">

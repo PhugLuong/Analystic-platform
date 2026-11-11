@@ -4,7 +4,7 @@ import type { ResultRecord } from "../api/types";
 import { appReducer, eventReceived, questionStarted, workspaceChanged } from "./appSlice";
 
 const record = (status: ResultRecord["status"]): ResultRecord => ({
-  id: "kq_1", question: "Số đơn?", model_id: "fake", created_at: "", status,
+  id: "kq_1", parent_id: null, question: "Số đơn?", model_id: "fake", created_at: "", status,
   tables_used: ["orders"], columns: [], rows: [], row_count: 0, truncated: false,
   ordered: false, sql: "SELECT 1", attempts: [], error: status === "blocked" ? "blocked" : null,
   plan: null, warnings: [], timings_ms: {}, usage: {},

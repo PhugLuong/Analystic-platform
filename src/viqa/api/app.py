@@ -20,11 +20,11 @@ from sqlglot.errors import ParseError
 from viqa.api.devfake import ScriptedLLM
 from viqa.api.models import ModelRegistry
 from viqa.api.serialize import column_kind, computed_columns, jsonable
-from viqa.api.store import ResultStore
+from viqa.api.store import SessionStore
 from viqa.bench.linking import extract_schema_refs
 from viqa.catalog import Catalog
 from viqa.config import Settings
-from viqa.contracts import Answer, Event
+from viqa.contracts import Answer, ColumnRef, Event, FollowUp
 from viqa.executor import execute
 from viqa.knowledge import BUILTIN_DIR, KnowledgeError, KnowledgeItem, KnowledgeStore
 from viqa.llm import LiteLLMClient, LLMClient
@@ -45,12 +45,20 @@ class AskRequest(BaseModel):
 
     question: str = Field(min_length=1, max_length=1000)
     model_id: str | None = None
+    parent_id: str | None = Field(default=None, pattern=r"^kq_\d+$")
 
 
 class SessionRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     workspace_id: str = "olist"
+    title: str | None = Field(default=None, min_length=1, max_length=80)
+
+
+class SessionTitleRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    title: str = Field(min_length=1, max_length=80)
 
 
 class RenameRequest(BaseModel):
@@ -185,6 +193,7 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
         truncated = result.truncated
     return {
         "id": "",
+        "parent_id": answer.parent_id,
         "question": question,
         "model_id": model_id,
         "created_at": datetime.now(UTC).isoformat(),
@@ -216,6 +225,8 @@ def create_app(
     knowledge: KnowledgeStore | None = None,
     fake_llm: bool = False,
     fake_scripts: Mapping[str, Sequence[str]] | None = None,
+    sessions_db: str | FilePath | None = None,
+    session_max_results: int = 500,
 ) -> FastAPI:
     current = settings or Settings()
     owns_catalog = catalog is None
@@ -238,7 +249,10 @@ def create_app(
         )
     if knowledge is None:
         knowledge = KnowledgeStore(BUILTIN_DIR, FilePath(current.knowledge_root))
-    store = ResultStore()
+    store = SessionStore(
+        sessions_db if sessions_db is not None else current.sessions_db,
+        max_results=session_max_results,
+    )
     if fake_llm and llm_factory is None:
         def make_scripted(_: str) -> ScriptedLLM:
             return ScriptedLLM(fake_scripts)
@@ -250,6 +264,7 @@ def create_app(
         try:
             yield
         finally:
+            store.close()
             if owns_workspaces:
                 workspaces.close()
             if owns_catalog:
@@ -521,14 +536,33 @@ def create_app(
             "rows": _json_rows(result.rows),
         }
 
+    @app.get("/api/sessions")
+    def list_sessions(workspace_id: Annotated[str, Query(min_length=1)]) -> list[dict[str, object]]:
+        return store.list_sessions(workspace_id)
+
     @app.post("/api/sessions")
-    def create_session(request: Annotated[SessionRequest | None, Body()] = None) -> dict[str, str]:
+    def create_session(request: Annotated[SessionRequest | None, Body()] = None) -> dict[str, object]:
         workspace_id = request.workspace_id if request is not None else WorkspaceRegistry.BUILTIN_ID
         try:
             workspaces.get(workspace_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Không tìm thấy không gian làm việc") from exc
-        return {"session_id": store.create_session(workspace_id), "workspace_id": workspace_id}
+        title = request.title if request is not None and request.title is not None else "Phiên mới"
+        session_id = store.create_session(workspace_id, title)
+        return {"session_id": session_id, "workspace_id": workspace_id, "title": title}
+
+    @app.patch("/api/sessions/{sid}")
+    def rename_session(sid: str, request: SessionTitleRequest) -> dict[str, object]:
+        try:
+            return store.rename_session(sid, request.title)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Không tìm thấy phiên") from exc
+
+    @app.delete("/api/sessions/{sid}", status_code=204)
+    def delete_session(sid: str) -> Response:
+        if not store.delete_session(sid):
+            raise HTTPException(status_code=404, detail="Không tìm thấy phiên")
+        return Response(status_code=204)
 
     @app.get("/api/sessions/{sid}/results")
     def list_results(sid: str) -> list[dict[str, object]]:
@@ -548,6 +582,30 @@ def create_app(
     def ask(sid: str, request: AskRequest) -> StreamingResponse:
         if not store.has_session(sid):
             raise HTTPException(status_code=404, detail="Không tìm thấy phiên")
+        if store.is_full(sid):
+            raise HTTPException(status_code=409, detail="Phiên đã đủ 500 kết quả, hãy tạo phiên mới")
+        follow_up: FollowUp | None = None
+        if request.parent_id is not None:
+            try:
+                parent = store.get(sid, request.parent_id)
+                columns = parent.get("columns", [])
+                if parent.get("status") != "ok" or not parent.get("sql") or not isinstance(columns, list):
+                    raise KeyError(request.parent_id)
+                follow_up = FollowUp(
+                    result_id=request.parent_id,
+                    question=str(parent.get("question", "")),
+                    sql=str(parent["sql"]),
+                    columns=[
+                        ColumnRef(name=str(column["name"]), dtype=str(column["duckdb_type"]))
+                        for column in columns
+                        if isinstance(column, dict) and "name" in column and "duckdb_type" in column
+                    ],
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Chỉ hỏi tiếp được từ một kết quả thành công trong phiên này",
+                ) from exc
         model_id = request.model_id or registry.default
         try:
             available = registry.available(model_id)
@@ -562,10 +620,10 @@ def create_app(
             raise HTTPException(status_code=404, detail="Không tìm thấy phiên") from exc
 
         def stream() -> Iterator[str]:
-            answer = Answer(question=request.question)
+            answer = Answer(question=request.question, parent_id=request.parent_id)
             try:
                 llm = llm_factory(model_id) if llm_factory else LiteLLMClient(registry.settings_for(model_id, current))
-                for event in Pipeline(question_catalog, llm, current, knowledge).stream_into(answer):
+                for event in Pipeline(question_catalog, llm, current, knowledge).stream_into(answer, follow_up):
                     converted = _event_payload(event)
                     if converted is not None:
                         yield _sse(event.type, converted)

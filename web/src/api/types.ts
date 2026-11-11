@@ -46,6 +46,15 @@ export interface WorkspaceSummary {
 
 export interface WorkspaceIdentity { id: string; name: string; origin: "sample" | "upload" }
 
+export interface SessionSummary {
+  id: string;
+  workspace_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  result_count: number;
+}
+
 export interface ModelInfo {
   id: string;
   label: string;
@@ -74,6 +83,7 @@ export interface AnalysisPlan {
 
 export interface ResultRecord {
   id: string;
+  parent_id: string | null;
   question: string;
   model_id: string;
   created_at: string;

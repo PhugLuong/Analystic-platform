@@ -2,12 +2,17 @@
 from __future__ import annotations
 
 from viqa import prompts
-from viqa.contracts import AnalysisPlan, SchemaContext, SQLCandidate, Usage
+from viqa.contracts import AnalysisPlan, FollowUp, SchemaContext, SQLCandidate, Usage
+from viqa.followup import prepend_follow_up
 from viqa.llm import LLMClient
 
 
 def generate_sql(llm: LLMClient, question: str, schema: SchemaContext,
-                 plan: AnalysisPlan | None = None) -> tuple[SQLCandidate, Usage]:
+                 plan: AnalysisPlan | None = None,
+                 follow_up: FollowUp | None = None) -> tuple[SQLCandidate, Usage]:
     system = prompts.render("sql", schema=schema.to_prompt())
     user = question if plan is None else f"{question}\n\nKế hoạch phân tích:\n{plan.model_dump_json(indent=2)}"
-    return llm.complete([{"role": "system", "content": system}, {"role": "user", "content": user}], SQLCandidate)
+    return llm.complete(
+        [{"role": "system", "content": system}, {"role": "user", "content": prepend_follow_up(user, follow_up)}],
+        SQLCandidate,
+    )

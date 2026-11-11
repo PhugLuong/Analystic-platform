@@ -13,7 +13,7 @@ vi.mock("vega-embed", () => ({ default: vi.fn(async () => ({ view: { toImageURL:
 
 const schema = { dataset: "Olist", conventions_vi: [], foreign_keys: [], tables: [{ name: "orders", row_count: 3, description_vi: "Đơn hàng", primary_key: ["id"], columns: [{ name: "status", duckdb_type: "VARCHAR", kind: "str" }] }] };
 const models = [{ id: "fake", label: "Fake", available: true, default: true, hosting: "cloud" as const }, { id: "off", label: "Offline", available: false, default: false, hosting: "self_hosted" as const }];
-const answer: ResultRecord = { id: "kq_1", question: "Số đơn theo trạng thái", model_id: "fake", created_at: "", status: "ok", tables_used: ["orders"], columns: [{ name: "trang_thai", duckdb_type: "VARCHAR", kind: "str", computed: false }, { name: "so_don", duckdb_type: "BIGINT", kind: "num", computed: true }], rows: [["delivered", 3]], row_count: 1, truncated: false, ordered: true, sql: "SELECT status, COUNT(*) FROM orders GROUP BY 1", attempts: [], error: null, warnings: [], plan: null, timings_ms: {}, usage: {} };
+const answer: ResultRecord = { id: "kq_1", parent_id: null, question: "Số đơn theo trạng thái", model_id: "fake", created_at: "", status: "ok", tables_used: ["orders"], columns: [{ name: "trang_thai", duckdb_type: "VARCHAR", kind: "str", computed: false }, { name: "so_don", duckdb_type: "BIGINT", kind: "num", computed: true }], rows: [["delivered", 3]], row_count: 1, truncated: false, ordered: true, sql: "SELECT status, COUNT(*) FROM orders GROUP BY 1", attempts: [], error: null, warnings: [], plan: null, timings_ms: {}, usage: {} };
 
 function json(data: unknown, status = 200): Response { return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }); }
 function stream(): Response {
@@ -33,6 +33,7 @@ function mockApi(ask: () => Response = stream) {
     if (url === "/api/health") return json({ status: "ok", dataset: "Olist", tables: 1, fake_llm: true });
     if (url === "/api/workspaces/olist/schema") return json({ ...schema, workspace_id: "olist", readonly: true, edited: { tables: [], columns: [] } });
     if (url === "/api/models") return json(models);
+    if (url === "/api/sessions?workspace_id=olist") return json([{ id: "new-session", workspace_id: "olist", title: "Phiên mới", created_at: "", updated_at: "", result_count: 0 }]);
     if (url === "/api/sessions" && init?.method === "POST") return json({ session_id: "new-session" });
     if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
     if (url.endsWith("/ask")) return ask();
@@ -49,7 +50,8 @@ describe("App", () => {
   it("sends a sample, creates kq_1 and changes chart locally", async () => {
     const fetchMock = mockApi();
     renderApp();
-    await waitFor(() => expect(sessionStorage.getItem("viqa.sid.olist")).toBe("new-session"));
+    await waitFor(() => expect(window.location.hash).toBe("#/w/olist/s/new-session"));
+    expect(sessionStorage.getItem("viqa.sid.olist")).toBeNull();
     expect(screen.getByText("ViSight")).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
     expect((await screen.findAllByText("kq_1")).length).toBeGreaterThan(0);
@@ -66,7 +68,7 @@ describe("App", () => {
   });
 
   it("shows the specific message for HTTP 409", async () => {
-    mockApi(() => json({ detail: "no" }, 409)); renderApp();
+    mockApi(() => json({ detail: "Mô hình chưa sẵn sàng" }, 409)); renderApp();
     fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
     expect(await screen.findByText("Mô hình chưa được cấu hình trên máy chủ")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
@@ -139,35 +141,39 @@ describe("App", () => {
     expect(container.querySelector(".thumbnail")).not.toBeInTheDocument();
   });
 
-  it("creates a new session when a stored session returns 404", async () => {
-    sessionStorage.setItem("viqa.sid.olist", "old");
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+  it("redirects a missing session to the newest session and shows a notice", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url === "/api/health") return json({ status: "ok", dataset: "Olist", tables: 1, fake_llm: false });
       if (url === "/api/workspaces/olist/schema") return json({ ...schema, workspace_id: "olist", readonly: true, edited: { tables: [], columns: [] } });
       if (url === "/api/models") return json(models);
-      if (url.includes("/api/sessions/old/results")) return json({ detail: "missing" }, 404);
-      if (url === "/api/sessions" && init?.method === "POST") return json({ session_id: "replacement" });
+      if (url === "/api/sessions?workspace_id=olist") return json([{ id: "replacement", workspace_id: "olist", title: "Còn lại", created_at: "", updated_at: "", result_count: 0 }]);
+      if (url.includes("/api/sessions/replacement/results")) return json([]);
       if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [] });
       throw new Error(url);
     });
-    renderApp();
-    await waitFor(() => expect(sessionStorage.getItem("viqa.sid.olist")).toBe("replacement"));
-    expect(fetchMock).toHaveBeenCalledWith("/api/sessions", expect.objectContaining({ method: "POST", body: JSON.stringify({ workspace_id: "olist" }) }));
+    renderApp("#/w/olist/s/missing");
+    await waitFor(() => expect(window.location.hash).toBe("#/w/olist/s/replacement"));
+    expect(await screen.findByText("Phiên không còn tồn tại")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith("/api/sessions", expect.objectContaining({ method: "POST" }));
   });
 
   it("creates a session for the current uploaded workspace", async () => {
+    let created = false;
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url === "/api/health") return json({ status: "ok", dataset: "Shop", tables: 1, fake_llm: false });
       if (url === "/api/workspaces/ws_x/schema") return json({ ...schema, dataset: "Shop", workspace_id: "ws_x", readonly: false, edited: { tables: [], columns: [] } });
       if (url === "/api/models") return json(models);
-      if (url === "/api/sessions" && init?.method === "POST") return json({ session_id: "sid-x", workspace_id: "ws_x" });
+      if (url === "/api/sessions?workspace_id=ws_x") return json(created ? [{ id: "sid-x", workspace_id: "ws_x", title: "Phiên mới", created_at: "", updated_at: "", result_count: 0 }] : []);
+      if (url === "/api/sessions" && init?.method === "POST") { created = true; return json({ session_id: "sid-x", workspace_id: "ws_x" }); }
+      if (url.includes("/api/sessions/sid-x/results")) return json([]);
       if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [] });
       throw new Error(url);
     });
     renderApp("#/w/ws_x");
-    await waitFor(() => expect(sessionStorage.getItem("viqa.sid.ws_x")).toBe("sid-x"));
+    await waitFor(() => expect(window.location.hash).toBe("#/w/ws_x/s/sid-x"));
+    expect(sessionStorage.getItem("viqa.sid.ws_x")).toBeNull();
     expect(fetchMock).toHaveBeenCalledWith("/api/sessions", expect.objectContaining({ body: JSON.stringify({ workspace_id: "ws_x" }) }));
     expect(await screen.findByText(/Mô hình Fake chạy trên đám mây/)).toBeInTheDocument();
     expect(screen.getByText(/Hãy hỏi về dữ liệu của bạn/)).toBeInTheDocument();

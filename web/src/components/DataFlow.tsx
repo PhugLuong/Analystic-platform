@@ -6,8 +6,25 @@ import { useEffect, useState } from "react";
 import { defaultEncoding } from "../chart/defaultEncoding";
 import { thumbnailCache } from "../chart/thumbnailCache";
 import { Plus, Table2, Trash2 } from "lucide-react";
+import { SessionMenu } from "./SessionMenu";
 
 const statusText = { blocked: "Bị chặn", error: "Lỗi", empty: "Rỗng", out_of_scope: "Ngoài phạm vi", ok: "" };
+
+function treeRows(results: import("../api/types").ResultRecord[]) {
+  const ids = new Set(results.map((result) => result.id));
+  const children = new Map<string, import("../api/types").ResultRecord[]>();
+  for (const result of results) {
+    if (!result.parent_id || !ids.has(result.parent_id)) continue;
+    children.set(result.parent_id, [...(children.get(result.parent_id) ?? []), result]);
+  }
+  const rows: Array<{ result: import("../api/types").ResultRecord; depth: number }> = [];
+  const visit = (result: import("../api/types").ResultRecord, depth: number) => {
+    rows.push({ result, depth });
+    for (const child of children.get(result.id) ?? []) visit(child, depth + 1);
+  };
+  for (const result of results) if (!result.parent_id || !ids.has(result.parent_id)) visit(result, 0);
+  return rows;
+}
 
 export function DataFlow({ wid, onSchemaReload, onSource, onResult }: { wid?: string; onSchemaReload?: () => void; onSource: (name: string) => void; onResult: (id: string) => void }) {
   const dispatch = useAppDispatch();
@@ -18,6 +35,7 @@ export function DataFlow({ wid, onSchemaReload, onSource, onResult }: { wid?: st
   const [, setRevision] = useState(0);
   useEffect(() => thumbnailCache.subscribe(() => setRevision((value) => value + 1)), []);
   return <aside className="data-flow">
+    {wid && session.sid && <SessionMenu key={session.sid} wid={wid} sid={session.sid} sessions={session.sessions} />}
     <section>
       <h2>Bảng dữ liệu</h2>
       <div className="source-list">{schema?.tables.map((table) => <button type="button" key={table.name}
@@ -31,8 +49,8 @@ export function DataFlow({ wid, onSchemaReload, onSource, onResult }: { wid?: st
     <section className="result-flow">
       <h2>Kết quả từ câu hỏi</h2>
       {session.results.length === 0 && <p className="muted">Kết quả sẽ xuất hiện ở đây sau khi bạn đặt câu hỏi.</p>}
-      {session.results.map((result) => <article className="branch" key={result.id}>
-        <p className="from">từ{" "}<code>{result.tables_used.join(" + ") || "—"}</code></p>
+      {treeRows(session.results).map(({ result, depth }) => <article className={`branch branch-depth-${Math.min(depth, 3)}`} key={result.id}>
+        {result.parent_id ? <p className="from">từ {result.parent_id}</p> : <p className="from">từ{" "}<code>{result.tables_used.join(" + ") || "—"}</code></p>}
         <p className="branch-question">{result.question}</p>
         <button type="button" onClick={() => { dispatch(viewResult(result.id)); onResult(result.id); }}
           className={view.kind === "result" && view.id === result.id ? "result-card active" : `result-card ${result.status}`}>

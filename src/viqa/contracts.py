@@ -104,6 +104,18 @@ class SQLCandidate(BaseModel):
     rationale: str = ""
 
 
+class ColumnRef(BaseModel):
+    name: str
+    dtype: str
+
+
+class FollowUp(BaseModel):
+    result_id: str
+    question: str
+    sql: str
+    columns: list[ColumnRef]
+
+
 class SafetyVerdict(BaseModel):
     ok: bool
     reason: str = ""
@@ -145,6 +157,7 @@ class Usage(BaseModel):
 
 class Answer(BaseModel):
     question: str
+    parent_id: str | None = None
     plan: AnalysisPlan | None = None
     sql: str | None = None
     result: ExecutionResult | None = None

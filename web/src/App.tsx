@@ -25,10 +25,12 @@ export function App() {
     const change = () => setRoute(parseRoute(window.location.hash)); window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
-  if (route.kind === "list") return <>{flash && <div className="notice error route-flash">{flash}</div>}<WorkspaceList /></>;
-  if (route.kind === "new") return <DataLoader />;
-  if (route.kind === "add") return <AddRoute wid={route.wid} onMissing={() => { setFlash("Không tìm thấy workspace"); window.location.hash = "#/"; }} />;
-  return <WorkspaceRoute wid={route.wid} onMissing={() => { setFlash("Không tìm thấy workspace"); window.location.hash = "#/"; }} />;
+  const missingWorkspace = () => { setFlash("Không tìm thấy workspace"); window.location.hash = "#/"; };
+  const content = route.kind === "list" ? <WorkspaceList /> : route.kind === "new" ? <DataLoader />
+    : route.kind === "add" ? <AddRoute wid={route.wid} onMissing={missingWorkspace} />
+      : <WorkspaceRoute key={`${route.wid}:${route.kind === "session" ? route.sid : ""}`} wid={route.wid} sid={route.kind === "session" ? route.sid : undefined} onMissing={missingWorkspace}
+        onSessionMissing={() => { setFlash("Phiên không còn tồn tại"); window.location.hash = `#/w/${encodeURIComponent(route.wid)}`; }} />;
+  return <>{flash && <div className="notice error route-flash">{flash}</div>}{content}</>;
 }
 
 function AddRoute({ wid, onMissing }: { wid: string; onMissing: () => void }) {
@@ -37,7 +39,7 @@ function AddRoute({ wid, onMissing }: { wid: string; onMissing: () => void }) {
   return ready ? <DataLoader wid={wid} /> : <p className="loading-page"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải…</p>;
 }
 
-function WorkspaceRoute({ wid, onMissing }: { wid: string; onMissing: () => void }) {
+function WorkspaceRoute({ wid, sid, onMissing, onSessionMissing }: { wid: string; sid?: string; onMissing: () => void; onSessionMissing: () => void }) {
   const dispatch = useAppDispatch(); const app = useAppSelector((state) => state.app);
   const [workspaceSchema, setWorkspaceSchema] = useState<WorkspaceSchema | null>(null); const [ready, setReady] = useState(false);
   const controller = useRef<AbortController | null>(null); const lastQuestion = useRef("");
@@ -45,7 +47,7 @@ function WorkspaceRoute({ wid, onMissing }: { wid: string; onMissing: () => void
   const loadResult = useCallback(async (id: string) => { if (!app.session.sid || app.session.records[id]?.rows) return; try { dispatch(resultLoaded(await api.result(app.session.sid, id))); } catch { /* summary remains visible */ } }, [app.session.records, app.session.sid, dispatch]);
   const reloadSchema = useCallback(async () => { const value = await api.workspaceSchema(wid); setWorkspaceSchema(value); dispatch(bootstrapped({ health: app.health ?? { status: "ok", dataset: value.dataset, tables: value.tables.length, fake_llm: false }, schema: value, models: app.models })); }, [app.health, app.models, dispatch, wid]);
   useEffect(() => {
-    let active = true; setReady(false);
+    let active = true;
     void (async () => {
       try {
         const [health, schema, models] = await Promise.all([api.health(), api.workspaceSchema(wid), api.models()]);
@@ -53,23 +55,28 @@ function WorkspaceRoute({ wid, onMissing }: { wid: string; onMissing: () => void
         const identity = workspaceIdentity(wid, schema);
         dispatch(workspaceChanged(identity)); setWorkspaceSchema(schema); dispatch(bootstrapped({ health, schema, models }));
         const savedModel = storageGet(localStorage, "viqa.model"); if (models.some((model) => model.id === savedModel && model.available)) dispatch(modelSelected(savedModel));
-        const key = `viqa.sid.${wid}`; let sid = storageGet(sessionStorage, key); let results: import("./api/types").ResultRecord[] = [];
-        if (sid) { try { results = await api.results(sid); } catch (error) { if (!(error instanceof ApiError) || error.status !== 404) throw error; sid = ""; } }
-        if (!sid) { sid = (await api.createSession(wid)).session_id; storageSet(sessionStorage, key, sid); }
-        dispatch(sessionLoaded({ sid, results }));
+        const sessions = await api.listSessions(wid);
+        if (!sid) {
+          const target = sessions[0]?.id ?? (await api.createSession(wid)).session_id;
+          window.location.hash = `#/w/${encodeURIComponent(wid)}/s/${encodeURIComponent(target)}`;
+          return;
+        }
+        if (!sessions.some((session) => session.id === sid)) { onSessionMissing(); return; }
+        const results = await api.results(sid);
+        dispatch(sessionLoaded({ sid, results, sessions }));
         const source = schema.tables[0]?.name; if (source) await loadPreview(source);
         if (active) setReady(true);
       } catch (error) { if (error instanceof ApiError && error.status === 404) onMissing(); else dispatch(questionFailed(error instanceof Error ? error.message : "Không thể khởi tạo giao diện")); }
     })();
     return () => { active = false; controller.current?.abort(); };
-  }, [dispatch, loadPreview, onMissing, wid]);
+  }, [dispatch, loadPreview, onMissing, onSessionMissing, sid, wid]);
   useEffect(() => { if (app.selectedModel) storageSet(localStorage, "viqa.model", app.selectedModel); }, [app.selectedModel]);
-  const ask = useCallback(async (question: string) => {
+  const ask = useCallback(async (question: string, parentId?: string) => {
     if (!app.session.sid || app.ask.status === "running") return;
     lastQuestion.current = question; dispatch(questionStarted(question)); controller.current = new AbortController();
-    try { await postSSE(`/api/sessions/${encodeURIComponent(app.session.sid)}/ask`, { question, model_id: app.selectedModel }, (message) => dispatch(eventReceived(message)), controller.current.signal); }
-    catch (error) { if (!controller.current.signal.aborted) dispatch(questionFailed(error instanceof ApiError && error.status === 409 ? "Mô hình chưa được cấu hình trên máy chủ" : error instanceof Error ? error.message : "Lỗi mạng")); }
+    try { await postSSE(`/api/sessions/${encodeURIComponent(app.session.sid)}/ask`, { question, model_id: app.selectedModel, ...(parentId ? { parent_id: parentId } : {}) }, (message) => dispatch(eventReceived(message)), controller.current.signal); }
+    catch (error) { if (!controller.current.signal.aborted) dispatch(questionFailed(error instanceof ApiError && error.status === 409 && error.detail === "Mô hình chưa sẵn sàng" ? "Mô hình chưa được cấu hình trên máy chủ" : error instanceof Error ? error.message : "Lỗi mạng")); }
   }, [app.ask.status, app.selectedModel, app.session.sid, dispatch]);
   if (!ready || !workspaceSchema) return <p className="loading-page"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải workspace…</p>;
-  return <div className="app-shell"><TopBar /><div className="workspace"><DataFlow wid={wid} onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={(id) => void loadResult(id)} /><MainPanel wid={wid} workspaceSchema={workspaceSchema} onSchemaReload={reloadSchema} /><Assistant onAsk={(question) => void ask(question)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={() => void ask(lastQuestion.current)} /></div></div>;
+  return <div className="app-shell"><TopBar /><div className="workspace"><DataFlow wid={wid} onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={(id) => void loadResult(id)} /><MainPanel wid={wid} workspaceSchema={workspaceSchema} onSchemaReload={reloadSchema} onResult={(id) => void loadResult(id)} /><Assistant onAsk={(question, parentId) => void ask(question, parentId)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={() => void ask(lastQuestion.current)} /></div></div>;
 }

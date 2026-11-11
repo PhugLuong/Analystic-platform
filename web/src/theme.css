@@ -73,6 +73,22 @@ button svg, a svg { flex: none; }
 .workspace { display: grid; grid-template-columns: var(--left-width) minmax(0, 1fr) var(--right-width); height: calc(100vh - var(--topbar-height)); }
 .data-flow, .assistant, .main-panel { min-width: 0; overflow: auto; background: var(--surface); }
 .data-flow { padding: var(--space-4); border-right: 1px solid var(--line); }
+.session-picker { position: relative; margin-bottom: var(--space-5); }
+.section-label { display: block; margin-bottom: var(--space-1); color: var(--muted); font: 500 var(--text-xs)/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.session-trigger { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0 var(--space-2); border-color: transparent; background: transparent; text-align: left; }
+.session-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-menu { position: absolute; z-index: 4; top: calc(100% + var(--space-1)); left: 0; width: 100%; padding: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-pop); }
+.session-list { max-height: 260px; overflow: auto; }
+.session-list > button { display: flex; align-items: center; justify-content: space-between; width: 100%; height: auto; min-height: 44px; padding: var(--space-2); border-color: transparent; background: transparent; text-align: left; }
+.session-list > button.active { background: var(--accent-soft); }
+.session-list strong, .session-list small { display: block; }
+.session-list small { color: var(--muted); font-size: var(--text-xs); }
+.session-actions { display: flex; flex-direction: column; padding-top: var(--space-1); border-top: 1px solid var(--line); }
+.session-actions button { display: flex; align-items: center; gap: 6px; border-color: transparent; background: transparent; }
+.session-rename { padding: var(--space-2); border-top: 1px solid var(--line); }
+.session-rename label { color: var(--muted); font-size: var(--text-xs); }
+.session-rename div { display: flex; gap: var(--space-1); }
+.session-rename input { min-width: 0; height: 32px; padding: 0 var(--space-2); }
 .data-flow h2, .assistant h2, .assistant h3 { margin: 0 0 var(--space-3); color: var(--muted); font: 500 var(--text-xs)/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
 .source-list { display: flex; flex-direction: column; gap: var(--space-1); }
 .source { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 32px; padding: 0 var(--space-2); color: var(--ink); border-color: transparent; background: transparent; }
@@ -82,6 +98,9 @@ button svg, a svg { flex: none; }
 .result-flow { margin-top: var(--space-5); }
 .muted, .from { color: var(--muted); font-size: var(--text-sm); }
 .branch { padding-left: var(--space-3); border-left: 1px solid var(--line); }
+.branch-depth-1 { margin-left: var(--space-3); }
+.branch-depth-2 { margin-left: var(--space-6); }
+.branch-depth-3 { margin-left: calc(var(--space-6) + var(--space-3)); }
 .from { margin: var(--space-4) 0 var(--space-1); font-family: var(--font-mono); }
 .branch-question { display: -webkit-box; margin: 0 0 var(--space-2); overflow: hidden; font-size: var(--text-sm); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .result-card { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1); width: 100%; padding: var(--space-3); text-align: left; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
@@ -102,6 +121,7 @@ button svg, a svg { flex: none; }
 .panel-title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); margin-bottom: var(--space-5); }
 .panel-title h1 { margin: 0; font: 600 var(--text-xl)/1.25 var(--font-serif); }
 .panel-title p { margin: 2px 0 0; color: var(--muted); }
+.parent-context button { min-height: 0; padding: 0; color: var(--accent); border: 0; background: transparent; }
 .exports { display: flex; gap: var(--space-2); }
 .exports button, .encoding button, .data-box button, .sql-view > button { min-height: 28px; }
 .encoding { padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
@@ -160,6 +180,8 @@ th span { color: var(--muted); font-size: var(--text-xs); }
 .suggestions button { text-align: left; }
 .ask-form { flex: none; padding: var(--space-4); border-top: 1px solid var(--line); }
 .ask-form label { color: var(--muted); font-size: var(--text-xs); }
+.follow-up-chip { display: inline-flex; align-items: center; gap: var(--space-1); margin-top: var(--space-1); padding-left: var(--space-2); color: var(--accent); border: 1px solid var(--accent-line); border-radius: var(--radius-sm); background: var(--accent-soft); font-size: var(--text-sm); }
+.follow-up-chip .icon-button { color: var(--accent); }
 .ask-row { display: flex; align-items: end; gap: var(--space-2); margin-top: var(--space-1); }
 .ask-row textarea { flex: 1; min-width: 0; min-height: 45px; padding: var(--space-2) var(--space-3); resize: none; }
 .ask-row button { width: 36px; min-width: 36px; height: 36px; padding: 0; border-radius: var(--radius-pill); }

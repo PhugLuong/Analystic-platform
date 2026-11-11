@@ -48,6 +48,8 @@ WHERE o.order_status = 'delivered'"""
     ],
     "Xóa các đơn hàng bị hủy": ["DELETE FROM orders WHERE order_status = 'canceled'"],
     "Chính sách đổi trả của Olist thế nào": [],
+    "Chỉ lấy 3 dòng đầu": ["SELECT * FROM {parent} LIMIT 3"],
+    "Sắp xếp tăng dần theo cột số": ["SELECT * FROM {parent} ORDER BY 2 ASC"],
 }
 
 
@@ -63,8 +65,10 @@ class ScriptedLLM:
         self._scripts = {_normalize(question): list(values) for question, values in source.items()}
 
     def complete(self, messages: Messages, schema: type[T]) -> tuple[T, Usage]:
-        content = _normalize(messages[-1].get("content", "")) if messages else ""
-        matched = next((question for question in self._scripts if question in content), None)
+        raw_content = messages[-1].get("content", "") if messages else ""
+        content = _normalize(raw_content)
+        positions = [(content.rfind(question), question) for question in self._scripts]
+        matched = max((item for item in positions if item[0] >= 0), default=(-1, None))[1]
         if schema is PlannerOutput:
             outside = matched == _normalize("Chính sách đổi trả của Olist thế nào")
             value = PlannerOutput(
@@ -81,4 +85,12 @@ class ScriptedLLM:
         script = self._scripts[matched]
         if not script:
             raise LLMError("Chế độ giả lập đã hết kịch bản cho câu hỏi này")
-        return cast(T, SQLCandidate(sql=script.pop(0))), Usage(calls=1)
+        sql = script.pop(0)
+        parent_match = re.search(
+            r"Kết quả cha đang được dùng như bảng tạm `(kq_\d+)`\.", raw_content, flags=re.IGNORECASE,
+        )
+        if "{parent}" in sql and parent_match is None:
+            raise LLMError("Câu hỏi giả lập này cần một kết quả cha")
+        if parent_match is not None:
+            sql = sql.replace("{parent}", parent_match.group(1))
+        return cast(T, SQLCandidate(sql=sql)), Usage(calls=1)
