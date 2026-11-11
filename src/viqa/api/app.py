@@ -27,7 +27,7 @@ from viqa.config import Settings
 from viqa.contracts import Answer, ColumnRef, Event, FollowUp
 from viqa.executor import execute
 from viqa.knowledge import BUILTIN_DIR, KnowledgeError, KnowledgeItem, KnowledgeStore
-from viqa.llm import LiteLLMClient, LLMClient
+from viqa.llm import LiteLLMClient, LLMClient, LLMError
 from viqa.manifest import load_manifest
 from viqa.pipeline import Pipeline
 from viqa.workspaces import (
@@ -38,6 +38,7 @@ from viqa.workspaces import (
     WorkspaceRegistry,
     paste_to_source,
 )
+from viqa.workspaces.infer import heuristic_notes, infer_notes
 
 
 class AskRequest(BaseModel):
@@ -53,6 +54,20 @@ class SessionRequest(BaseModel):
 
     workspace_id: str = "olist"
     title: str | None = Field(default=None, min_length=1, max_length=80)
+
+
+class InferRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    model_id: str | None = None
+
+
+class ApplyProposalsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tables: list[str] = Field(default_factory=list)
+    columns: list[str] = Field(default_factory=list)
+    conventions: list[int] = Field(default_factory=list)
 
 
 class SessionTitleRequest(BaseModel):
@@ -466,6 +481,68 @@ def create_app(
             return workspaces.drop_table(wid, table)
         except (PermissionError, KeyError, WorkspaceImportError) as exc:
             raise workspace_error(exc) from exc
+
+    @app.post("/api/workspaces/{wid}/infer")
+    def infer_workspace(wid: str, request: Annotated[InferRequest | None, Body()] = None) -> dict[str, object]:
+        """T22: one model call proposes descriptions, concepts and rules; nothing is applied yet."""
+        try:
+            workspace = workspaces.get(wid)
+            if workspace.get("origin") == "sample":
+                raise PermissionError(wid)
+            schema = workspaces.catalog(wid).schema_context()
+        except (PermissionError, KeyError) as exc:
+            raise workspace_error(exc) from exc
+        edited = workspace.get("edited", {"tables": [], "columns": []})
+        model_id = (request.model_id if request is not None else None) or registry.default
+        if fake_llm:
+            notes, model_id = heuristic_notes(schema, edited), "fake"
+        else:
+            try:
+                available = registry.available(model_id)
+            except KeyError as exc:
+                raise HTTPException(status_code=400, detail="Mô hình không hợp lệ") from exc
+            if not available:
+                raise HTTPException(status_code=409, detail="Mô hình chưa sẵn sàng")
+            try:
+                llm = llm_factory(model_id) if llm_factory else LiteLLMClient(registry.settings_for(model_id, current))
+                notes, _ = infer_notes(llm, schema, knowledge if current.knowledge else None, edited)
+            except LLMError as error:
+                message = str(error)
+                for value in registry.sensitive_values(model_id, current):
+                    message = message.replace(value, "[đã ẩn]")
+                detail = f"Mô hình không trả được đề xuất: {message[:200]}"
+                raise HTTPException(status_code=502, detail=detail) from error
+        proposals = {"created_at": datetime.now(UTC).isoformat(), "model_id": model_id, **notes.model_dump()}
+        try:
+            return workspaces.save_proposals(wid, proposals)
+        except (PermissionError, KeyError, WorkspaceImportError) as exc:
+            raise workspace_error(exc) from exc
+
+    @app.get("/api/workspaces/{wid}/proposals")
+    def workspace_proposals(wid: str) -> dict[str, object]:
+        try:
+            return workspaces.proposals(wid)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Chưa có đề xuất cho không gian này") from exc
+
+    @app.post("/api/workspaces/{wid}/proposals/apply")
+    def apply_workspace_proposals(wid: str, request: ApplyProposalsRequest) -> dict[str, object]:
+        try:
+            return workspaces.apply_proposals(wid, request.model_dump())
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Chưa có đề xuất cho không gian này") from exc
+        except (PermissionError, WorkspaceImportError) as exc:
+            raise workspace_error(exc) from exc
+
+    @app.delete("/api/workspaces/{wid}/proposals", status_code=204)
+    def discard_workspace_proposals(wid: str) -> Response:
+        try:
+            workspaces.discard_proposals(wid)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Chưa có đề xuất cho không gian này") from exc
+        except PermissionError as exc:
+            raise workspace_error(exc) from exc
+        return Response(status_code=204)
 
     @app.put("/api/workspaces/{wid}/notes")
     def update_workspace_notes(wid: str, notes: dict[str, object]) -> dict[str, object]:

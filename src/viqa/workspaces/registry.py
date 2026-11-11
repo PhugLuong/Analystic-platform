@@ -27,6 +27,7 @@ from viqa.workspaces.importer import (
     import_workspace,
     validate_workspace,
 )
+from viqa.workspaces.infer import InferredNotes, apply_selection
 
 _UPLOAD_ID = re.compile(r"^ws_[0-9a-f]{12}$")
 _SAMPLE_ID = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
@@ -328,6 +329,54 @@ class WorkspaceRegistry:
                 return workspace
 
             return self._edit(workspace_id, change)
+
+    # ---- tier B proposals (T22) --------------------------------------------------------
+    PROPOSALS_FILE = "proposals.json"
+
+    def save_proposals(self, workspace_id: str, proposals: dict[str, Any]) -> dict[str, Any]:
+        """Store (replace) the pending inference proposals of an uploaded workspace."""
+        with self._lock:
+            self._assert_mutable(workspace_id)
+            self._read_upload(workspace_id)
+            path = self.root / workspace_id / self.PROPOSALS_FILE
+            temporary = path.with_suffix(".json.tmp")
+            _write_json(temporary, proposals)
+            os.replace(temporary, path)
+            return proposals
+
+    def proposals(self, workspace_id: str) -> dict[str, Any]:
+        """Pending proposals; KeyError when the workspace or its proposals do not exist."""
+        with self._lock:
+            self._read_upload(workspace_id)
+            path = self.root / workspace_id / self.PROPOSALS_FILE
+            if not path.is_file():
+                raise KeyError(f"{workspace_id}/proposals")
+            return json.loads(path.read_text(encoding="utf-8"))
+
+    def discard_proposals(self, workspace_id: str) -> None:
+        with self._lock:
+            self._assert_mutable(workspace_id)
+            self._read_upload(workspace_id)
+            path = self.root / workspace_id / self.PROPOSALS_FILE
+            if not path.is_file():
+                raise KeyError(f"{workspace_id}/proposals")
+            path.unlink()
+
+    def apply_proposals(self, workspace_id: str, accept: dict[str, Any]) -> dict[str, Any]:
+        """Write the accepted proposals into the manifest, then drop the pending file.
+
+        Accepted rules are appended to the existing rules (never replace what the user wrote).
+        """
+        notes = InferredNotes.model_validate(self.proposals(workspace_id))
+        payload = apply_selection(notes, accept)
+        if "conventions_vi" in payload:
+            manifest = load_manifest(self.root / workspace_id / "manifest.yaml")
+            existing = list(manifest.get("conventions_vi") or [])
+            payload["conventions_vi"] = existing + [text for text in payload["conventions_vi"] if text not in existing]
+        workspace = self.update_notes(workspace_id, payload)
+        with self._lock:
+            (self.root / workspace_id / self.PROPOSALS_FILE).unlink(missing_ok=True)
+        return workspace
 
     def delete(self, workspace_id: str) -> None:
         with self._lock:
