@@ -14,7 +14,7 @@ import { useAppDispatch, useAppSelector } from "../store";
 import { pageLoaded, viewResult } from "../store/appSlice";
 import { Card } from "./Card";
 import { ChartView } from "./ChartView";
-import { DataTable } from "./MainPanel";
+import { DataTable } from "./ResultParts";
 
 type Props = {
   wid: string;

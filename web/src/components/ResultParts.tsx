@@ -1,58 +1,13 @@
-import { useCallback, useMemo, useState } from "react";
-import { KindIcon } from "./KindIcon";
+import { useMemo, useState } from "react";
 import type { View } from "vega";
-import { ChevronLeft, ChevronRight, Copy, Download, Loader2, SlidersHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, SlidersHorizontal } from "lucide-react";
 
 import { buildSpec } from "../chart/buildSpec";
 import type { ChartEncoding } from "../chart/defaultEncoding";
-import { defaultEncoding } from "../chart/defaultEncoding";
-import { downloadCsv } from "../csv";
-import { displayValue, formatNumber } from "../format";
-import { useAppDispatch, useAppSelector } from "../store";
-import { encodingChanged, viewResult } from "../store/appSlice";
+import { displayValue } from "../format";
 import { ChartView } from "./ChartView";
-import type { WorkspaceSchema } from "../api/types";
-import { TableView } from "./TableView";
 import { EncodingShelf } from "./EncodingShelf";
-
-export function MainPanel({ wid, workspaceSchema, onResult }: { wid?: string; workspaceSchema?: WorkspaceSchema; onResult?: (id: string) => void }) {
-  const dispatch = useAppDispatch();
-  const { view, preview, session, encodings, ask, schema } = useAppSelector((state) => state.app);
-  if (ask.status === "running") return <main className="main-panel skeleton" aria-label="Đang xử lý"><div /><div /><div /></main>;
-  if (view.kind === "source" && wid && workspaceSchema) return <WorkspaceSourceView wid={wid} schema={workspaceSchema} selected={view.table} />;
-  if (view.kind === "source") return <SourceView preview={preview?.name === view.table ? preview : null} description={schema?.tables.find((table) => table.name === view.table)?.description_vi ?? ""} />;
-  const record = session.records[view.id];
-  const parent = record?.parent_id ? session.records[record.parent_id] : undefined;
-  return record ? <ResultView key={record.id} sid={session.sid} record={record} encoding={encodings[record.id] ?? defaultEncoding(record.columns, record.rows ?? [], record.ordered)}
-    parent={parent} onParent={(id) => { dispatch(viewResult(id)); onResult?.(id); }}
-    onEncoding={(encoding) => dispatch(encodingChanged({ id: record.id, encoding }))} /> : <main className="main-panel"><p className="loading-page"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải kết quả…</p></main>;
-}
-
-function WorkspaceSourceView({ wid, schema, selected }: { wid: string; schema: WorkspaceSchema; selected: string }) {
-  const table = schema.tables.find((item) => item.name === selected) ?? schema.tables[0];
-  if (!table) return <main className="main-panel"><p>Workspace chưa có bảng.</p></main>;
-  return <main className="main-panel workspace-main"><header className="panel-title"><div><h1>{table.name}</h1><p>{table.description_vi}</p></div></header>
-    <TableView wid={wid} table={table} />
-  </main>;
-}
-
-function SourceView({ preview, description }: { preview: import("../api/types").PreviewResponse | null; description: string }) {
-  if (!preview) return <main className="main-panel"><p>Đang tải xem trước…</p></main>;
-  return <main className="main-panel"><header className="panel-title"><div><h1>{preview.name}</h1><p>{description}</p><p>{formatNumber(preview.row_count)} dòng · chỉ xem</p></div></header>
-    <DataTable columns={preview.columns} rows={preview.rows} computed={false} /></main>;
-}
-
-function ResultView({ sid, record, parent, encoding, onEncoding, onParent }: { sid: string; record: import("../api/types").ResultRecord; parent?: import("../api/types").ResultRecord; encoding: ChartEncoding; onEncoding: (value: ChartEncoding) => void; onParent: (id: string) => void }) {
-  const [vegaView, setVegaView] = useState<View | null>(null);
-  const rows = useMemo(() => record.rows ?? [], [record.rows]); const spec = useMemo(() => buildSpec(encoding, record.columns, rows), [encoding, record.columns, rows]);
-  const title = record.question.length > 80 ? `${record.question.slice(0, 79)}…` : record.question;
-  const onView = useCallback((value: View) => setVegaView(value), []);
-  const png = async () => { if (!vegaView) return; const url = await vegaView.toImageURL("png", 2); const link = document.createElement("a"); link.href = url; link.download = `${record.id}.png`; link.click(); };
-  return <main className="main-panel">
-    <header className="panel-title"><div><h1>{title}</h1><p>{record.id} · {record.row_count} dòng × {record.columns.length} cột</p>{record.parent_id && <p className="parent-context">Hỏi tiếp từ <button type="button" onClick={() => onParent(record.parent_id!)}>{record.parent_id}</button>: {parent?.question ?? "kết quả trước"}</p>}</div><div className="exports">{spec && <button type="button" onClick={() => void png()}><Download size={14} strokeWidth={1.75} aria-hidden />Tải PNG</button>}<button type="button" onClick={() => downloadCsv(record.id, record.columns.map((column) => column.name), rows)}><Download size={14} strokeWidth={1.75} aria-hidden />Tải CSV</button></div></header>
-    <ResultBody sid={sid} record={record} encoding={encoding} onEncoding={onEncoding} showEncoding onView={onView} />
-  </main>;
-}
+import { KindIcon } from "./KindIcon";
 
 export function ResultBody({ sid, record, encoding, onEncoding, showEncoding, onShowEncoding, onView }: {
   sid: string;
