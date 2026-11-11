@@ -5,7 +5,7 @@ import yaml
 from pydantic import ValidationError
 
 from viqa.api.models import ModelRegistry
-from viqa.api.store import ResultStore
+from viqa.api.store import SessionLimitError, SessionStore
 from viqa.config import Settings
 
 
@@ -68,8 +68,8 @@ def test_repository_mistral_model_uses_json_schema():
     assert registry.settings_for("mistral-small-3.2", Settings()).json_mode == "json_schema"
 
 
-def test_result_store_limits_sessions_results_and_is_thread_safe():
-    store = ResultStore(max_sessions=50, max_results=100)
+def test_session_store_does_not_evict_old_sessions_or_results_and_is_thread_safe():
+    store = SessionStore(":memory:", max_results=100)
     first = store.create_session()
     second = store.create_session()
     assert store.add(first, {"rows": [[1]], "question": "a"}) == "kq_1"
@@ -81,12 +81,14 @@ def test_result_store_limits_sessions_results_and_is_thread_safe():
     assert "rows" not in store.list(first)[0]
     assert store.get(first, "kq_1")["rows"] == [[1]]
 
-    for n in range(120):
+    for n in range(99):
         store.add(second, {"rows": [[n]]})
     assert len(store.list(second)) == 100
+    with pytest.raises(SessionLimitError):
+        store.add(second, {"rows": [[999]]})
     for _ in range(50):
         store.create_session()
-    with pytest.raises(KeyError):
-        store.list(first)
+    assert store.list(first)
     with pytest.raises(KeyError):
         store.get(second, "missing")
+    store.close()

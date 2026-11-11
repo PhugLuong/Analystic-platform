@@ -1,84 +1,214 @@
 from __future__ import annotations
 
-from collections import OrderedDict
-from copy import deepcopy
+import json
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 
 
-class ResultStore:
-    def __init__(self, max_sessions: int = 50, max_results: int = 100):
-        self.max_sessions = max_sessions
-        self.max_results = max_results
-        self._sessions: OrderedDict[str, dict[str, object]] = OrderedDict()
-        self._lock = Lock()
+class SessionLimitError(RuntimeError):
+    pass
 
-    def create_session(self, workspace_id: str = "olist") -> str:
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _automatic_title(question: object) -> str:
+    value = str(question or "").strip()
+    if len(value) <= 60:
+        return value or "Phiên mới"
+    prefix = value[:60]
+    if value[60].isspace():
+        return prefix.rstrip()
+    boundary = prefix.rfind(" ")
+    return prefix[:boundary].rstrip() if boundary > 0 else prefix
+
+
+class SessionStore:
+    def __init__(self, path: str | Path = ":memory:", max_results: int = 500):
+        self.path = str(path)
+        self.max_results = max_results
+        if self.path != ":memory:":
+            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        self._connection = sqlite3.connect(self.path, check_same_thread=False)
+        self._connection.row_factory = sqlite3.Row
+        self._lock = Lock()
+        with self._lock, self._connection:
+            self._connection.execute("PRAGMA journal_mode=WAL")
+            self._connection.execute("PRAGMA foreign_keys=ON")
+            self._connection.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS sessions (
+                    id TEXT PRIMARY KEY,
+                    workspace_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    next_id INTEGER NOT NULL DEFAULT 1
+                );
+                CREATE TABLE IF NOT EXISTS results (
+                    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                    id TEXT NOT NULL,
+                    seq INTEGER NOT NULL,
+                    parent_id TEXT,
+                    record TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (session_id, id)
+                );
+                CREATE INDEX IF NOT EXISTS results_by_session ON results(session_id, seq);
+                PRAGMA user_version = 1;
+                """
+            )
+
+    def close(self) -> None:
         with self._lock:
-            session_id = uuid4().hex
-            self._sessions[session_id] = {
-                "workspace_id": workspace_id,
-                "next_id": 1,
-                "records": OrderedDict(),
-            }
-            while len(self._sessions) > self.max_sessions:
-                self._sessions.popitem(last=False)
-            return session_id
+            self._connection.close()
+
+    def create_session(self, workspace_id: str = "olist", title: str = "Phiên mới") -> str:
+        session_id = uuid4().hex
+        timestamp = _now()
+        with self._lock, self._connection:
+            self._connection.execute(
+                "INSERT INTO sessions(id, workspace_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                (session_id, workspace_id, title, timestamp, timestamp),
+            )
+        return session_id
 
     def has_session(self, session_id: str) -> bool:
         with self._lock:
-            return session_id in self._sessions
+            row = self._connection.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone()
+            return row is not None
 
     def workspace_of(self, session_id: str) -> str:
         with self._lock:
-            return str(self._session(session_id)["workspace_id"])
+            row = self._session_row(session_id)
+            return str(row["workspace_id"])
+
+    def get_session(self, session_id: str) -> dict[str, object]:
+        with self._lock:
+            row = self._connection.execute(
+                """
+                SELECT s.id, s.workspace_id, s.title, s.created_at, s.updated_at, COUNT(r.id) AS result_count
+                FROM sessions AS s LEFT JOIN results AS r ON r.session_id = s.id
+                WHERE s.id = ? GROUP BY s.id
+                """,
+                (session_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(session_id)
+            return dict(row)
+
+    def list_sessions(self, workspace_id: str) -> list[dict[str, object]]:
+        with self._lock:
+            rows = self._connection.execute(
+                """
+                SELECT s.id, s.workspace_id, s.title, s.created_at, s.updated_at, COUNT(r.id) AS result_count
+                FROM sessions AS s LEFT JOIN results AS r ON r.session_id = s.id
+                WHERE s.workspace_id = ? GROUP BY s.id
+                ORDER BY s.updated_at DESC, s.created_at DESC
+                """,
+                (workspace_id,),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def rename_session(self, session_id: str, title: str) -> dict[str, object]:
+        with self._lock, self._connection:
+            cursor = self._connection.execute(
+                "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?",
+                (title, _now(), session_id),
+            )
+            if cursor.rowcount == 0:
+                raise KeyError(session_id)
+        return self.get_session(session_id)
+
+    def delete_session(self, session_id: str) -> bool:
+        with self._lock, self._connection:
+            cursor = self._connection.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+            return cursor.rowcount > 0
 
     def drop_workspace(self, workspace_id: str) -> int:
+        with self._lock, self._connection:
+            cursor = self._connection.execute("DELETE FROM sessions WHERE workspace_id = ?", (workspace_id,))
+            return cursor.rowcount
+
+    def is_full(self, session_id: str) -> bool:
         with self._lock:
-            session_ids = [
-                session_id
-                for session_id, session in self._sessions.items()
-                if session["workspace_id"] == workspace_id
-            ]
-            for session_id in session_ids:
-                del self._sessions[session_id]
-            return len(session_ids)
+            self._session_row(session_id)
+            count = self._connection.execute(
+                "SELECT COUNT(*) FROM results WHERE session_id = ?", (session_id,)
+            ).fetchone()[0]
+            return int(count) >= self.max_results
 
     def add(self, session_id: str, record: dict[str, object]) -> str:
-        with self._lock:
-            session = self._session(session_id)
-            result_id = f"kq_{session['next_id']}"
-            session["next_id"] = int(session["next_id"]) + 1
-            stored = deepcopy(record)
+        with self._lock, self._connection:
+            session = self._session_row(session_id)
+            count = int(self._connection.execute(
+                "SELECT COUNT(*) FROM results WHERE session_id = ?", (session_id,)
+            ).fetchone()[0])
+            if count >= self.max_results:
+                raise SessionLimitError("Phiên đã đủ 500 kết quả, hãy tạo phiên mới")
+            sequence = int(session["next_id"])
+            result_id = f"kq_{sequence}"
+            timestamp = _now()
+            stored = dict(record)
             stored["id"] = result_id
-            records = session["records"]
-            assert isinstance(records, OrderedDict)
-            records[result_id] = stored
-            while len(records) > self.max_results:
-                records.popitem(last=False)
+            created_at = str(stored.get("created_at") or timestamp)
+            parent_id = stored.get("parent_id")
+            title = str(session["title"])
+            if count == 0 and title == "Phiên mới":
+                title = _automatic_title(stored.get("question"))
+            self._connection.execute(
+                """
+                INSERT INTO results(session_id, id, seq, parent_id, record, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    session_id,
+                    result_id,
+                    sequence,
+                    str(parent_id) if parent_id is not None else None,
+                    json.dumps(stored, ensure_ascii=False, separators=(",", ":")),
+                    created_at,
+                ),
+            )
+            self._connection.execute(
+                "UPDATE sessions SET next_id = ?, title = ?, updated_at = ? WHERE id = ?",
+                (sequence + 1, title, timestamp, session_id),
+            )
             return result_id
 
     def list(self, session_id: str) -> list[dict[str, object]]:
         with self._lock:
-            records = self._records(session_id)
-            return [
-                {key: deepcopy(value) for key, value in record.items() if key != "rows"}
-                for record in records.values()
-            ]
+            self._session_row(session_id)
+            rows = self._connection.execute(
+                "SELECT record FROM results WHERE session_id = ? ORDER BY seq", (session_id,)
+            ).fetchall()
+            records = [json.loads(row["record"]) for row in rows]
+            return [{key: value for key, value in record.items() if key != "rows"} for record in records]
 
     def get(self, session_id: str, result_id: str) -> dict[str, object]:
         with self._lock:
-            records = self._records(session_id)
-            if result_id not in records:
+            self._session_row(session_id)
+            row = self._connection.execute(
+                "SELECT record FROM results WHERE session_id = ? AND id = ?", (session_id, result_id)
+            ).fetchone()
+            if row is None:
                 raise KeyError(result_id)
-            return deepcopy(records[result_id])
+            return json.loads(row["record"])
 
-    def _session(self, session_id: str) -> dict[str, object]:
-        if session_id not in self._sessions:
+    def delete_result(self, session_id: str, result_id: str) -> bool:
+        with self._lock, self._connection:
+            self._session_row(session_id)
+            cursor = self._connection.execute(
+                "DELETE FROM results WHERE session_id = ? AND id = ?", (session_id, result_id)
+            )
+            return cursor.rowcount > 0
+
+    def _session_row(self, session_id: str) -> sqlite3.Row:
+        row = self._connection.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        if row is None:
             raise KeyError(session_id)
-        return self._sessions[session_id]
-
-    def _records(self, session_id: str) -> OrderedDict[str, dict[str, object]]:
-        records = self._session(session_id)["records"]
-        assert isinstance(records, OrderedDict)
-        return records
+        return row

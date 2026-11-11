@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from viqa.api.app import create_app
 from viqa.api.models import ModelRegistry
-from viqa.api.store import ResultStore
+from viqa.api.store import SessionStore
 from viqa.config import Settings
 from viqa.contracts import SQLCandidate
 from viqa.llm import FakeLLM
@@ -194,8 +194,8 @@ def test_models_include_hosting_default_and_self_hosted(workspace_client):
     assert models["local"]["hosting"] == "self_hosted"
 
 
-def test_result_store_tracks_and_drops_workspace_sessions():
-    store = ResultStore()
+def test_session_store_tracks_and_drops_workspace_sessions():
+    store = SessionStore(":memory:")
     first = store.create_session("ws_111111111111")
     second = store.create_session("olist")
     assert store.workspace_of(first) == "ws_111111111111"
@@ -203,3 +203,4 @@ def test_result_store_tracks_and_drops_workspace_sessions():
     assert not store.has_session(first) and store.has_session(second)
     with pytest.raises(KeyError):
         store.workspace_of(first)
+    store.close()
