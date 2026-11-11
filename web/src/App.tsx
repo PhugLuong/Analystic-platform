@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { workspaceIdentity } from "./api/identity";
-import { Cpu, LayoutDashboard, Loader2, PanelLeft } from "lucide-react";
+import { Cpu, LayoutDashboard, Loader2 } from "lucide-react";
 
 import { ApiError, api } from "./api/client";
 import type { ModelInfo, WorkspaceSchema } from "./api/types";
 import { postSSE } from "./api/sse";
 import { Assistant } from "./components/Assistant";
-import { DataFlow } from "./components/DataFlow";
 import { DataLoader } from "./components/DataLoader";
-import { MainPanel } from "./components/MainPanel";
+import { DataScreen } from "./components/DataScreen";
 import { NotesEditor } from "./components/NotesEditor";
 import { ProposalsPanel } from "./components/ProposalsPanel";
 import { Rail } from "./components/Rail";
@@ -102,10 +101,10 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
     dispatch(viewSource(name)); void loadPreview(name);
     window.location.hash = routeHref(sid ? { kind: "session", wid, sid, screen: "data" } : { kind: "workspace", wid, screen: "data" });
   };
-  const screenContent = screen === "data" ? <div className="data-screen">
-    <div className="screen-toolbar"><button className="icon-button" type="button" aria-label={flowOpen ? "Đóng luồng dữ liệu" : "Mở luồng dữ liệu"} title={flowOpen ? "Đóng luồng dữ liệu" : "Mở luồng dữ liệu"} onClick={() => { const open = !flowOpen; setFlowOpen(open); storageSet(localStorage, "viqa.flow-open", open ? "1" : ""); }}><PanelLeft size={18} strokeWidth={1.75} /></button></div>
-    <div className={flowOpen ? "data-layout flow-open" : "data-layout"}>{flowOpen && <DataFlow wid={wid} onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={(id) => void loadResult(id)} />}<MainPanel wid={wid} workspaceSchema={workspaceSchema} onResult={(id) => void loadResult(id)} /></div>
-  </div> : screen === "model" ? <main className="screen-content"><ScreenHead title="Model View" description="Quan hệ giữa các bảng trong workspace" /><RelationDiagram schema={workspaceSchema} onSelect={navigateToData} /></main>
+  const screenContent = screen === "data" ? <DataScreen wid={wid} workspaceSchema={workspaceSchema} flowOpen={flowOpen}
+    onFlowOpenChange={(open) => { setFlowOpen(open); storageSet(localStorage, "viqa.flow-open", open ? "1" : ""); }}
+    onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={(id) => void loadResult(id)} />
+    : screen === "model" ? <main className="screen-content"><ScreenHead title="Model View" description="Quan hệ giữa các bảng trong workspace" /><RelationDiagram schema={workspaceSchema} onSelect={navigateToData} /></main>
     : screen === "page" ? <main className="screen-content"><ScreenHead title="Page View" description="Tổng hợp các biểu đồ bạn đã thêm" /><div className="page-empty"><LayoutDashboard size={32} strokeWidth={1.75} aria-hidden /><p>Chưa có biểu đồ nào. Thêm biểu đồ từ tab Phân tích bằng nút ⊕.</p></div></main>
       : <main className="screen-content"><ScreenHead title="Tri thức" description="Ý nghĩa các trường và quy tắc nghiệp vụ của workspace" /><ProposalsPanel wid={wid} schema={workspaceSchema} onSchemaReload={reloadSchema} modelId={app.selectedModel || undefined} /><NotesEditor wid={wid} schema={workspaceSchema} onSchemaReload={reloadSchema} /></main>;
   return <div className={assistantVisible ? "app-shell" : "app-shell assistant-hidden"}>
