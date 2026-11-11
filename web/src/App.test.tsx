@@ -67,6 +67,30 @@ describe("App", () => {
     expect(fetchMock).toHaveBeenCalledTimes(calls);
   });
 
+  it("adds a stored result whose rows are not loaded yet as a chart card", async () => {
+    const summary: ResultRecord = { ...answer, rows: undefined };
+    const saved: unknown[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/health") return json({ status: "ok", dataset: "Olist", tables: 1, fake_llm: true });
+      if (url === "/api/workspaces/olist/schema") return json({ ...schema, workspace_id: "olist", readonly: true, edited: { tables: [], columns: [] } });
+      if (url === "/api/models") return json(models);
+      if (url === "/api/sessions?workspace_id=olist") return json([{ id: "s1", workspace_id: "olist", title: "Phiên", created_at: "", updated_at: "", result_count: 1 }]);
+      if (url === "/api/workspaces/olist/page" && init?.method === "PUT") { const body = JSON.parse(String(init.body)); saved.push(body); return json({ ...body, updated_at: "now", items: body.items.map((item: object) => ({ ...item, missing: false, result: answer })) }); }
+      if (url === "/api/workspaces/olist/page") return json({ title: "Page View", subtitle: "", items: [], updated_at: null });
+      if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
+      if (url === "/api/sessions/s1/results/kq_1") return json(answer);
+      if (url === "/api/sessions/s1/results") return json([summary]);
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    renderApp("#/w/olist/s/s1");
+    const add = await screen.findByRole("button", { name: "Thêm vào Page View" });
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect((saved[0] as { items: Array<{ kind: string }> }).items[0].kind).toBe("chart");
+  });
+
   it("disables unavailable models", async () => {
     mockApi(); renderApp();
     const option = await screen.findByRole("option", { name: /Offline.*Chưa cấu hình/ });
