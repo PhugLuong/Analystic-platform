@@ -8,9 +8,8 @@ import { postSSE } from "./api/sse";
 import { Assistant } from "./components/Assistant";
 import { DataLoader } from "./components/DataLoader";
 import { DataScreen } from "./components/DataScreen";
-import { NotesEditor } from "./components/NotesEditor";
+import { CatalogScreen } from "./components/CatalogScreen";
 import { PageScreen } from "./components/PageScreen";
-import { ProposalsPanel } from "./components/ProposalsPanel";
 import { Rail } from "./components/Rail";
 import { RelationDiagram } from "./components/RelationDiagram";
 import { TopBar } from "./components/TopBar";
@@ -110,7 +109,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
     onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={loadResult} />
     : screen === "model" ? <main className="screen-content"><ScreenHead title="Model View" description="Quan hệ giữa các bảng trong workspace" /><RelationDiagram schema={workspaceSchema} onSelect={navigateToData} /></main>
     : screen === "page" ? <PageScreen wid={wid} presenting={presenting} onExitPresenting={() => setPresenting(false)} loadError={pageLoadError} onRetry={() => void loadPage()} />
-      : <main className="screen-content"><ScreenHead title="Tri thức" description="Ý nghĩa các trường và quy tắc nghiệp vụ của workspace" /><ProposalsPanel wid={wid} schema={workspaceSchema} onSchemaReload={reloadSchema} modelId={app.selectedModel || undefined} /><NotesEditor wid={wid} schema={workspaceSchema} onSchemaReload={reloadSchema} /></main>;
+      : <CatalogScreen wid={wid} schema={workspaceSchema} onSchemaReload={reloadSchema} modelId={app.selectedModel || undefined} />;
   if (presenting && screen === "page") return <div className="presentation-shell">{screenContent}</div>;
   return <div className={assistantVisible ? "app-shell" : "app-shell assistant-hidden"}>
     <Rail wid={wid} sid={sid} screen={screen} />

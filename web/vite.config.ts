@@ -17,5 +17,7 @@ export default defineConfig({
     css: true,
     fileParallelism: false,
     maxWorkers: 1,
+    // Full-suite runs on a loaded machine pushed one App flow past the 5 s default (review T25e).
+    testTimeout: 15000,
   },
 });

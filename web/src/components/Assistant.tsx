@@ -4,7 +4,8 @@ import {
   Pencil, RotateCcw, Square, SquarePlus, Table2, TableProperties as TablePlus, TriangleAlert, X,
 } from "lucide-react";
 
-import type { ResultRecord } from "../api/types";
+import { api } from "../api/client";
+import type { KnowledgeItem, KnowledgeRef, ResultRecord } from "../api/types";
 import { answerText, pastSteps, type PastStep } from "../chat/steps";
 import { useAddToPage } from "../page/useAddToPage";
 import { useAppDispatch, useAppSelector } from "../store";
@@ -39,6 +40,37 @@ function StepList({ steps }: { steps: Step[] }) {
   </li>)}</ol>;
 }
 
+function KnowledgeChip({ item }: { item: KnowledgeRef }) {
+  const [open, setOpen] = useState(false); const [data, setData] = useState<KnowledgeItem | null>(null); const [failed, setFailed] = useState(false);
+  const root = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const key = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    const outside = (event: MouseEvent) => { if (root.current && !root.current.contains(event.target as Node)) setOpen(false); };
+    document.addEventListener("keydown", key); document.addEventListener("mousedown", outside);
+    return () => { document.removeEventListener("keydown", key); document.removeEventListener("mousedown", outside); };
+  }, [open]);
+  const toggle = () => {
+    if (open) { setOpen(false); return; }
+    setOpen(true);
+    if (data) return;
+    setFailed(false);
+    void api.knowledgeItem(item.id).then(setData).catch(() => setFailed(true));
+  };
+  return <span className="knowledge-chip-wrap" ref={root}>
+    <button type="button" className="knowledge-chip" aria-label={`Xem tri thức: ${item.title}`} aria-expanded={open} onClick={toggle}><i aria-hidden />{item.title}</button>
+    {open && <div className="knowledge-popover" role="dialog" aria-label={item.title}>
+      <button type="button" className="icon-button popover-close" aria-label="Đóng" title="Đóng" onClick={() => setOpen(false)}><X size={14} strokeWidth={1.75} /></button>
+      {failed ? <p className="field-error">Không tải được mục tri thức.</p> : !data ? <p className="muted">Đang tải…</p> : <>
+        <strong>{data.title}</strong>
+        <p className="popover-body">{data.body}</p>
+        {data.references && data.references.length > 0 && <ul className="knowledge-refs">{data.references.map((ref) => <li key={ref.url}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title}</a></li>)}</ul>}
+        <small className="popover-tag">Tri thức chung</small>
+      </>}
+    </div>}
+  </span>;
+}
+
 function ResultMessage({ record, selected, running, pageReady, added, onAsk, onEdit, onOpen, onAdd }: {
   record: ResultRecord;
   selected: boolean;
@@ -61,8 +93,9 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
     </button>
     {open && <StepList steps={steps} />}
     <button type="button" className={`answer-text${dangerous ? " error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>
-    {(record.knowledge_used?.length || record.tables_used.length > 0) && <div className="message-chips">
-      {record.knowledge_used?.map((item) => <span className="knowledge-chip" key={item}><i aria-hidden />{item}</span>)}
+    {(record.knowledge_refs?.length || record.knowledge_used?.length || record.tables_used.length > 0) && <div className="message-chips">
+      {record.knowledge_refs?.length ? record.knowledge_refs.map((item) => <KnowledgeChip key={item.id} item={item} />)
+        : record.knowledge_used?.map((item) => <span className="knowledge-chip" key={item}><i aria-hidden />{item}</span>)}
       {record.tables_used.map((name) => <button type="button" className="table-chip" key={name} aria-label={`Xem bảng ${name}`} onClick={() => dispatch(viewSource(name))}><Table2 size={12} strokeWidth={1.75} aria-hidden />{name}</button>)}
     </div>}
     <div className="message-actions">

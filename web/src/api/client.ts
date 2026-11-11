@@ -1,4 +1,4 @@
-import type { ApplyProposalsBody, HealthResponse, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ResultRecord, SchemaResponse, SessionSummary, WorkspaceSchema, WorkspaceSummary } from "./types";
+import type { ApplyProposalsBody, CatalogUploadResult, HealthResponse, KnowledgeItem, NotesBody, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, WorkspaceSchema, WorkspaceSummary } from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, public detail: string) { super(detail); }
@@ -40,6 +40,13 @@ export const api = {
   deleteSession: (sid: string) => request<void>(`/api/sessions/${encodeURIComponent(sid)}`, { method: "DELETE" }),
   results: (sid: string) => request<ResultRecord[]>(`/api/sessions/${encodeURIComponent(sid)}/results`),
   result: (sid: string, rid: string) => request<ResultRecord>(`/api/sessions/${encodeURIComponent(sid)}/results/${encodeURIComponent(rid)}`),
+  saveNotes: (wid: string, body: NotesBody) => request<unknown>(`/api/workspaces/${encodeURIComponent(wid)}/notes`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }),
+  uploadCatalog: (wid: string, file: File) => { const form = new FormData(); form.append("file", file); return request<CatalogUploadResult>(`/api/workspaces/${encodeURIComponent(wid)}/catalog`, { method: "POST", body: form }); },
+  uploadRules: (wid: string, file: File) => { const form = new FormData(); form.append("file", file); return request<RulesUploadResult>(`/api/workspaces/${encodeURIComponent(wid)}/rules`, { method: "POST", body: form }); },
+  knowledgeItem: (id: string) => request<KnowledgeItem>(`/api/knowledge/${id.split("/").map(encodeURIComponent).join("/")}`),
+  searchKnowledge: (query: string) => request<KnowledgeItem[]>(query.trim() ? `/api/knowledge/search?q=${encodeURIComponent(query.trim())}&k=20` : "/api/knowledge?tier=domain"),
   page: (wid: string) => request<PageView>(`/api/workspaces/${encodeURIComponent(wid)}/page`),
   savePage: (wid: string, body: PageViewInput) => request<PageView>(`/api/workspaces/${encodeURIComponent(wid)}/page`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),

@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { WorkspaceSchema } from "../api/types";
@@ -8,7 +7,6 @@ import { makeStore } from "../store";
 import { bootstrapped, workspaceChanged } from "../store/appSlice";
 import { DataFlow } from "./DataFlow";
 import { DataScreen } from "./DataScreen";
-import { NotesEditor } from "./NotesEditor";
 import { RelationDiagram } from "./RelationDiagram";
 import { TableView } from "./TableView";
 
@@ -90,46 +88,5 @@ describe("workspace panels", () => {
 
     expect(screen.queryByRole("button", { name: "Quan hệ" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mô tả & quy tắc" })).not.toBeInTheDocument();
-  });
-
-  it("sends only changed column notes and blocks rule 31", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(json(schema));
-    render(<NotesEditor wid="ws_x" schema={{ ...schema, conventions_vi: Array.from({ length: 30 }, (_, i) => `Quy tắc ${i}`) }} />);
-    fireEvent.change(screen.getByLabelText("Mô tả cột name"), { target: { value: "Tên mới" } });
-    fireEvent.click(screen.getByRole("button", { name: "Thêm quy tắc" }));
-    expect(screen.getByText("Tối đa 30 quy tắc")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
-    expect(body).toEqual({ tables: { orders: { columns: { name: "Tên mới" } } } });
-  });
-
-  it("reloads schema after saving and sends only the next change on a second save", async () => {
-    const firstSaved = {
-      ...schema,
-      edited: { tables: [], columns: ["orders.name"] },
-      tables: schema.tables.map((table) => table.name === "orders"
-        ? { ...table, columns: table.columns.map((column) => column.name === "name" ? { ...column, description_vi: "Tên mới" } : column) }
-        : table),
-    };
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({}));
-    function Harness() {
-      const [current, setCurrent] = React.useState(schema);
-      return <NotesEditor wid="ws_x" schema={current} onSchemaReload={async () => setCurrent(firstSaved)} />;
-    }
-    render(<Harness />);
-    fireEvent.change(screen.getByLabelText("Mô tả cột name"), { target: { value: "Tên mới" } });
-    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
-    expect(await screen.findByText("đã sửa")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Mô tả cột id"), { target: { value: "Mã mới" } });
-    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ tables: { orders: { columns: { id: "Mã mới" } } } });
-  });
-
-  it("keeps sample notes read-only", () => {
-    render(<NotesEditor wid="olist" schema={{ ...schema, readonly: true }} />);
-    expect(screen.getByText("Workspace mẫu — không sửa được")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 });

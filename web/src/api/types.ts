@@ -8,12 +8,17 @@ export interface Column {
   kind: ColumnKind;
   computed?: boolean;
   description_vi?: string;
+  source?: KnowledgeSource;
+  general_vi?: string;
 }
+
+export type KnowledgeSource = "workspace" | "ai" | "general" | "none";
 
 export interface TableSchema {
   name: string;
   row_count: number;
   description_vi: string;
+  source?: KnowledgeSource;
   primary_key: string[];
   columns: Column[];
 }
@@ -92,6 +97,7 @@ export interface ResultRecord {
   status: ResultStatus;
   tables_used: string[];
   knowledge_used?: string[];
+  knowledge_refs?: KnowledgeRef[];
   columns: Column[];
   rows?: unknown[][];
   row_count: number;
@@ -146,3 +152,10 @@ export interface PageCardInput {
 export interface PageCard extends PageCardInput { missing: boolean; result: ResultRecord | null }
 export interface PageView { title: string; subtitle: string; items: PageCard[]; updated_at: string | null }
 export interface PageViewInput { title: string; subtitle: string; items: PageCardInput[] }
+
+export interface KnowledgeRef { id: string; title: string }
+export interface KnowledgeReference { title: string; url: string; accessed?: string }
+export interface KnowledgeItem { id: string; title: string; body: string; tags: string[]; pack: string; references?: KnowledgeReference[] }
+export interface CatalogUploadResult { applied_tables: number; applied_columns: number; skipped: Array<{ row: number; reason: string }> }
+export interface RulesUploadResult { added: number; total: number }
+export interface NotesBody { tables?: Record<string, { description_vi?: string; columns?: Record<string, string> }>; conventions_vi?: string[] }

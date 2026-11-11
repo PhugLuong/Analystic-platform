@@ -229,7 +229,7 @@ describe("App", () => {
     renderApp("#/w/olist/s/new-session/catalog");
 
     expect(await screen.findByRole("heading", { name: "Tri thức" })).toBeInTheDocument();
-    expect(screen.getByText("Workspace mẫu — không sửa được")).toBeInTheDocument();
+    expect(screen.getByText("Workspace mẫu chỉ đọc.")).toBeInTheDocument();
     expect(document.querySelector(".assistant")).not.toBeInTheDocument();
   });
 
