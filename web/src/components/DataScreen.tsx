@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "vega";
-import { Check, Download, ImageDown, Loader2, MessageSquare, NotebookText, PanelLeft, Plus, SquarePlus, Table2 } from "lucide-react";
+import { Check, Download, ImageDown, Loader2, MessageSquare, NotebookText, PanelLeft, Plus, SquarePlus, Table2, X } from "lucide-react";
 
-import { api } from "../api/client";
 import type { ResultRecord, WorkspaceSchema } from "../api/types";
 import { buildSpec } from "../chart/buildSpec";
 import { defaultEncoding } from "../chart/defaultEncoding";
 import { downloadCsv } from "../csv";
 import { formatNumber } from "../format";
 import { useAppDispatch, useAppSelector } from "../store";
-import { encodingChanged, pageLoaded, viewResult, viewSource } from "../store/appSlice";
-import { cardFor, hasResult, toInput } from "../page/pageOps";
+import { encodingChanged, viewResult, viewSource } from "../store/appSlice";
+import { useAddToPage } from "../page/useAddToPage";
 import { Card } from "./Card";
 import { DataFlow } from "./DataFlow";
 import { ResultBody } from "./MainPanel";
@@ -29,7 +28,8 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
   onResult: (id: string) => ResultRecord | void | Promise<ResultRecord | void>;
 }) {
   const dispatch = useAppDispatch();
-  const { ask, encodings, page, session, view, workspace } = useAppSelector((state) => state.app);
+  const { ask, encodings, session, view, workspace } = useAppSelector((state) => state.app);
+  const pageActions = useAddToPage(wid, onResult);
   const [requestedResults] = useState(() => new Set<string>());
   const viewKey = view.kind === "result" ? `result:${view.id}` : `source:${view.table}`; const running = ask.status === "running";
   const [tabState, setTabState] = useState<TabState>(() => ({ tab: running || view.kind === "result" ? "analysis" : "data", viewKey, running }));
@@ -44,16 +44,6 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
   const selectedName = view.kind === "source" ? view.table : workspaceSchema.tables[0]?.name;
   const selectedTable = workspaceSchema.tables.find((table) => table.name === selectedName) ?? workspaceSchema.tables[0];
   const selectTable = (name: string) => { dispatch(viewSource(name)); onSource(name); };
-  const addToPage = async (record: ResultRecord, selectedEncoding: ReturnType<typeof defaultEncoding>) => {
-    const loaded = record.rows === undefined ? await onResult(record.id) : undefined;
-    const source = loaded && "id" in loaded ? loaded : record;
-    const encoding = record.rows === undefined ? defaultEncoding(source.columns, source.rows ?? [], source.ordered) : selectedEncoding;
-    const prior = page ?? { title: "Page View", subtitle: "", items: [], updated_at: null };
-    const input = cardFor(session.sid, source, encoding);
-    const next = { ...prior, items: [...prior.items, { ...input, missing: false, result: source }] };
-    dispatch(pageLoaded(next));
-    try { dispatch(pageLoaded(await api.savePage(wid, toInput(next)))); } catch { dispatch(pageLoaded(prior)); }
-  };
   return <div className="data-screen">
     <div className="screen-toolbar">
       <button className="icon-button" type="button" aria-label={flowOpen ? "Đóng luồng dữ liệu" : "Mở luồng dữ liệu"} title={flowOpen ? "Đóng luồng dữ liệu" : "Mở luồng dữ liệu"} onClick={() => onFlowOpenChange(!flowOpen)}><PanelLeft size={18} strokeWidth={1.75} /></button>
@@ -75,12 +65,13 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
             <TableView wid={wid} table={selectedTable} />
           </Card> : <p className="data-empty">Workspace chưa có bảng.</p>}
         </div> : <div className="analysis-tab">
+          {pageActions.error && <div className="notice error">{pageActions.error}<button className="icon-button" type="button" aria-label="Đóng" title="Đóng" onClick={pageActions.clearError}><X size={14} strokeWidth={1.75} /></button></div>}
           {session.results.map((summary) => {
             const record = session.records[summary.id] ?? summary;
             return <AnalysisBlock key={summary.id} sid={session.sid} record={record}
               selected={view.kind === "result" && view.id === record.id} encoding={encodings[record.id] ?? defaultEncoding(record.columns, record.rows ?? [], record.ordered)}
               requested={requestedResults} onResult={onResult} onSelect={(id) => dispatch(viewResult(id))}
-              added={hasResult(page, session.sid, record.id)} onAdd={addToPage}
+              pageReady={pageActions.ready} added={pageActions.added(session.sid, record.id)} onAdd={pageActions.add}
               onEncoding={(id, encoding) => dispatch(encodingChanged({ id, encoding }))} />;
           })}
           {ask.status === "running" && <article className="analysis-block analysis-pending"><p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{ask.question}</p><Card title={ask.question}><div className="skeleton" aria-label="Đang xử lý"><div /><div /><div /></div></Card></article>}
@@ -91,7 +82,7 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
   </div>;
 }
 
-function AnalysisBlock({ sid, record, selected, encoding, requested, added, onResult, onSelect, onEncoding, onAdd }: {
+function AnalysisBlock({ sid, record, selected, encoding, requested, pageReady, added, onResult, onSelect, onEncoding, onAdd }: {
   sid: string;
   record: ResultRecord;
   selected: boolean;
@@ -100,6 +91,7 @@ function AnalysisBlock({ sid, record, selected, encoding, requested, added, onRe
   onResult: (id: string) => ResultRecord | void | Promise<ResultRecord | void>;
   onSelect: (id: string) => void;
   onEncoding: (id: string, encoding: ReturnType<typeof defaultEncoding>) => void;
+  pageReady: boolean;
   added: boolean;
   onAdd: (record: ResultRecord, encoding: ReturnType<typeof defaultEncoding>) => Promise<void>;
 }) {
@@ -124,7 +116,7 @@ function AnalysisBlock({ sid, record, selected, encoding, requested, added, onRe
   const actions = <>
     {spec && <button className="icon-button" type="button" aria-label="Tải PNG" title="Tải PNG" onClick={() => void png()}><ImageDown size={15} strokeWidth={1.75} /></button>}
     <button className="icon-button" type="button" aria-label="Tải CSV" title="Tải CSV" onClick={() => downloadCsv(record.id, record.columns.map((column) => column.name), rows)}><Download size={15} strokeWidth={1.75} /></button>
-    {record.status === "ok" && <button className="icon-button" type="button" aria-label={added ? "Đã có trên Page View" : "Thêm vào Page View"} title={added ? "Đã có trên Page View" : "Thêm vào Page View"} disabled={added} onClick={() => void onAdd(record, encoding)}>{added ? <Check size={15} strokeWidth={1.75} /> : <SquarePlus size={15} strokeWidth={1.75} />}</button>}
+    {record.status === "ok" && <button className="icon-button" type="button" aria-label={added ? "Đã có trên Page View" : "Thêm vào Page View"} title={added ? "Đã có trên Page View" : pageReady ? "Thêm vào Page View" : "Đang tải Page View…"} disabled={added || !pageReady} onClick={() => void onAdd(record, encoding)}>{added ? <Check size={15} strokeWidth={1.75} /> : <SquarePlus size={15} strokeWidth={1.75} />}</button>}
   </>;
   return <article className="analysis-block" id={`block-${record.id}`} ref={articleRef}>
     <p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{record.question}</p>

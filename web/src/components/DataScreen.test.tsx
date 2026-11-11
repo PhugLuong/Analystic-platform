@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResultRecord, WorkspaceSchema } from "../api/types";
 import { makeStore } from "../store";
 import { bootstrapped, pageLoaded, questionStarted, sessionLoaded, viewResult, workspaceChanged } from "../store/appSlice";
-import { api } from "../api/client";
+import { ApiError, api } from "../api/client";
 import { DataScreen } from "./DataScreen";
 
 vi.mock("vega-embed", () => ({ default: vi.fn(async () => ({ view: { toImageURL: vi.fn(async () => "data:image/png;base64,x"), finalize: vi.fn() } })) }));
@@ -163,6 +163,34 @@ describe("DataScreen", () => {
     await waitFor(() => expect(vi.mocked(api.savePage).mock.calls.at(-1)?.[1].items.map((item) => item.id)[0]).toBe("old"));
     expect(vi.mocked(api.savePage).mock.calls.at(-1)?.[1].items.at(-1)).toMatchObject({ result_id: "kq_1", session_id: "s1" });
     expect(await screen.findByRole("button", { name: "Đã có trên Page View" })).toBeDisabled();
+  });
+
+  it("disables Page View actions until the page has loaded without saving", async () => {
+    const savePage = vi.spyOn(api, "savePage");
+    const { store } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [result()] }));
+    fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
+
+    const add = await screen.findByRole("button", { name: "Thêm vào Page View" });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute("title", "Đang tải Page View…");
+    fireEvent.click(add);
+    expect(savePage).not.toHaveBeenCalled();
+  });
+
+  it("restores Page View and dismisses the server detail when saving fails", async () => {
+    vi.spyOn(api, "savePage").mockRejectedValue(new ApiError(400, "Thẻ không hợp lệ"));
+    const prior = { title: "Trang", subtitle: "", updated_at: null, items: [{ id: "old", kind: "note" as const, width: 6 as const, text: "Cũ", missing: false, result: null }] };
+    const { store } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [result()] }));
+    store.dispatch(pageLoaded(prior));
+    fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Thêm vào Page View" }));
+
+    expect(await screen.findByText("Thẻ không hợp lệ")).toBeInTheDocument();
+    expect(store.getState().app.page).toEqual(prior);
+    fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+    expect(screen.queryByText("Thẻ không hợp lệ")).not.toBeInTheDocument();
   });
 
   it("does not offer Page View actions for failed results", async () => {
