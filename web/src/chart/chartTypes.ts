@@ -1,0 +1,106 @@
+import {
+  ChartArea,
+  ChartBarBig,
+  ChartBarStacked,
+  ChartColumnBig,
+  ChartColumnStacked,
+  ChartLine,
+  ChartNoAxesColumn,
+  ChartPie,
+  ChartScatter,
+  Grid3x3,
+  Hash,
+  SquareSplitVertical,
+  Table,
+  type LucideIcon,
+} from "lucide-react";
+
+import type { Column, ColumnKind } from "../api/types";
+
+export type ChartKind = "barV" | "barH" | "stackedBar" | "groupedBar" | "line" | "area" | "scatter"
+  | "pie" | "heatmap" | "histogram" | "boxplot" | "kpi" | "table";
+export type Channel = "x" | "y" | "color" | "size";
+export type Aggregate = "none" | "sum" | "mean" | "count" | "min" | "max";
+export interface ChannelField { field: string; aggregate: Aggregate }
+export interface ChartEncoding { chartKind: ChartKind; channels: Partial<Record<Channel, ChannelField>>; ordered: boolean }
+
+interface ChartType {
+  label: string;
+  icon: LucideIcon;
+  required: Partial<Record<Channel, ColumnKind[]>>;
+  optional: Partial<Record<Channel, ColumnKind[]>>;
+}
+
+const types = (required: ChartType["required"], optional: ChartType["optional"] = {}) => ({ required, optional });
+
+export const CHART_TYPES: Record<ChartKind, ChartType> = {
+  barV: { label: "Cột đứng", icon: ChartColumnBig, ...types({ x: ["str", "time", "bool"], y: ["num"] }, { color: ["str", "bool"] }) },
+  barH: { label: "Cột ngang", icon: ChartBarBig, ...types({ x: ["num"], y: ["str", "bool"] }, { color: ["str", "bool"] }) },
+  stackedBar: { label: "Cột chồng", icon: ChartColumnStacked, ...types({ x: ["str", "time"], y: ["num"], color: ["str", "bool"] }) },
+  groupedBar: { label: "Cột nhóm", icon: ChartBarStacked, ...types({ x: ["str", "time"], y: ["num"], color: ["str", "bool"] }) },
+  line: { label: "Đường", icon: ChartLine, ...types({ x: ["time", "num", "str"], y: ["num"] }, { color: ["str", "bool"] }) },
+  area: { label: "Miền", icon: ChartArea, ...types({ x: ["time", "num"], y: ["num"] }, { color: ["str", "bool"] }) },
+  scatter: { label: "Phân tán", icon: ChartScatter, ...types({ x: ["num"], y: ["num"] }, { color: ["str", "bool"], size: ["num"] }) },
+  pie: { label: "Tròn", icon: ChartPie, ...types({ y: ["num"], color: ["str", "bool"] }) },
+  heatmap: { label: "Nhiệt", icon: Grid3x3, ...types({ x: ["str", "time"], y: ["str"], color: ["num"] }) },
+  histogram: { label: "Phân bố", icon: ChartNoAxesColumn, ...types({ x: ["num"] }) },
+  boxplot: { label: "Hộp", icon: SquareSplitVertical, ...types({ y: ["num"] }, { x: ["str", "bool"] }) },
+  kpi: { label: "Chỉ số", icon: Hash, ...types({ y: ["num"] }) },
+  table: { label: "Chỉ bảng", icon: Table, ...types({}) },
+};
+
+const buildReasons: Record<ChartKind, string> = {
+  barV: "Cần ít nhất 1 cột phân loại và 1 cột số",
+  barH: "Cần ít nhất 1 cột số và 1 cột phân loại",
+  stackedBar: "Cần cột phân loại, cột số và cột màu",
+  groupedBar: "Cần cột phân loại, cột số và cột màu",
+  line: "Cần cột trục x và 1 cột số",
+  area: "Cần cột thời gian hoặc số cho trục x và 1 cột số khác",
+  scatter: "Cần ít nhất 2 cột số",
+  pie: "Cần 1 cột số và 1 cột phân loại",
+  heatmap: "Cần 2 cột phân loại và 1 cột số",
+  histogram: "Cần ít nhất 1 cột số",
+  boxplot: "Cần ít nhất 1 cột số",
+  kpi: "Cần ít nhất 1 cột số",
+  table: "",
+};
+
+export function chartChannels(kind: ChartKind): Channel[] {
+  const config = CHART_TYPES[kind];
+  return [...Object.keys(config.required), ...Object.keys(config.optional)] as Channel[];
+}
+
+export function accepts(kind: ChartKind, channel: Channel, column: Column): boolean {
+  const accepted = CHART_TYPES[kind].required[channel] ?? CHART_TYPES[kind].optional[channel];
+  return accepted?.includes(column.kind) ?? false;
+}
+
+export function canBuild(kind: ChartKind, columns: Column[]): { ok: true } | { ok: false; reason: string } {
+  const required = Object.entries(CHART_TYPES[kind].required) as Array<[Channel, ColumnKind[]]>;
+  const match = (index: number, used: Set<string>): boolean => {
+    if (index === required.length) return true;
+    const [channel, kinds] = required[index];
+    return columns.some((column) => !used.has(column.name) && kinds.includes(column.kind)
+      && accepts(kind, channel, column) && match(index + 1, new Set([...used, column.name])));
+  };
+  return match(0, new Set()) ? { ok: true } : { ok: false, reason: buildReasons[kind] };
+}
+
+export function switchKind(encoding: ChartEncoding, kind: ChartKind, columns: Column[]): ChartEncoding {
+  const channels: ChartEncoding["channels"] = {};
+  const available = chartChannels(kind);
+  for (const [channel, value] of Object.entries(encoding.channels) as Array<[Channel, ChannelField]>) {
+    const column = columns.find((item) => item.name === value.field);
+    if (available.includes(channel) && column && accepts(kind, channel, column)) channels[channel] = value;
+  }
+  const used = new Set(Object.values(channels).map((value) => value.field));
+  for (const channel of Object.keys(CHART_TYPES[kind].required) as Channel[]) {
+    if (channels[channel]) continue;
+    const column = columns.find((item) => !used.has(item.name) && accepts(kind, channel, item));
+    if (column) {
+      channels[channel] = { field: column.name, aggregate: "none" };
+      used.add(column.name);
+    }
+  }
+  return { chartKind: kind, channels, ordered: encoding.ordered };
+}
