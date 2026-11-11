@@ -223,4 +223,14 @@ describe("DataScreen", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
     expect(screen.queryByRole("button", { name: "Thêm vào Page View" })).not.toBeInTheDocument();
   });
+
+  it("shows a data description document without chart or Page View actions (T21b)", async () => {
+    const { store } = setup();
+    const document = { summary: ["Dữ liệu gồm 1 bảng."], tables: [], relations: [], issues: [], conventions: [] };
+    store.dispatch(sessionLoaded({ sid: "s1", results: [result({ sql: null, question_type: "describe", document })] }));
+    fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
+    expect(await screen.findByText("Dữ liệu gồm 1 bảng.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm vào Page View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tùy chỉnh biểu đồ" })).not.toBeInTheDocument();
+  });
 });

@@ -87,9 +87,14 @@ const slice = createSlice({
           state.ask.steps.push({
             id: "plan",
             label: data.intent ? `Lập kế hoạch — ${clip(data.intent)}` : "Lập kế hoạch",
-            detail: ({ single_value: "một giá trị", list: "danh sách", ranking: "xếp hạng", trend: "xu hướng", comparison: "so sánh", other: "khác" } as Record<string, string>)[String(data.answer_shape)] ?? "khác",
+            detail: ({ describe: "mô tả dữ liệu", report: "báo cáo", out_of_scope: "ngoài phạm vi" } as Record<string, string>)[String(data.question_type)]
+              ?? ({ single_value: "một giá trị", list: "danh sách", ranking: "xếp hạng", trend: "xu hướng", comparison: "so sánh", other: "khác" } as Record<string, string>)[String(data.answer_shape)] ?? "khác",
             status: "done",
           });
+          break;
+        case "document":
+          doneRunning(state.ask.steps);
+          state.ask.steps.push({ id: "document", label: "Lập tài liệu mô tả", detail: `${(data.tables as unknown[] | undefined)?.length ?? 0} bảng · ${String(data.issues ?? 0)} vấn đề`, status: "done" });
           break;
         case "sql":
           doneRunning(state.ask.steps);

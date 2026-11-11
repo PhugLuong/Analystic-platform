@@ -80,7 +80,28 @@ export interface Attempt {
 
 export type ResultStatus = "ok" | "empty" | "error" | "blocked" | "out_of_scope";
 
+export type QuestionType = "describe" | "analyze" | "report" | "out_of_scope";
+
+export interface ColumnProfile {
+  name: string; duckdb_type: string; kind: string; meaning: string;
+  meaning_source: "workspace" | "general" | "none"; is_key: boolean; null_count: number; null_pct: number;
+  distinct_count: number; min: string | null; max: string | null; mean: number | null;
+  outlier_count: number | null; outlier_bounds: number[] | null; outliers_below: number; outliers_above: number;
+  top_values: string[];
+}
+
+export interface TableProfile {
+  name: string; description: string; row_count: number; primary_key: string[];
+  duplicate_rows: number; duplicate_keys: number; columns: ColumnProfile[];
+}
+
+export interface DataDocument {
+  summary: string[]; tables: TableProfile[]; relations: string[]; issues: string[]; conventions: string[];
+}
+
 export interface AnalysisPlan {
+  question_type?: QuestionType;
+  suggestions?: string[];
   in_scope: boolean;
   scope_reason: string;
   intent: string;
@@ -89,6 +110,8 @@ export interface AnalysisPlan {
 }
 
 export interface ResultRecord {
+  question_type?: QuestionType;
+  document?: DataDocument | null;
   id: string;
   parent_id: string | null;
   question: string;
@@ -126,7 +149,7 @@ export interface HealthResponse {
   fake_llm: boolean;
 }
 
-export type SSEEventName = "schema" | "knowledge" | "plan" | "sql" | "repair" | "result" | "error" | "answer" | "end" | (string & {});
+export type SSEEventName = "schema" | "knowledge" | "plan" | "document" | "sql" | "repair" | "result" | "error" | "answer" | "end" | (string & {});
 export interface SSEMessage<T = Record<string, unknown>> { event: SSEEventName; data: T }
 
 export interface Proposals {

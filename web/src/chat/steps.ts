@@ -24,7 +24,9 @@ export function pastSteps(record: ResultRecord): PastStep[] {
       status: attempt.error ? "error" : repaired ? "warning" : "done",
     });
   });
-  if (record.status === "ok" || record.status === "empty") {
+  if (record.document) {
+    steps.push({ label: "Lập tài liệu mô tả", detail: `${record.document.tables.length} bảng · ${record.document.issues.length} vấn đề`, status: "done" });
+  } else if (record.status === "ok" || record.status === "empty") {
     steps.push({ label: "Thực thi", detail: `${record.row_count} dòng`, status: "done" });
   }
   return steps;
@@ -32,7 +34,12 @@ export function pastSteps(record: ResultRecord): PastStep[] {
 
 export function answerText(record: ResultRecord): string {
   switch (record.status) {
-    case "ok": return `Kết quả ${record.id}: ${record.row_count} dòng × ${record.columns.length} cột.`;
+    case "ok":
+      if (record.question_type === "describe" && record.document) {
+        const issues = record.document.issues.length;
+        return `Tài liệu mô tả ${record.document.tables.length} bảng: ${issues ? `${issues} vấn đề chất lượng` : "không phát hiện vấn đề chất lượng"}.`;
+      }
+      return `Kết quả ${record.id}: ${record.row_count} dòng × ${record.columns.length} cột.`;
     case "empty": return "Truy vấn chạy được nhưng không có dòng nào.";
     case "blocked": return "Câu lệnh bị chặn: chỉ cho phép truy vấn đọc dữ liệu.";
     case "out_of_scope": return record.plan?.scope_reason || "Câu hỏi nằm ngoài phạm vi dữ liệu.";

@@ -93,6 +93,9 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
     </button>
     {open && <StepList steps={steps} />}
     <button type="button" className={`answer-text${dangerous ? " error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>
+    {record.status === "out_of_scope" && record.plan?.suggestions?.length ? <div className="suggestion-chips">
+      {record.plan.suggestions.map((text) => <button type="button" key={text} disabled={running} onClick={() => onAsk(text)}>{text}</button>)}
+    </div> : null}
     {(record.knowledge_refs?.length || record.knowledge_used?.length || record.tables_used.length > 0) && <div className="message-chips">
       {record.knowledge_refs?.length ? record.knowledge_refs.map((item) => <KnowledgeChip key={item.id} item={item} />)
         : record.knowledge_used?.map((item) => <span className="knowledge-chip" key={item}><i aria-hidden />{item}</span>)}
@@ -103,7 +106,7 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
       <button type="button" aria-label="Sao chép câu hỏi" title="Sao chép câu hỏi" onClick={() => void navigator.clipboard?.writeText(record.question)}><Copy size={14} strokeWidth={1.75} /></button>
       <button type="button" aria-label="Sửa câu hỏi" title="Sửa câu hỏi" onClick={() => onEdit(record.question)}><Pencil size={14} strokeWidth={1.75} /></button>
       <button type="button" aria-label="Hỏi lại" title="Hỏi lại" disabled={running} onClick={() => onAsk(record.question, record.parent_id ?? undefined)}><RotateCcw size={14} strokeWidth={1.75} /></button>
-      {record.status === "ok" && <button type="button" aria-label={added ? "Đã có trên Page View" : "Thêm vào Page View"} title={added ? "Đã có trên Page View" : pageReady ? "Thêm vào Page View" : "Đang tải Page View…"} disabled={added || !pageReady} onClick={() => void onAdd(record)}>{added ? <Check size={14} strokeWidth={1.75} /> : <SquarePlus size={14} strokeWidth={1.75} />}</button>}
+      {record.status === "ok" && !record.document && <button type="button" aria-label={added ? "Đã có trên Page View" : "Thêm vào Page View"} title={added ? "Đã có trên Page View" : pageReady ? "Thêm vào Page View" : "Đang tải Page View…"} disabled={added || !pageReady} onClick={() => void onAdd(record)}>{added ? <Check size={14} strokeWidth={1.75} /> : <SquarePlus size={14} strokeWidth={1.75} />}</button>}
     </div>
   </article>;
 }

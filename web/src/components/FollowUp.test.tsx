@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -136,6 +136,27 @@ describe("Assistant conversation", () => {
     fireEvent.change(screen.getByLabelText("Mô hình"), { target: { value: "local" } });
     expect(store.getState().app.selectedModel).toBe("local");
     expect(screen.getByRole("option", { name: /Offline.*Chưa cấu hình/ })).toBeDisabled();
+  });
+
+  it("asks the suggestion text without a parent id and disables chips while running", () => {
+    const outOfScope = { ...result, id: "kq_9", question: "Thời tiết?", status: "out_of_scope" as const, plan: { in_scope: false, scope_reason: "Ngoài", intent: "", answer_shape: "other" as const, tables: [], suggestions: ["Số đơn theo tháng?"] } };
+    const onAsk = vi.fn();
+    renderAssistant(assistantStore([outOfScope]), { onAsk });
+    fireEvent.click(screen.getByRole("button", { name: "Số đơn theo tháng?" }));
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    expect(onAsk).toHaveBeenCalledWith("Số đơn theo tháng?");
+    expect(onAsk.mock.calls[0]).toHaveLength(1);
+    cleanup();
+    const store = assistantStore([outOfScope]);
+    store.dispatch(questionStarted("Đang hỏi"));
+    renderAssistant(store);
+    expect(screen.getByRole("button", { name: "Số đơn theo tháng?" })).toBeDisabled();
+  });
+
+  it("hides Add to Page View for describe records", () => {
+    const described = { ...result, id: "kq_d", question_type: "describe" as const, document: { summary: [], issues: [], relations: [], conventions: [], tables: [] } };
+    renderAssistant(assistantStore([described]));
+    expect(screen.queryByRole("button", { name: "Thêm vào Page View" })).not.toBeInTheDocument();
   });
 
   it("keeps the App free of the old model row", () => {

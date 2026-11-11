@@ -125,7 +125,7 @@ function AnalysisBlock({ sid, record, selected, encoding, requested, pageReady, 
   const actions = <>
     {spec && <button className="icon-button" type="button" aria-label="Tải PNG" title="Tải PNG" onClick={() => void png()}><ImageDown size={15} strokeWidth={1.75} /></button>}
     <button className="icon-button" type="button" aria-label="Tải CSV" title="Tải CSV" onClick={() => downloadCsv(record.id, record.columns.map((column) => column.name), rows)}><Download size={15} strokeWidth={1.75} /></button>
-    {record.status === "ok" && <button className="icon-button" type="button" aria-label={added ? "Đã có trên Page View" : "Thêm vào Page View"} title={added ? "Đã có trên Page View" : pageReady ? "Thêm vào Page View" : "Đang tải Page View…"} disabled={added || !pageReady} onClick={() => void onAdd(record, encoding)}>{added ? <Check size={15} strokeWidth={1.75} /> : <SquarePlus size={15} strokeWidth={1.75} />}</button>}
+    {record.status === "ok" && !record.document && <button className="icon-button" type="button" aria-label={added ? "Đã có trên Page View" : "Thêm vào Page View"} title={added ? "Đã có trên Page View" : pageReady ? "Thêm vào Page View" : "Đang tải Page View…"} disabled={added || !pageReady} onClick={() => void onAdd(record, encoding)}>{added ? <Check size={15} strokeWidth={1.75} /> : <SquarePlus size={15} strokeWidth={1.75} />}</button>}
   </>;
   return <article className="analysis-block" id={`block-${record.id}`} ref={articleRef}>
     <p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{record.question}</p>

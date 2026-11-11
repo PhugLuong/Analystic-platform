@@ -32,6 +32,18 @@ describe("ask reducer", () => {
     expect(state.ask.retryable).toBe(true);
   });
 
+  it("shows the question type in the plan step and adds a document step", () => {
+    let state = appReducer(undefined, questionStarted("Mô tả dữ liệu"));
+    state = appReducer(state, eventReceived({ event: "plan", data: { intent: "", answer_shape: "other", question_type: "describe" } }));
+    state = appReducer(state, eventReceived({ event: "document", data: { tables: ["a", "b"], issues: 3 } }));
+    expect(state.ask.steps[0]).toMatchObject({ label: "Lập kế hoạch", detail: "mô tả dữ liệu" });
+    expect(state.ask.steps[1]).toEqual({ id: "document", label: "Lập tài liệu mô tả", detail: "2 bảng · 3 vấn đề", status: "done" });
+    for (const [type, detail] of [["report", "báo cáo"], ["out_of_scope", "ngoài phạm vi"], ["analyze", "danh sách"]] as const) {
+      const next = appReducer(appReducer(undefined, questionStarted("q")), eventReceived({ event: "plan", data: { answer_shape: "list", question_type: type } }));
+      expect(next.ask.steps[0].detail).toBe(detail);
+    }
+  });
+
   it("builds ordered steps and a repair step from SSE", () => {
     let state = appReducer(undefined, questionStarted("Số đơn?"));
     for (const [event, data] of [

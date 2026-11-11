@@ -6,6 +6,7 @@ import { buildSpec } from "../chart/buildSpec";
 import type { ChartEncoding } from "../chart/defaultEncoding";
 import { displayValue } from "../format";
 import { ChartView } from "./ChartView";
+import { DataDocumentView } from "./DataDocumentView";
 import { EncodingShelf } from "./EncodingShelf";
 import { KindIcon } from "./KindIcon";
 
@@ -20,7 +21,8 @@ export function ResultBody({ sid, record, encoding, onEncoding, showEncoding, on
 }) {
   const [tab, setTab] = useState<"table" | "sql">("table"); const [page, setPage] = useState(0);
   const rows = useMemo(() => record.rows ?? [], [record.rows]); const spec = useMemo(() => buildSpec(encoding, record.columns, rows), [encoding, record.columns, rows]);
-  if (record.status !== "ok") return <StatusCard status={record.status} error={record.error} sql={record.sql} scopeReason={record.plan?.scope_reason} />;
+  if (record.status !== "ok") return <StatusCard status={record.status} error={record.error} sql={record.sql} scopeReason={record.plan?.scope_reason} suggestions={record.plan?.suggestions} />;
+  if (record.document) return <DataDocumentView document={record.document} />;
   return <>
     {record.warnings.map((warning) => <p className="notice warning" key={warning}>{warning}</p>)}
     {showEncoding ? <EncodingShelf sid={sid} rid={record.id} columns={record.columns} rows={rows} encoding={encoding} onChange={onEncoding} />
@@ -41,7 +43,7 @@ export function SqlView({ record }: { record: import("../api/types").ResultRecor
   return <div className="sql-view"><button className="icon-button" type="button" aria-label="Sao chép" title="Sao chép" onClick={() => void navigator.clipboard?.writeText(record.sql ?? "")}><Copy size={14} strokeWidth={1.75} /></button>{attempts.map((attempt, index) => <div key={index}><h4>Lần thử {index + 1} · {attempt.stage}</h4><pre>{attempt.sql}</pre>{attempt.error && <p className="sql-error">{attempt.error}</p>}</div>)}</div>;
 }
 
-export function StatusCard({ status, error, sql, scopeReason }: { status: import("../api/types").ResultStatus; error: string | null; sql: string | null; scopeReason?: string }) {
+export function StatusCard({ status, error, sql, scopeReason, suggestions }: { status: import("../api/types").ResultStatus; error: string | null; sql: string | null; scopeReason?: string; suggestions?: string[] }) {
   const message = status === "blocked" ? "Câu lệnh bị chặn: chỉ cho phép truy vấn đọc dữ liệu" : status === "empty" ? "Truy vấn chạy được nhưng không có dòng nào" : status === "out_of_scope" ? "Câu hỏi nằm ngoài phạm vi dữ liệu" : error || "Không thể hoàn tất câu hỏi";
-  return <section className={`status-card ${status}`}><h2>{message}</h2>{status === "out_of_scope" && <><p>{scopeReason}</p><p>Hệ thống chỉ trả lời từ dữ liệu bán hàng Olist (đơn, khách, sản phẩm, người bán, thanh toán, đánh giá)</p></>}{sql && <pre>{sql}</pre>}{status === "error" && <p>Thử diễn đạt lại câu hỏi cụ thể hơn</p>}</section>;
+  return <section className={`status-card ${status}`}><h2>{message}</h2>{status === "out_of_scope" && <><p>{scopeReason}</p><p>Hệ thống chỉ trả lời từ các bảng trong workspace này.</p>{suggestions && suggestions.length > 0 && <><h3 className="section-label">Bạn có thể hỏi:</h3><ul>{suggestions.map((item) => <li key={item}>{item}</li>)}</ul></>}</>}{sql && <pre>{sql}</pre>}{status === "error" && <p>Thử diễn đạt lại câu hỏi cụ thể hơn</p>}</section>;
 }

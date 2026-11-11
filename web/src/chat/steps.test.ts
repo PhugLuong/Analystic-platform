@@ -40,6 +40,30 @@ describe("pastSteps", () => {
   });
 });
 
+const documentOf = (issues: string[]) => ({
+  summary: [], relations: [], conventions: [], issues,
+  tables: [
+    { name: "a", description: "", row_count: 1, primary_key: [], duplicate_rows: 0, duplicate_keys: 0, columns: [] },
+    { name: "b", description: "", row_count: 1, primary_key: [], duplicate_rows: 0, duplicate_keys: 0, columns: [] },
+  ],
+});
+
+describe("describe records", () => {
+  const described = (issues: string[]) => record({ question_type: "describe", document: documentOf(issues), sql: null, attempts: [], rows: [], row_count: 0 });
+
+  it("adds the document step and never the execution step", () => {
+    const steps = pastSteps(described(["x", "y", "z"]));
+    expect(steps.map((step) => step.label)).toContain("Lập tài liệu mô tả");
+    expect(steps.map((step) => step.label)).not.toContain("Thực thi");
+    expect(steps.find((step) => step.label === "Lập tài liệu mô tả")?.detail).toBe("2 bảng · 3 vấn đề");
+  });
+
+  it("summarizes the document, with and without issues", () => {
+    expect(answerText(described(["x", "y", "z"]))).toBe("Tài liệu mô tả 2 bảng: 3 vấn đề chất lượng.");
+    expect(answerText(described([]))).toBe("Tài liệu mô tả 2 bảng: không phát hiện vấn đề chất lượng.");
+  });
+});
+
 describe("answerText", () => {
   it.each([
     [record(), "Kết quả kq_7: 1 dòng × 1 cột."],
