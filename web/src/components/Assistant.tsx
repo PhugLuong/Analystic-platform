@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   ArrowUp, AtSign, Check, ChevronRight, CircleAlert, Copy, Eye, ListChecks, Loader2,
-  Pencil, RotateCcw, Square, Table2, TableProperties as TablePlus, TriangleAlert, X,
+  Pencil, RotateCcw, Square, SquarePlus, Table2, TableProperties as TablePlus, TriangleAlert, X,
 } from "lucide-react";
 
+import { api } from "../api/client";
 import type { ResultRecord } from "../api/types";
+import { defaultEncoding } from "../chart/defaultEncoding";
 import { answerText, pastSteps, type PastStep } from "../chat/steps";
+import { cardFor, hasResult, toInput } from "../page/pageOps";
 import { useAppDispatch, useAppSelector } from "../store";
-import { modelSelected, viewResult, viewSource, type AskStep } from "../store/appSlice";
+import { modelSelected, pageLoaded, viewResult, viewSource, type AskStep } from "../store/appSlice";
 
 export const SAMPLES = [
   "10 danh mục sản phẩm có doanh thu cao nhất năm 2017",
@@ -21,7 +24,7 @@ type Props = {
   onAsk: (question: string, parentId?: string) => void;
   onStop: () => void;
   onRetry: () => void;
-  onResult: (id: string) => void;
+  onResult: (id: string) => ResultRecord | void | Promise<ResultRecord | void>;
 };
 
 function StepIcon({ status }: { status: Step["status"] }) {
@@ -38,13 +41,15 @@ function StepList({ steps }: { steps: Step[] }) {
   </li>)}</ol>;
 }
 
-function ResultMessage({ record, selected, running, onAsk, onEdit, onOpen }: {
+function ResultMessage({ record, selected, running, added, onAsk, onEdit, onOpen, onAdd }: {
   record: ResultRecord;
   selected: boolean;
   running: boolean;
   onAsk: Props["onAsk"];
   onEdit: (question: string) => void;
   onOpen: (id: string) => void;
+  added: boolean;
+  onAdd: (record: ResultRecord) => Promise<void>;
 }) {
   const dispatch = useAppDispatch();
   const [open, setOpen] = useState(false);
@@ -66,13 +71,14 @@ function ResultMessage({ record, selected, running, onAsk, onEdit, onOpen }: {
       <button type="button" aria-label="Sao chép câu hỏi" title="Sao chép câu hỏi" onClick={() => void navigator.clipboard?.writeText(record.question)}><Copy size={14} strokeWidth={1.75} /></button>
       <button type="button" aria-label="Sửa câu hỏi" title="Sửa câu hỏi" onClick={() => onEdit(record.question)}><Pencil size={14} strokeWidth={1.75} /></button>
       <button type="button" aria-label="Hỏi lại" title="Hỏi lại" disabled={running} onClick={() => onAsk(record.question, record.parent_id ?? undefined)}><RotateCcw size={14} strokeWidth={1.75} /></button>
+      {record.status === "ok" && <button type="button" aria-label={added ? "Đã có trên Page View" : "Thêm vào Page View"} title={added ? "Đã có trên Page View" : "Thêm vào Page View"} disabled={added} onClick={() => void onAdd(record)}>{added ? <Check size={14} strokeWidth={1.75} /> : <SquarePlus size={14} strokeWidth={1.75} />}</button>}
     </div>
   </article>;
 }
 
 export function Assistant({ onAsk, onStop, onRetry, onResult }: Props) {
   const dispatch = useAppDispatch();
-  const { ask, view, session, workspace, schema, models, selectedModel } = useAppSelector((state) => state.app);
+  const { ask, encodings, page, view, session, workspace, schema, models, selectedModel } = useAppSelector((state) => state.app);
   const viewed = view.kind === "result" ? session.records[view.id] : undefined;
   const [question, setQuestion] = useState("");
   const [dismissedParent, setDismissedParent] = useState("");
@@ -109,6 +115,17 @@ export function Assistant({ onAsk, onStop, onRetry, onResult }: Props) {
     setMentionOpen(false);
     textarea.current?.focus();
   };
+  const addToPage = async (record: ResultRecord) => {
+    const loaded = record.rows === undefined ? await onResult(record.id) : undefined;
+    const source = loaded && "id" in loaded ? loaded : record;
+    const encoding = encodings[record.id] ?? defaultEncoding(source.columns, source.rows ?? [], source.ordered);
+    const prior = page ?? { title: "Page View", subtitle: "", items: [], updated_at: null };
+    const input = cardFor(session.sid, source, encoding);
+    const next = { ...prior, items: [...prior.items, { ...input, missing: false, result: source }] };
+    dispatch(pageLoaded(next));
+    if (!workspace) return;
+    try { dispatch(pageLoaded(await api.savePage(workspace.id, toInput(next)))); } catch { dispatch(pageLoaded(prior)); }
+  };
 
   const empty = session.results.length === 0 && !running;
   return <aside className="assistant">
@@ -116,7 +133,7 @@ export function Assistant({ onAsk, onStop, onRetry, onResult }: Props) {
       <h2>Trợ lý</h2>
       <div className="message-list">
         {session.results.map((record) => <ResultMessage key={record.id} record={record} selected={view.kind === "result" && view.id === record.id}
-          running={running} onAsk={onAsk} onEdit={edit} onOpen={openResult} />)}
+          running={running} added={hasResult(page, session.sid, record.id)} onAsk={onAsk} onEdit={edit} onOpen={openResult} onAdd={addToPage} />)}
         {running && <div className="live-message"><div className="question-bubble">{ask.question}</div><StepList steps={ask.steps} /></div>}
         {ask.stopped && <div className="notice">Đã dừng</div>}
         {ask.error && !ask.stopped && <div className="notice error"><CircleAlert size={16} strokeWidth={1.75} aria-hidden />{ask.error}{ask.retryable && <button type="button" onClick={onRetry}><RotateCcw size={14} strokeWidth={1.75} aria-hidden />Thử lại</button>}</div>}

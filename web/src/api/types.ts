@@ -1,3 +1,5 @@
+import type { ChartEncoding } from "../chart/chartTypes";
+
 export type ColumnKind = "num" | "str" | "time" | "bool";
 
 export interface Column {
@@ -130,3 +132,17 @@ export interface Proposals {
 }
 
 export interface ApplyProposalsBody { tables: string[]; columns: string[]; conventions: number[] }
+
+export type PageKind = "kpi" | "chart" | "table" | "note";
+export interface PageCardInput {
+  id: string;
+  kind: PageKind;
+  width: 2 | 3 | 6;
+  session_id?: string;
+  result_id?: string;
+  encoding?: ChartEncoding;
+  text?: string;
+}
+export interface PageCard extends PageCardInput { missing: boolean; result: ResultRecord | null }
+export interface PageView { title: string; subtitle: string; items: PageCard[]; updated_at: string | null }
+export interface PageViewInput { title: string; subtitle: string; items: PageCardInput[] }

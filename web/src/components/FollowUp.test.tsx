@@ -1,11 +1,12 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ResultRecord } from "../api/types";
 import { makeStore } from "../store";
-import { bootstrapped, eventReceived, questionStarted, sessionLoaded, viewResult, workspaceChanged } from "../store/appSlice";
+import { bootstrapped, eventReceived, pageLoaded, questionStarted, sessionLoaded, viewResult, workspaceChanged } from "../store/appSlice";
+import { api } from "../api/client";
 import { Assistant } from "./Assistant";
 import { DataFlow } from "./DataFlow";
 import appSource from "../App.tsx?raw";
@@ -108,6 +109,18 @@ describe("Assistant conversation", () => {
 
   it("keeps the App free of the old model row", () => {
     expect(appSource).not.toContain("model-row");
+  });
+
+  it("adds a successful result last, disables an existing result, and omits failed results", async () => {
+    vi.spyOn(api, "savePage").mockImplementation(async (_wid, body) => ({ ...body, updated_at: "now", items: body.items.map((item) => ({ ...item, missing: false, result: null })) }));
+    const failed = { ...result, id: "kq_bad", status: "error" as const, error: "Hỏng" };
+    const store = assistantStore([result, failed]);
+    store.dispatch(pageLoaded({ title: "Trang", subtitle: "", updated_at: null, items: [{ id: "old", kind: "note", width: 6, text: "Cũ", missing: false, result: null }] }));
+    renderAssistant(store);
+    expect(screen.getAllByRole("button", { name: "Thêm vào Page View" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Thêm vào Page View" }));
+    await waitFor(() => expect(vi.mocked(api.savePage).mock.calls.at(-1)?.[1].items.at(-1)).toMatchObject({ result_id: "kq_1", session_id: "sid" }));
+    expect(await screen.findByRole("button", { name: "Đã có trên Page View" })).toBeDisabled();
   });
 });
 
