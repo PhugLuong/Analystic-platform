@@ -1,7 +1,18 @@
 import type { Column } from "../api/types";
-import type { ChartEncoding } from "./defaultEncoding";
+import type { ChartEncoding, ChannelField } from "./chartTypes";
 
-type VegaField = { field: string; type: string; title?: string; sort?: string | null; format?: string; timeUnit?: string };
+type VegaField = {
+  field?: string;
+  type: string;
+  title?: string;
+  sort?: string | null;
+  format?: string;
+  timeUnit?: string;
+  aggregate?: string;
+  bin?: { maxbins: number };
+  stack?: "zero";
+  scale?: { range: string };
+};
 export interface VegaLiteSpec {
   $schema: string;
   autosize: { type: "fit"; contains: "padding" };
@@ -9,16 +20,23 @@ export interface VegaLiteSpec {
   height: number;
   data: { values: Array<Record<string, unknown>> };
   mark: { type: string; tooltip: boolean; cornerRadiusEnd?: number; strokeWidth?: number; point?: boolean };
-  encoding: { x?: VegaField; y?: VegaField; theta?: VegaField; color?: VegaField; tooltip: VegaField[] };
+  encoding: { x?: VegaField; y?: VegaField; theta?: VegaField; color?: VegaField; size?: VegaField; xOffset?: VegaField; tooltip: VegaField[] };
 }
 
-function field(name: string, columns: Column[]): VegaField {
-  const column = columns.find((item) => item.name === name);
+function field(value: ChannelField, columns: Column[], extra: Partial<VegaField> = {}): VegaField {
+  const column = columns.find((item) => item.name === value.field);
   const type = column?.kind === "num" ? "quantitative" : column?.kind === "time" ? "temporal" : "nominal";
   const integerTypes = new Set(["TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT"]);
   const normalizedType = column?.duckdb_type.toUpperCase().replace(/\bUNSIGNED\b/g, "").replace(/\s+/g, "") ?? "";
   const format = column?.kind === "num" ? integerTypes.has(normalizedType) ? ",d" : ",.2f" : undefined;
-  return { field: name, type, title: name, ...(format ? { format } : {}) };
+  return {
+    field: value.field,
+    type,
+    title: value.field,
+    ...(format ? { format } : {}),
+    ...(value.aggregate !== "none" ? { aggregate: value.aggregate } : {}),
+    ...extra,
+  };
 }
 
 function usesMonthlyAxis(name: string, columns: Column[], rows: unknown[][]): boolean {
@@ -33,45 +51,84 @@ function usesMonthlyAxis(name: string, columns: Column[], rows: unknown[][]): bo
   });
 }
 
-function axisField(name: string, columns: Column[], rows: unknown[][]): VegaField {
-  const value = field(name, columns);
-  return value.type === "temporal" && usesMonthlyAxis(name, columns, rows)
-    ? { ...value, timeUnit: "yearmonth", format: "%m/%Y" }
-    : value;
+function axisField(value: ChannelField, columns: Column[], rows: unknown[][]): VegaField {
+  const result = field(value, columns);
+  return result.type === "temporal" && usesMonthlyAxis(value.field, columns, rows)
+    ? { ...result, timeUnit: "yearmonth", format: "%m/%Y" }
+    : result;
+}
+
+export function limitCategories(rows: unknown[][], columns: Column[], category: string, value: string): unknown[][] {
+  const categoryIndex = columns.findIndex((column) => column.name === category);
+  const valueIndex = columns.findIndex((column) => column.name === value);
+  if (categoryIndex < 0 || valueIndex < 0) return rows;
+  const totals = new Map<unknown, { total: number; row: unknown[] }>();
+  for (const row of rows) {
+    const key = row[categoryIndex];
+    const current = totals.get(key);
+    if (current) current.total += Number(row[valueIndex]) || 0;
+    else totals.set(key, { total: Number(row[valueIndex]) || 0, row: [...row] });
+  }
+  if (totals.size <= 8) return rows;
+  const ranked = [...totals.entries()].sort((left, right) => right[1].total - left[1].total);
+  const kept = ranked.slice(0, 7).map(([, item]) => Object.assign([...item.row], { [valueIndex]: item.total }));
+  const other = [...ranked[7][1].row];
+  other[categoryIndex] = "Khác";
+  other[valueIndex] = ranked.slice(7).reduce((sum, [, item]) => sum + item.total, 0);
+  return [...kept, other];
 }
 
 export function buildSpec(encoding: ChartEncoding, columns: Column[], rows: unknown[][]): VegaLiteSpec | null {
-  if (encoding.chartKind === "table" || encoding.chartKind === "kpi" || !encoding.x || !encoding.y) return null;
-  const values = rows.map((row) => Object.fromEntries(columns.map((column, index) => [column.name, row[index]])));
-  const used = [...new Set([encoding.x, encoding.y, encoding.color].filter((value): value is string => Boolean(value)))];
+  if (encoding.chartKind === "table" || encoding.chartKind === "kpi") return null;
+  const { x, y, color, size } = encoding.channels;
+  let sourceRows = rows;
+  if (encoding.chartKind === "pie" && color && y) sourceRows = limitCategories(rows, columns, color.field, y.field);
+  const values = sourceRows.map((row) => Object.fromEntries(columns.map((column, index) => [column.name, row[index]])));
+  const used = [...new Map(Object.values(encoding.channels).map((value) => [value.field, value])).values()];
+  const base = {
+    $schema: "https://vega.github.io/schema/vega-lite/v6.json",
+    autosize: { type: "fit" as const, contains: "padding" as const },
+    width: "container" as const,
+    height: encoding.chartKind === "barH" ? Math.max(200, rows.length * 22) : 300,
+    data: { values },
+  };
+  const tooltip = used.map((value) => field(value, columns));
   if (encoding.chartKind === "pie") {
-    const valueName = [encoding.x, encoding.y].find((name) => columns.find((column) => column.name === name)?.kind === "num");
-    const labelName = encoding.color ?? [encoding.x, encoding.y].find((name) => columns.find((column) => column.name === name)?.kind !== "num");
-    if (!valueName || !labelName) return null;
+    if (!y || !color) return null;
+    return { ...base, mark: { type: "arc", tooltip: true }, encoding: { theta: field(y, columns), color: field(color, columns), tooltip } };
+  }
+  if (encoding.chartKind === "histogram") {
+    if (!x) return null;
     return {
-      $schema: "https://vega.github.io/schema/vega-lite/v6.json", autosize: { type: "fit", contains: "padding" }, width: "container", height: 300,
-      data: { values }, mark: { type: "arc", tooltip: true },
-      encoding: { theta: field(valueName, columns), color: field(labelName, columns), tooltip: used.map((name) => field(name, columns)) },
+      ...base,
+      mark: { type: "bar", tooltip: true, cornerRadiusEnd: 2 },
+      encoding: { x: field(x, columns, { bin: { maxbins: 20 } }), y: { type: "quantitative", aggregate: "count", title: "Đếm" }, tooltip },
     };
   }
-  const horizontal = encoding.chartKind === "barH";
-  const x = axisField(encoding.x, columns, rows);
-  const y = axisField(encoding.y, columns, rows);
-  (horizontal ? y : x).sort = encoding.ordered ? null : horizontal ? "-x" : "-y";
+  if (!x && encoding.chartKind !== "boxplot") return null;
+  if (!y) return null;
+  const xField = x ? axisField(x, columns, rows) : undefined;
+  const yField = axisField(y, columns, rows);
+  if (encoding.chartKind === "barH" && yField) yField.sort = encoding.ordered ? null : "-x";
+  else if (xField && ["barV", "stackedBar", "groupedBar"].includes(encoding.chartKind)) xField.sort = encoding.ordered ? null : "-y";
+  if (encoding.chartKind === "stackedBar" || (encoding.chartKind === "area" && color)) yField.stack = "zero";
+  const mark = encoding.chartKind === "line"
+    ? { type: "line", tooltip: true, strokeWidth: 2, point: false }
+    : encoding.chartKind === "area" ? { type: "area", tooltip: true }
+      : encoding.chartKind === "scatter" ? { type: "point", tooltip: true }
+        : encoding.chartKind === "heatmap" ? { type: "rect", tooltip: true }
+          : encoding.chartKind === "boxplot" ? { type: "boxplot", tooltip: true }
+            : { type: "bar", tooltip: true, cornerRadiusEnd: 2 };
   return {
-    $schema: "https://vega.github.io/schema/vega-lite/v6.json",
-    autosize: { type: "fit", contains: "padding" },
-    width: "container",
-    height: horizontal ? Math.max(200, rows.length * 22) : 300,
-    data: { values },
-    mark: encoding.chartKind === "line"
-      ? { type: "line", tooltip: true, strokeWidth: 2, point: false }
-      : { type: "bar", tooltip: true, cornerRadiusEnd: 2 },
+    ...base,
+    mark,
     encoding: {
-      x,
-      y,
-      ...(encoding.color ? { color: field(encoding.color, columns) } : {}),
-      tooltip: used.map((name) => field(name, columns)),
+      ...(xField ? { x: xField } : {}),
+      y: yField,
+      ...(color ? { color: field(color, columns, encoding.chartKind === "heatmap" ? { scale: { range: "heatmap" } } : {}) } : {}),
+      ...(size ? { size: field(size, columns) } : {}),
+      ...(encoding.chartKind === "groupedBar" && color ? { xOffset: field(color, columns) } : {}),
+      tooltip,
     },
   };
 }
