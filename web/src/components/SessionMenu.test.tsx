@@ -42,3 +42,12 @@ it("creates, renames and deletes the open session", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Xóa phiên" }));
   await waitFor(() => expect(window.location.hash).toBe("#/w/ws/s/s1"));
 });
+
+it("preserves the page screen when selecting another session", () => {
+  render(<SessionMenu wid="ws" sid="s2" screen="page" sessions={sessions} />);
+
+  fireEvent.click(screen.getByRole("button", { name: /Phiên hiện tại/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Phiên trước/ }));
+
+  expect(window.location.hash).toBe("#/w/ws/s/s1/page");
+});

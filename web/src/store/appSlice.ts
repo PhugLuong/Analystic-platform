@@ -75,6 +75,10 @@ const slice = createSlice({
           doneRunning(state.ask.steps);
           state.ask.steps.push({ id: "schema", label: "Ngữ cảnh lược đồ", detail: `${(data.tables as unknown[] | undefined)?.length ?? 0} bảng`, status: "done" });
           break;
+        case "knowledge":
+          doneRunning(state.ask.steps);
+          state.ask.steps.push({ id: "knowledge", label: "Tìm tri thức", detail: `${(data.items as unknown[] | undefined)?.length ?? 0} mục`, status: "done" });
+          break;
         case "plan":
           doneRunning(state.ask.steps);
           state.ask.steps.push({

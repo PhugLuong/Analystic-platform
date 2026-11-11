@@ -3,9 +3,10 @@ import { Check, ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { api } from "../api/client";
 import type { SessionSummary } from "../api/types";
+import { routeHref, type Screen } from "../routing";
 
-function sessionHref(wid: string, sid: string) {
-  return `#/w/${encodeURIComponent(wid)}/s/${encodeURIComponent(sid)}`;
+function sessionHref(wid: string, sid: string, screen: Screen = "data") {
+  return routeHref({ kind: "session", wid, sid, screen });
 }
 
 function updatedLabel(value: string) {
@@ -15,7 +16,7 @@ function updatedLabel(value: string) {
   return new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(value));
 }
 
-export function SessionMenu({ wid, sid, sessions: initial }: { wid: string; sid: string; sessions: SessionSummary[] }) {
+export function SessionMenu({ wid, sid, screen, sessions: initial }: { wid: string; sid: string; screen?: Screen; sessions: SessionSummary[] }) {
   const [sessions, setSessions] = useState(initial);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -25,7 +26,7 @@ export function SessionMenu({ wid, sid, sessions: initial }: { wid: string; sid:
   const create = async () => {
     const created = await api.createSession(wid);
     setOpen(false);
-    window.location.hash = sessionHref(wid, created.session_id);
+    window.location.hash = sessionHref(wid, created.session_id, screen);
   };
   const rename = async () => {
     const value = title.trim();
@@ -39,7 +40,7 @@ export function SessionMenu({ wid, sid, sessions: initial }: { wid: string; sid:
     await api.deleteSession(current.id);
     const remaining = sessions.filter((session) => session.id !== current.id);
     setSessions(remaining); setOpen(false);
-    if (remaining[0]) window.location.hash = sessionHref(wid, remaining[0].id);
+    if (remaining[0]) window.location.hash = sessionHref(wid, remaining[0].id, screen);
     else await create();
   };
 
@@ -49,7 +50,7 @@ export function SessionMenu({ wid, sid, sessions: initial }: { wid: string; sid:
       <span>{current?.title ?? "Phiên mới"}</span><ChevronDown size={16} strokeWidth={1.75} aria-hidden />
     </button>
     {open && <div className="session-menu">
-      <div className="session-list">{sessions.map((session) => <button type="button" key={session.id} className={session.id === sid ? "active" : ""} onClick={() => { window.location.hash = sessionHref(wid, session.id); setOpen(false); }}>
+      <div className="session-list">{sessions.map((session) => <button type="button" key={session.id} className={session.id === sid ? "active" : ""} onClick={() => { window.location.hash = sessionHref(wid, session.id, screen); setOpen(false); }}>
         <span><strong>{session.title}</strong><small>{session.result_count} kết quả · {updatedLabel(session.updated_at)}</small></span>
         {session.id === sid && <Check size={14} strokeWidth={1.75} aria-hidden />}
       </button>)}</div>

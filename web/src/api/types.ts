@@ -89,6 +89,7 @@ export interface ResultRecord {
   created_at: string;
   status: ResultStatus;
   tables_used: string[];
+  knowledge_used?: string[];
   columns: Column[];
   rows?: unknown[][];
   row_count: number;
@@ -117,7 +118,7 @@ export interface HealthResponse {
   fake_llm: boolean;
 }
 
-export type SSEEventName = "schema" | "plan" | "sql" | "repair" | "result" | "error" | "answer" | "end" | (string & {});
+export type SSEEventName = "schema" | "knowledge" | "plan" | "sql" | "repair" | "result" | "error" | "answer" | "end" | (string & {});
 export interface SSEMessage<T = Record<string, unknown>> { event: SSEEventName; data: T }
 
 export interface Proposals {

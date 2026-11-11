@@ -1,29 +1,52 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
-import { expect, it, vi } from "vitest";
+import type { ComponentProps } from "react";
+import { describe, expect, it, vi } from "vitest";
 
 import type { ResultRecord } from "../api/types";
 import { makeStore } from "../store";
-import { sessionLoaded, viewResult } from "../store/appSlice";
+import { bootstrapped, eventReceived, questionStarted, sessionLoaded, viewResult, workspaceChanged } from "../store/appSlice";
 import { Assistant } from "./Assistant";
 import { DataFlow } from "./DataFlow";
+import appSource from "../App.tsx?raw";
 
 const result: ResultRecord = {
   id: "kq_1", parent_id: null, question: "Liệt kê sản phẩm", model_id: "fake", created_at: "",
   status: "ok", tables_used: ["products"], columns: [], rows: [], row_count: 3, truncated: false,
   ordered: false, sql: "SELECT * FROM products", attempts: [], error: null, plan: null, warnings: [],
-  timings_ms: {}, usage: {},
+  timings_ms: {}, usage: {}, knowledge_used: ["Quy ước sản phẩm"],
 };
 
-it("sends the selected successful result as parent until the follow-up chip is removed", () => {
+function assistantStore(results: ResultRecord[] = [result]) {
   const store = makeStore();
-  store.dispatch(sessionLoaded({ sid: "sid", results: [result] }));
+  store.dispatch(workspaceChanged({ id: "olist", name: "Olist", origin: "sample" }));
+  store.dispatch(bootstrapped({
+    health: { status: "ok", dataset: "olist", tables: 1, fake_llm: true },
+    schema: { dataset: "olist", conventions_vi: [], foreign_keys: [], tables: [{ name: "products", row_count: 3, description_vi: "", primary_key: [], columns: [] }] },
+    models: [
+      { id: "fake", label: "Fake", available: true, default: true },
+      { id: "local", label: "Local", available: true, default: false },
+      { id: "offline", label: "Offline", available: false, default: false },
+    ],
+  }));
+  store.dispatch(sessionLoaded({ sid: "sid", results }));
+  return store;
+}
+
+function renderAssistant(store = assistantStore(), props: Partial<ComponentProps<typeof Assistant>> = {}) {
+  const values = { onAsk: vi.fn(), onStop: vi.fn(), onRetry: vi.fn(), onResult: vi.fn(), ...props };
+  render(<Provider store={store}><Assistant {...values} /></Provider>);
+  return { store, ...values };
+}
+
+it("sends the selected successful result as parent until the follow-up chip is removed", () => {
+  const store = assistantStore();
   store.dispatch(viewResult("kq_1"));
   const onAsk = vi.fn();
-  render(<Provider store={store}><Assistant onAsk={onAsk} onStop={vi.fn()} onRetry={vi.fn()} /></Provider>);
+  renderAssistant(store, { onAsk });
 
   expect(screen.getByText("Hỏi tiếp từ kq_1")).toBeInTheDocument();
-  expect(screen.getByPlaceholderText("Hỏi tiếp về kết quả này…")).toBeInTheDocument();
+  expect(screen.getByPlaceholderText("Hỏi về dữ liệu…")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Câu hỏi tiếp theo"), { target: { value: "Chỉ lấy 3 dòng" } });
   fireEvent.click(screen.getByRole("button", { name: "Hỏi" }));
   expect(onAsk).toHaveBeenLastCalledWith("Chỉ lấy 3 dòng", "kq_1");
@@ -32,6 +55,60 @@ it("sends the selected successful result as parent until the follow-up chip is r
   fireEvent.change(screen.getByLabelText("Câu hỏi tiếp theo"), { target: { value: "Câu hỏi mới" } });
   fireEvent.click(screen.getByRole("button", { name: "Hỏi" }));
   expect(onAsk).toHaveBeenLastCalledWith("Câu hỏi mới", undefined);
+});
+
+describe("Assistant conversation", () => {
+  const child = { ...result, id: "kq_2", parent_id: "kq_1", question: "Chỉ lấy ba dòng", knowledge_used: ["Giới hạn kết quả"] };
+
+  it("renders result messages in order with collapsed steps and knowledge/table chips", () => {
+    const store = assistantStore([result, child]);
+    const view = renderAssistant(store);
+    const messages = [...document.querySelectorAll(".chat-message")];
+
+    expect(messages.map((node) => within(node as HTMLElement).getByTestId("question-bubble").textContent)).toEqual([result.question, child.question]);
+    const toggles = screen.getAllByRole("button", { name: /Đã chạy \d+ bước/ });
+    expect(toggles[0]).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggles[0]);
+    expect(toggles[0]).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Ngữ cảnh lược đồ")).toBeInTheDocument();
+    expect(screen.getByText("Quy ước sản phẩm")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Xem bảng products" })).toHaveLength(2);
+    expect(view.store.getState().app.session.results).toHaveLength(2);
+  });
+
+  it("edits, asks again with parent_id, and opens a result", () => {
+    const store = assistantStore([result, child]);
+    const onAsk = vi.fn(); const onResult = vi.fn();
+    renderAssistant(store, { onAsk, onResult });
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Sửa câu hỏi" })[0]);
+    expect(screen.getByPlaceholderText("Hỏi về dữ liệu…")).toHaveValue(result.question);
+    fireEvent.click(screen.getAllByRole("button", { name: "Hỏi lại" })[1]);
+    expect(onAsk).toHaveBeenCalledWith(child.question, "kq_1");
+    fireEvent.click(screen.getAllByRole("button", { name: "Xem kết quả" })[0]);
+    expect(onResult).toHaveBeenCalledWith("kq_1");
+    expect(store.getState().app.view).toEqual({ kind: "result", id: "kq_1" });
+  });
+
+  it("shows live steps expanded, inserts a table mention, and selects a model", () => {
+    const store = assistantStore([]);
+    store.dispatch(questionStarted("Đang hỏi"));
+    store.dispatch(eventReceived({ event: "schema", data: { tables: ["products"] } }));
+    renderAssistant(store);
+
+    expect(screen.getByText("Đang hỏi")).toBeInTheDocument();
+    expect(screen.getByText("Ngữ cảnh lược đồ")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Chèn tên bảng" }));
+    fireEvent.click(screen.getByRole("button", { name: "products" }));
+    expect(screen.getByPlaceholderText("Hỏi về dữ liệu…")).toHaveValue("@products ");
+    fireEvent.change(screen.getByLabelText("Mô hình"), { target: { value: "local" } });
+    expect(store.getState().app.selectedModel).toBe("local");
+    expect(screen.getByRole("option", { name: /Offline.*Chưa cấu hình/ })).toBeDisabled();
+  });
+
+  it("keeps the App free of the old model row", () => {
+    expect(appSource).not.toContain("model-row");
+  });
 });
 
 it("renders follow-up results directly after their parent as a nested tree", () => {
