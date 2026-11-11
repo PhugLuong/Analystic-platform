@@ -22,7 +22,15 @@ export function toInput(page: PageView): PageViewInput {
   return {
     title: page.title,
     subtitle: page.subtitle,
-    items: page.items.map(({ missing: _missing, result: _result, ...item }) => item),
+    items: page.items.map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      width: item.width,
+      ...(item.session_id !== undefined ? { session_id: item.session_id } : {}),
+      ...(item.result_id !== undefined ? { result_id: item.result_id } : {}),
+      ...(item.encoding !== undefined ? { encoding: item.encoding } : {}),
+      ...(item.text !== undefined ? { text: item.text } : {}),
+    })),
   };
 }
 

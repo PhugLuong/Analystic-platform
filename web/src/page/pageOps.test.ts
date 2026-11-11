@@ -29,8 +29,8 @@ describe("pageOps", () => {
 
   it("does not move beyond either boundary", () => {
     const items = [
-      { id: "a", kind: "note" as const, width: 6 as const, text: "A" },
-      { id: "b", kind: "note" as const, width: 6 as const, text: "B" },
+      { id: "a", kind: "note" as const, width: 6 as const, text: "A", missing: false, result: null },
+      { id: "b", kind: "note" as const, width: 6 as const, text: "B", missing: false, result: null },
     ];
     expect(move(items, "a", -1)).toBe(items);
     expect(move(items, "b", 1)).toBe(items);

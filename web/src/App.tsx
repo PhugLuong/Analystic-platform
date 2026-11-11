@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { workspaceIdentity } from "./api/identity";
-import { LayoutDashboard, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 import { ApiError, api } from "./api/client";
 import type { ModelInfo, WorkspaceSchema } from "./api/types";
@@ -9,6 +9,7 @@ import { Assistant } from "./components/Assistant";
 import { DataLoader } from "./components/DataLoader";
 import { DataScreen } from "./components/DataScreen";
 import { NotesEditor } from "./components/NotesEditor";
+import { PageScreen } from "./components/PageScreen";
 import { ProposalsPanel } from "./components/ProposalsPanel";
 import { Rail } from "./components/Rail";
 import { RelationDiagram } from "./components/RelationDiagram";
@@ -16,7 +17,7 @@ import { TopBar } from "./components/TopBar";
 import { WorkspaceList } from "./components/WorkspaceList";
 import { parseRoute, routeHref, type Route, type Screen } from "./routing";
 import { useAppDispatch, useAppSelector } from "./store";
-import { bootstrapped, eventReceived, modelSelected, previewLoaded, questionFailed, questionStarted, questionStopped, resultLoaded, sessionLoaded, viewSource, workspaceChanged } from "./store/appSlice";
+import { bootstrapped, eventReceived, modelSelected, pageLoaded, previewLoaded, questionFailed, questionStarted, questionStopped, resultLoaded, sessionLoaded, viewSource, workspaceChanged } from "./store/appSlice";
 
 function storageGet(storage: Storage, key: string): string { try { return storage.getItem(key) ?? ""; } catch { return ""; } }
 function storageSet(storage: Storage, key: string, value: string): void { try { storage.setItem(key, value); } catch { /* private mode */ } }
@@ -59,10 +60,12 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   const [workspaceSchema, setWorkspaceSchema] = useState<WorkspaceSchema | null>(null); const [ready, setReady] = useState(false);
   const [assistantHidden, setAssistantHidden] = useState(() => storageGet(localStorage, "viqa.assistant-hidden") === "1");
   const [flowOpen, setFlowOpen] = useState(() => storageGet(localStorage, "viqa.flow-open") === "1");
+  const [presenting, setPresenting] = useState(false); const [pageLoadError, setPageLoadError] = useState("");
   const [initialScreen] = useState(screen);
   const controller = useRef<AbortController | null>(null); const lastQuestion = useRef("");
   const loadPreview = useCallback(async (name: string) => { try { dispatch(previewLoaded(await api.workspacePreview(wid, name))); } catch { /* table remains selectable */ } }, [dispatch, wid]);
-  const loadResult = useCallback(async (id: string) => { if (!app.session.sid || app.session.records[id]?.rows) return; try { dispatch(resultLoaded(await api.result(app.session.sid, id))); } catch { /* summary remains visible */ } }, [app.session.records, app.session.sid, dispatch]);
+  const loadResult = useCallback(async (id: string) => { if (!app.session.sid) return; if (app.session.records[id]?.rows) return app.session.records[id]; try { const value = await api.result(app.session.sid, id); dispatch(resultLoaded(value)); return value; } catch { return undefined; } }, [app.session.records, app.session.sid, dispatch]);
+  const loadPage = useCallback(async () => { setPageLoadError(""); try { dispatch(pageLoaded(await api.page(wid))); } catch (error) { setPageLoadError(error instanceof ApiError ? error.detail : error instanceof Error ? error.message : "Không thể tải Page View"); } }, [dispatch, wid]);
   const reloadSchema = useCallback(async () => { const value = await api.workspaceSchema(wid); setWorkspaceSchema(value); dispatch(bootstrapped({ health: app.health ?? { status: "ok", dataset: value.dataset, tables: value.tables.length, fake_llm: false }, schema: value, models: app.models })); }, [app.health, app.models, dispatch, wid]);
   useEffect(() => {
     let active = true;
@@ -72,6 +75,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
         if (!active) return;
         const identity = workspaceIdentity(wid, schema);
         dispatch(workspaceChanged(identity)); setWorkspaceSchema(schema); dispatch(bootstrapped({ health, schema, models }));
+        void loadPage();
         const savedModel = storageGet(localStorage, "viqa.model"); if (models.some((model) => model.id === savedModel && model.available)) dispatch(modelSelected(savedModel));
         const sessions = await api.listSessions(wid);
         if (!sid) {
@@ -87,7 +91,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
       } catch (error) { if (error instanceof ApiError && error.status === 404) onMissing(); else dispatch(questionFailed(error instanceof Error ? error.message : "Không thể khởi tạo giao diện")); }
     })();
     return () => { active = false; controller.current?.abort(); };
-  }, [dispatch, initialScreen, loadPreview, onMissing, onSessionMissing, sid, wid]);
+  }, [dispatch, initialScreen, loadPage, loadPreview, onMissing, onSessionMissing, sid, wid]);
   useEffect(() => { if (app.selectedModel) storageSet(localStorage, "viqa.model", app.selectedModel); }, [app.selectedModel]);
   const ask = useCallback(async (question: string, parentId?: string) => {
     if (!app.session.sid || app.ask.status === "running") return;
@@ -105,11 +109,12 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
     onFlowOpenChange={(open) => { setFlowOpen(open); storageSet(localStorage, "viqa.flow-open", open ? "1" : ""); }}
     onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={(id) => void loadResult(id)} />
     : screen === "model" ? <main className="screen-content"><ScreenHead title="Model View" description="Quan hệ giữa các bảng trong workspace" /><RelationDiagram schema={workspaceSchema} onSelect={navigateToData} /></main>
-    : screen === "page" ? <main className="screen-content"><ScreenHead title="Page View" description="Tổng hợp các biểu đồ bạn đã thêm" /><div className="page-empty"><LayoutDashboard size={32} strokeWidth={1.75} aria-hidden /><p>Chưa có biểu đồ nào. Thêm biểu đồ từ tab Phân tích bằng nút ⊕.</p></div></main>
+    : screen === "page" ? <PageScreen wid={wid} presenting={presenting} onExitPresenting={() => setPresenting(false)} loadError={pageLoadError} onRetry={() => void loadPage()} />
       : <main className="screen-content"><ScreenHead title="Tri thức" description="Ý nghĩa các trường và quy tắc nghiệp vụ của workspace" /><ProposalsPanel wid={wid} schema={workspaceSchema} onSchemaReload={reloadSchema} modelId={app.selectedModel || undefined} /><NotesEditor wid={wid} schema={workspaceSchema} onSchemaReload={reloadSchema} /></main>;
+  if (presenting && screen === "page") return <div className="presentation-shell">{screenContent}</div>;
   return <div className={assistantVisible ? "app-shell" : "app-shell assistant-hidden"}>
     <Rail wid={wid} sid={sid} screen={screen} />
-    <section className="workspace-center"><TopBar wid={wid} screen={screen} assistantHidden={assistantHidden} onAssistantHiddenChange={setAssistantHidden} /><div className="screen-scroll">{screenContent}</div></section>
+    <section className="workspace-center"><TopBar wid={wid} screen={screen} assistantHidden={assistantHidden} onAssistantHiddenChange={setAssistantHidden} onPresent={() => setPresenting(true)} /><div className="screen-scroll">{screenContent}</div></section>
     {assistantVisible && <div className="assistant-column"><Assistant onAsk={(question, parentId) => void ask(question, parentId)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={() => void ask(lastQuestion.current)} onResult={(id) => void loadResult(id)} /></div>}
   </div>;
 }
