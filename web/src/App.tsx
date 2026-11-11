@@ -11,7 +11,7 @@ import { DataScreen } from "./components/DataScreen";
 import { CatalogScreen } from "./components/CatalogScreen";
 import { PageScreen } from "./components/PageScreen";
 import { Rail } from "./components/Rail";
-import { RelationDiagram } from "./components/RelationDiagram";
+import { ModelScreen } from "./components/ModelScreen";
 import { TopBar } from "./components/TopBar";
 import { WorkspaceList } from "./components/WorkspaceList";
 import { parseRoute, routeHref, type Route, type Screen } from "./routing";
@@ -107,7 +107,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   const screenContent = screen === "data" ? <DataScreen wid={wid} workspaceSchema={workspaceSchema} flowOpen={flowOpen}
     onFlowOpenChange={(open) => { setFlowOpen(open); storageSet(localStorage, "viqa.flow-open", open ? "1" : ""); }}
     onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={loadResult} />
-    : screen === "model" ? <main className="screen-content"><ScreenHead title="Model View" description="Quan hệ giữa các bảng trong workspace" /><RelationDiagram schema={workspaceSchema} onSelect={navigateToData} /></main>
+    : screen === "model" ? <main className="screen-content"><ScreenHead title="Model View" description="Quan hệ giữa các bảng trong workspace" /><ModelScreen wid={wid} sid={sid} schema={workspaceSchema} onViewData={navigateToData} /></main>
     : screen === "page" ? <PageScreen wid={wid} presenting={presenting} onExitPresenting={() => setPresenting(false)} loadError={pageLoadError} onRetry={() => void loadPage()} />
       : <CatalogScreen wid={wid} schema={workspaceSchema} onSchemaReload={reloadSchema} modelId={app.selectedModel || undefined} />;
   if (presenting && screen === "page") return <div className="presentation-shell">{screenContent}</div>;
