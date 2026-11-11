@@ -45,7 +45,7 @@ export function DataLoader({ wid, models = [], selectedModel = "" }: { wid?: str
       const destination = wid ?? payload.id;
       const infer = !wid && useAi && Boolean(payload.id);
       if (infer) { setInferring(true); try { await api.inferWorkspace(destination!, selectedModel || undefined); } catch { /* the notes tab shows the retry option */ } }
-      if (destination) { sessionStorage.setItem(`viqa.workspace-tab.${destination}`, infer ? "notes" : "relations"); window.location.hash = `#/w/${encodeURIComponent(destination)}`; }
+      if (destination) window.location.hash = `#/w/${encodeURIComponent(destination)}/${infer ? "catalog" : "model"}`;
     } catch (caught) { if (!(caught instanceof DOMException && caught.name === "AbortError")) setServerError(caught instanceof ApiError ? caught.detail : "Không thể kết nối máy chủ"); }
     finally { setSending(false); setInferring(false); }
   };

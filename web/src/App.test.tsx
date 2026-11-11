@@ -52,7 +52,7 @@ describe("App", () => {
     renderApp();
     await waitFor(() => expect(window.location.hash).toBe("#/w/olist/s/new-session"));
     expect(sessionStorage.getItem("viqa.sid.olist")).toBeNull();
-    expect(screen.getByText("ViSight")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "ViSight" })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
     expect((await screen.findAllByText("kq_1")).length).toBeGreaterThan(0);
     expect(screen.getByText("Sinh SQL và kiểm an toàn")).toBeInTheDocument();
@@ -178,5 +178,40 @@ describe("App", () => {
     expect(await screen.findByText(/Mô hình Fake chạy trên đám mây/)).toBeInTheDocument();
     expect(screen.getByText(/Hãy hỏi về dữ liệu của bạn/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Số đơn theo trạng thái" })).not.toBeInTheDocument();
+  });
+
+  it("shows the model screen without the assistant", async () => {
+    mockApi();
+    renderApp("#/w/olist/s/new-session/model");
+
+    expect(await screen.findByRole("heading", { name: "Model View" })).toBeInTheDocument();
+    expect(screen.getByText("Quan hệ giữa các bảng trong workspace")).toBeInTheDocument();
+    expect(document.querySelector(".assistant")).not.toBeInTheDocument();
+  });
+
+  it("preserves the selected screen while resolving a workspace session", async () => {
+    mockApi();
+    renderApp("#/w/olist/model");
+
+    await waitFor(() => expect(window.location.hash).toBe("#/w/olist/s/new-session/model"));
+    expect(await screen.findByRole("heading", { name: "Model View" })).toBeInTheDocument();
+  });
+
+  it("shows notes on the catalog screen without the assistant", async () => {
+    mockApi();
+    renderApp("#/w/olist/s/new-session/catalog");
+
+    expect(await screen.findByRole("heading", { name: "Tri thức" })).toBeInTheDocument();
+    expect(screen.getByText("Workspace mẫu — không sửa được")).toBeInTheDocument();
+    expect(document.querySelector(".assistant")).not.toBeInTheDocument();
+  });
+
+  it("shows the page empty state with the assistant", async () => {
+    mockApi();
+    renderApp("#/w/olist/s/new-session/page");
+
+    expect(await screen.findByRole("heading", { name: "Page View" })).toBeInTheDocument();
+    expect(screen.getByText(/Chưa có biểu đồ nào/)).toBeInTheDocument();
+    expect(document.querySelector(".assistant")).toBeInTheDocument();
   });
 });

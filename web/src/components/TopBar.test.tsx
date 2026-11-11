@@ -1,9 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeStore } from "../store";
-import { bootstrapped, modelSelected, workspaceChanged } from "../store/appSlice";
+import { bootstrapped, modelSelected, sessionLoaded, workspaceChanged } from "../store/appSlice";
 import { TopBar } from "./TopBar";
 
 const schema = { dataset: "Shop", conventions_vi: [], foreign_keys: [], tables: [] };
@@ -19,7 +19,7 @@ function view(origin: "sample" | "upload", model = "cloud") {
   return render(<Provider store={store}><TopBar /></Provider>);
 }
 describe("TopBar cloud disclosure", () => {
-  beforeEach(() => sessionStorage.clear());
+  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); });
   it("shows only for cloud models on uploaded data and remembers dismissal", () => {
     const first = view("upload");
     expect(screen.getByText(/chạy trên đám mây/)).toBeInTheDocument();
@@ -49,5 +49,22 @@ describe("TopBar cloud disclosure", () => {
 
     expect(screen.getByText(/Shop · 2 bảng/)).toBeInTheDocument();
     expect(screen.queryByText(/Shop · 8 bảng/)).not.toBeInTheDocument();
+  });
+
+  it("moves sessions into the bar, removes the model and evaluation controls, and persists assistant visibility", () => {
+    const store = makeStore();
+    store.dispatch(workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
+    store.dispatch(bootstrapped({ health: { status: "ok", dataset: "Shop", tables: 0, fake_llm: false }, schema, models }));
+    store.dispatch(sessionLoaded({ sid: "s1", results: [], sessions: [{ id: "s1", workspace_id: "ws_x", title: "Phân tích", created_at: "", updated_at: "", result_count: 0 }] }));
+    const changed = vi.fn();
+
+    render(<Provider store={store}><TopBar wid="ws_x" screen="data" assistantHidden={false} onAssistantHiddenChange={changed} /></Provider>);
+
+    expect(screen.getByRole("button", { name: /Phân tích/ })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Mô hình")).not.toBeInTheDocument();
+    expect(screen.queryByText("Đánh giá")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ẩn trợ lý" }));
+    expect(localStorage.getItem("viqa.assistant-hidden")).toBe("1");
+    expect(changed).toHaveBeenCalledWith(true);
   });
 });
