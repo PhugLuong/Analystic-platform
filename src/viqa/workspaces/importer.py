@@ -60,9 +60,15 @@ def _sql_path(path: Path) -> str:
     return "'" + str(path.resolve()).replace("'", "''") + "'"
 
 
+_CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+
 def safe_identifier(raw: str, taken: set[str], reserved: set[str], fallback: str) -> str:
     normalized = unicodedata.normalize("NFKD", raw.replace("đ", "d").replace("Đ", "D"))
-    normalized = "".join(character for character in normalized if not unicodedata.combining(character)).lower()
+    normalized = "".join(character for character in normalized if not unicodedata.combining(character))
+    # CamelCase headers (CustomerID, OrderDetailID, PostalCode) become snake_case so key inference
+    # (`_id` suffix, `ma_` prefix) works on them: found with the BIRD retail_world import (T03b).
+    normalized = _CAMEL_BOUNDARY.sub("_", normalized).lower()
     value = re.sub(r"[^a-z0-9]+", "_", normalized).strip("_") or fallback
     if value[0].isdigit():
         value = ("t_" if fallback.startswith("bang_") else "c_") + value
@@ -276,6 +282,11 @@ def _column_types(con: duckdb.DuckDBPyConnection, table: str) -> dict[str, str]:
     return {str(row[0]): str(row[1]) for row in con.execute(f"DESCRIBE {_quote(table)}").fetchall()}
 
 
+# First-column key names: `_id`, `_ma`, `_code`, and since T15d also `_number`/`_no`/`_num`/`_key`
+# (order_number, customer_no…: found with the BIRD car_retails import, T03b).
+_KEY_SUFFIX = re.compile(r"(_id|_ma|_code|_number|_no|_num|_key)$")
+
+
 def _primary_keys(con: duckdb.DuckDBPyConnection, tables: dict[str, Any], only: set[str] | None = None) -> None:
     for table, metadata in tables.items():
         if only is not None and table not in only:
@@ -288,7 +299,7 @@ def _primary_keys(con: duckdb.DuckDBPyConnection, tables: dict[str, Any], only: 
                 or column in {f"{table}_id", f"ma_{table}"}
                 or (
                     index == 0
-                    and (column.startswith("ma_") or re.search(r"(_id|_ma|_code)$", column) is not None)
+                    and (column.startswith("ma_") or _KEY_SUFFIX.search(column) is not None)
                 )
             )
         ]

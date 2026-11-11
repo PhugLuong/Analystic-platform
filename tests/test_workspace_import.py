@@ -32,6 +32,11 @@ def source(tmp_path: Path, name: str, content: str | bytes) -> SourceFile:
         ("order", "cot_1", "order_"),
         ("2019", "cot_1", "c_2019"),
         ("", "cot_3", "cot_3"),
+        ("CustomerID", "cot_1", "customer_id"),
+        ("OrderDetailID", "cot_1", "order_detail_id"),
+        ("PostalCode", "cot_1", "postal_code"),
+        ("SKU", "cot_1", "sku"),
+        ("Customer ID", "cot_1", "customer_id"),
     ],
 )
 def test_safe_identifier_examples(raw, fallback, expected):
@@ -290,3 +295,13 @@ def test_cli_import_is_compatible_with_benchmark_and_sample_refuses_existing(tmp
     destination = tmp_path / "sample"
     destination.mkdir()
     assert workspace_main(["import-sample", "--dest", str(destination), "--name", "S", str(customers)]) == 2
+
+
+def test_camel_case_and_number_keys_are_inferred(tmp_path):
+    """T15d: Northwind/classicmodels-style headers (BIRD retail_world, car_retails) get keys and joins."""
+    customers = source(tmp_path, "Customers.csv", "CustomerNumber,CustomerName\n1,A\n2,B\n")
+    orders = source(tmp_path, "Orders.csv", "OrderNumber,CustomerNumber,OrderDate\n10,1,2024-01-01\n11,2,2024-01-02\n")
+    details = source(tmp_path, "OrderDetails.csv", "OrderDetailID,OrderNumber,Qty\n1,10,3\n2,11,1\n")
+    workspace = import_workspace([customers, orders, details], tmp_path / "root", "Camel")
+    joins = {(fk["table"], fk["column"], fk["ref_table"]) for fk in workspace["foreign_keys"]}
+    assert joins == {("orders", "customer_number", "customers"), ("order_details", "order_number", "orders")}
