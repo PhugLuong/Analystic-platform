@@ -79,4 +79,76 @@ describe("DataScreen", () => {
     setup("sample");
     expect(screen.queryByRole("link", { name: "Thêm dữ liệu" })).not.toBeInTheDocument();
   });
+
+  it("renders results in order and expands encoding only for the selected card", async () => {
+    const first = result();
+    const second = result({ id: "kq_2", question: "Doanh thu theo tháng" });
+    const { store, container } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [first, second] }));
+    store.dispatch(viewResult("kq_1"));
+
+    const articles = await waitFor(() => {
+      const values = Array.from(container.querySelectorAll<HTMLElement>(".analysis-block"));
+      expect(values).toHaveLength(2);
+      return values;
+    });
+    expect(articles.map((article) => article.id)).toEqual(["block-kq_1", "block-kq_2"]);
+    expect(within(articles[0]).getByRole("button", { name: /Số đơn theo trạng thái/ }).closest(".card")).toHaveClass("selected");
+    expect(articles[0].querySelector(".encoding")).toBeInTheDocument();
+    expect(articles[1].querySelector(".encoding")).not.toBeInTheDocument();
+
+    fireEvent.click(within(articles[1]).getByRole("button", { name: "Tùy chỉnh biểu đồ" }));
+    expect(articles[1].querySelector(".encoding")).toBeInTheDocument();
+  });
+
+  it("renders failed results with the shared status card", async () => {
+    const failed = result({ status: "error", rows: [], row_count: 0, error: "SQL không hợp lệ" });
+    const { store } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [failed] }));
+    store.dispatch(viewResult("kq_1"));
+    expect(await screen.findByText("SQL không hợp lệ")).toBeInTheDocument();
+    expect(document.querySelector(".status-card.error")).toBeInTheDocument();
+  });
+
+  it("keeps KPI, computed-column, and repeated SQL-attempt details in result cards", async () => {
+    const record = result({ attempts: [
+      { sql: "SELECT broken", stage: "initial", error: "Binder error", safety_rejected: false },
+      { sql: "SELECT COUNT(*) AS so_don FROM orders", stage: "repair", error: null, safety_rejected: false },
+    ] });
+    const { store, container } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [record] }));
+    store.dispatch(viewResult("kq_1"));
+
+    await waitFor(() => expect(container.querySelector(".kpi")).toHaveTextContent("42"));
+    expect(container.querySelector("th.computed")).toHaveTextContent("so_don");
+    fireEvent.click(screen.getByRole("button", { name: "SQL" }));
+    expect(screen.getByText("Lần thử 1 · initial")).toBeInTheDocument();
+    expect(screen.getByText("Lần thử 2 · repair")).toBeInTheDocument();
+  });
+
+  it("loads every missing result once when IntersectionObserver is unavailable", async () => {
+    const loaded = result();
+    const missing = result({ id: "kq_2", question: "Kết quả chưa nạp", rows: undefined });
+    const { store, onResult, rerender } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [loaded, missing] }));
+    store.dispatch(viewResult("kq_1"));
+
+    await waitFor(() => expect(onResult).toHaveBeenCalledTimes(1));
+    expect(onResult).toHaveBeenCalledWith("kq_2");
+    expect(screen.getByText("Đang tải kết quả…")).toBeInTheDocument();
+    rerender(<Provider store={store}><DataScreen wid="ws_x" workspaceSchema={schema} flowOpen={false} onFlowOpenChange={vi.fn()} onSchemaReload={vi.fn()} onSource={vi.fn()} onResult={onResult} /></Provider>);
+    expect(onResult).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a pending question block while running and guidance for an empty session", async () => {
+    const running = setup();
+    running.store.dispatch(questionStarted("Doanh thu tháng này là bao nhiêu?"));
+    expect(await screen.findAllByText("Doanh thu tháng này là bao nhiêu?")).toHaveLength(2);
+    expect(running.container.querySelector(".analysis-pending .skeleton")).toBeInTheDocument();
+    running.unmount();
+
+    setup();
+    fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
+    expect(screen.getByText("Chưa có câu hỏi nào. Đặt câu hỏi ở khung trợ lý bên phải.")).toBeInTheDocument();
+  });
 });

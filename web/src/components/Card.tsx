@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import type { JSX, KeyboardEvent, ReactNode } from "react";
 
 export function Card({ title, subtitle, actions, selected = false, id, onSelect, children }: {
   title: ReactNode;
