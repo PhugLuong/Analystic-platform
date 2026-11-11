@@ -1,0 +1,126 @@
+dataset:
+  name: BIRD car_retails
+  source: Người dùng tải lên
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "BIRD car_retails" gồm 8 bảng: customers, employees,
+    offices, orderdetails, orders, payments, productlines, products'
+conventions_vi: []
+tables:
+  customers:
+    description_vi: Dữ liệu tải lên từ file "customers.csv"
+    primary_key:
+    - customer_number
+    columns:
+      customer_number: Cột "customerNumber"
+      customer_name: Cột "customerName"
+      contact_last_name: Cột "contactLastName"
+      contact_first_name: Cột "contactFirstName"
+      phone: Cột "phone"
+      address_line1: Cột "addressLine1"
+      address_line2: Cột "addressLine2"
+      city: Cột "city"
+      state: Cột "state"
+      postal_code: Cột "postalCode"
+      country: Cột "country"
+      sales_rep_employee_number: Cột "salesRepEmployeeNumber"
+      credit_limit: Cột "creditLimit"
+  employees:
+    description_vi: Dữ liệu tải lên từ file "employees.csv"
+    primary_key:
+    - employee_number
+    columns:
+      employee_number: Cột "employeeNumber"
+      last_name: Cột "lastName"
+      first_name: Cột "firstName"
+      extension: Cột "extension"
+      email: Cột "email"
+      office_code: Cột "officeCode"
+      reports_to: Cột "reportsTo"
+      job_title: Cột "jobTitle"
+  offices:
+    description_vi: Dữ liệu tải lên từ file "offices.csv"
+    primary_key:
+    - office_code
+    columns:
+      office_code: Cột "officeCode"
+      city: Cột "city"
+      phone: Cột "phone"
+      address_line1: Cột "addressLine1"
+      address_line2: Cột "addressLine2"
+      state: Cột "state"
+      country: Cột "country"
+      postal_code: Cột "postalCode"
+      territory: Cột "territory"
+  orderdetails:
+    description_vi: Dữ liệu tải lên từ file "orderdetails.csv"
+    primary_key: []
+    columns:
+      order_number: Cột "orderNumber"
+      product_code: Cột "productCode"
+      quantity_ordered: Cột "quantityOrdered"
+      price_each: Cột "priceEach"
+      order_line_number: Cột "orderLineNumber"
+  orders:
+    description_vi: Dữ liệu tải lên từ file "orders.csv"
+    primary_key:
+    - order_number
+    columns:
+      order_number: Cột "orderNumber"
+      order_date: Cột "orderDate"
+      required_date: Cột "requiredDate"
+      shipped_date: Cột "shippedDate"
+      status: Cột "status"
+      comments: Cột "comments"
+      customer_number: Cột "customerNumber"
+  payments:
+    description_vi: Dữ liệu tải lên từ file "payments.csv"
+    primary_key: []
+    columns:
+      customer_number: Cột "customerNumber"
+      check_number: Cột "checkNumber"
+      payment_date: Cột "paymentDate"
+      amount: Cột "amount"
+  productlines:
+    description_vi: Dữ liệu tải lên từ file "productlines.csv"
+    primary_key: []
+    columns:
+      product_line: Cột "productLine"
+      text_description: Cột "textDescription"
+      html_description: Cột "htmlDescription"
+      image: Cột "image"
+  products:
+    description_vi: Dữ liệu tải lên từ file "products.csv"
+    primary_key:
+    - product_code
+    columns:
+      product_code: Cột "productCode"
+      product_name: Cột "productName"
+      product_line: Cột "productLine"
+      product_scale: Cột "productScale"
+      product_vendor: Cột "productVendor"
+      product_description: Cột "productDescription"
+      quantity_in_stock: Cột "quantityInStock"
+      buy_price: Cột "buyPrice"
+      msrp: Cột "MSRP"
+foreign_keys:
+- table: employees
+  column: office_code
+  ref_table: offices
+  ref_column: office_code
+- table: orderdetails
+  column: order_number
+  ref_table: orders
+  ref_column: order_number
+- table: orderdetails
+  column: product_code
+  ref_table: products
+  ref_column: product_code
+- table: orders
+  column: customer_number
+  ref_table: customers
+  ref_column: customer_number
+- table: payments
+  column: customer_number
+  ref_table: customers
+  ref_column: customer_number

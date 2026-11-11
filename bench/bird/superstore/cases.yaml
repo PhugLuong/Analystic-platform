@@ -1,0 +1,266 @@
+# Bộ câu hỏi BIRD (train, CC BY-SA 4.0) Việt hóa cho CSDL superstore, task T03b. CHỈ dùng làm test.
+# SQL chuẩn viết lại trên tên cột đã chuẩn hóa của đường tải lên; câu gốc sai đã sửa (xem SOURCES.md).
+version: 1
+cases:
+- id: ss01
+  question: Khách hàng Aimee Bixby đã đặt bao nhiêu đơn hàng?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/3
+  gold_sql: 'SELECT COUNT(DISTINCT s.order_id) FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION ALL SELECT * FROM west_superstore)
+    s JOIN people p ON p.customer_id = s.customer_id AND p.region = s.region WHERE p.customer_name = ''Aimee Bixby''
+
+    '
+- id: ss02
+  question: Trong các đơn của Aimee Bixby, có bao nhiêu đơn giao bằng hình thức Standard Class?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/2
+  gold_sql: 'SELECT COUNT(DISTINCT s.order_id) FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION ALL SELECT * FROM west_superstore)
+    s JOIN people p ON p.customer_id = s.customer_id AND p.region = s.region WHERE p.customer_name = ''Aimee Bixby'' AND s.ship_mode = ''Standard Class''
+
+    '
+- id: ss03
+  question: Có bao nhiêu đơn của Aimee Bixby chứa ít nhất một sản phẩm thuộc danh mục Furniture?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/5
+  gold_sql: 'SELECT COUNT(DISTINCT s.order_id) FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION ALL SELECT * FROM west_superstore)
+    s JOIN people p ON p.customer_id = s.customer_id AND p.region = s.region JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region WHERE p.customer_name = ''Aimee Bixby'' AND pr.category
+    = ''Furniture''
+
+    '
+- id: ss04
+  question: Vùng Central đã bán tổng cộng bao nhiêu chiếc Telescoping Adjustable Floor Lamp?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/7
+  gold_sql: 'SELECT SUM(s.quantity) FROM central_superstore s JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region WHERE pr.product_name = ''Telescoping Adjustable Floor Lamp''
+
+    '
+- id: ss05
+  question: Trong số khách đã mua Telescoping Adjustable Floor Lamp, bao nhiêu khách thuộc phân khúc Consumer?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/9
+  gold_sql: 'SELECT COUNT(DISTINCT s.customer_id) FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION ALL SELECT * FROM west_superstore)
+    s JOIN people p ON p.customer_id = s.customer_id AND p.region = s.region JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region WHERE pr.product_name = ''Telescoping Adjustable Floor
+    Lamp'' AND p.segment = ''Consumer''
+
+    '
+- id: ss06
+  question: Aimee Bixby đã mua sản phẩm Xerox 1952 trong bao nhiêu đơn hàng?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/11
+  gold_sql: 'SELECT COUNT(DISTINCT s.order_id) FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION ALL SELECT * FROM west_superstore)
+    s JOIN people p ON p.customer_id = s.customer_id AND p.region = s.region JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region WHERE p.customer_name = ''Aimee Bixby'' AND pr.product_name
+    = ''Xerox 1952''
+
+    '
+- id: ss07
+  question: Năm 2013 vùng East bán được bao nhiêu sản phẩm khác nhau thuộc nhóm hàng Art?
+  group: time_window
+  split: test
+  source: bird-train/superstore/14
+  gold_sql: 'SELECT COUNT(DISTINCT s.product_id) FROM east_superstore s JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region WHERE pr.sub_category = ''Art'' AND year(s.order_date) =
+    2013
+
+    '
+- id: ss08
+  question: Tổng lợi nhuận thu được từ khách hàng Patrick Gardner ở vùng Central là bao nhiêu?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/26
+  gold_sql: 'SELECT SUM(s.profit) FROM central_superstore s JOIN people p ON p.customer_id = s.customer_id AND p.region = s.region WHERE p.customer_name = ''Patrick Gardner''
+
+    '
+- id: ss09
+  question: Năm 2015 khách hàng Maxwell Schwartz đặt bao nhiêu đơn hàng?
+  group: time_window
+  split: test
+  source: bird-train/superstore/48
+  gold_sql: 'SELECT COUNT(DISTINCT s.order_id) FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION ALL SELECT * FROM west_superstore)
+    s JOIN people p ON p.customer_id = s.customer_id AND p.region = s.region WHERE p.customer_name = ''Maxwell Schwartz'' AND year(s.order_date) = 2015
+
+    '
+- id: ss10
+  question: Tổng lợi nhuận của sản phẩm Cisco SPA301 trên tất cả các vùng là bao nhiêu?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/50
+  gold_sql: 'SELECT SUM(s.profit) FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION ALL SELECT * FROM west_superstore) s JOIN
+    product pr ON pr.product_id = s.product_id AND pr.region = s.region WHERE pr.product_name = ''Cisco SPA301''
+
+    '
+- id: ss11
+  question: Ở vùng South, có bao nhiêu đơn hàng giao bằng First Class có sản phẩm thuộc danh mục Furniture?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/58
+  gold_sql: 'SELECT COUNT(DISTINCT s.order_id) FROM south_superstore s JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region WHERE s.ship_mode = ''First Class'' AND pr.category = ''Furniture''
+
+    '
+- id: ss12
+  question: Doanh số của danh mục Furniture ở vùng East trong năm 2016 là bao nhiêu?
+  group: time_window
+  split: test
+  source: bird-train/superstore/68
+  gold_sql: 'SELECT SUM(s.sales) FROM east_superstore s JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region WHERE pr.category = ''Furniture'' AND year(s.order_date) = 2016
+
+    '
+- id: ss13
+  question: Số khách hàng ở bang Texas gấp bao nhiêu phần trăm số khách hàng ở bang Indiana?
+  group: single_table
+  split: test
+  source: bird-train/superstore/71
+  gold_sql: 'SELECT COUNT(DISTINCT customer_id) FILTER (WHERE state = ''Texas'') * 100.0 / COUNT(DISTINCT customer_id) FILTER (WHERE state = ''Indiana'') FROM people
+
+    '
+- id: ss14
+  question: Tổng doanh số của vùng East chênh lệch bao nhiêu so với vùng West?
+  group: single_table
+  split: test
+  source: bird-train/superstore/76
+  gold_sql: 'SELECT (SELECT SUM(sales) FROM east_superstore) - (SELECT SUM(sales) FROM west_superstore)
+
+    '
+- id: ss15
+  question: Năm 2016, khách hàng doanh nghiệp (Corporate) nào ở bang Rhode Island đặt nhiều đơn nhất tại vùng East?
+  group: time_window
+  split: test
+  source: bird-train/superstore/80
+  gold_sql: 'SELECT p.customer_name FROM east_superstore s JOIN people p ON p.customer_id = s.customer_id AND p.region = s.region WHERE p.segment = ''Corporate'' AND p.state = ''Rhode Island'' AND year(s.order_date)
+    = 2016 GROUP BY p.customer_name ORDER BY COUNT(DISTINCT s.order_id) DESC LIMIT 1
+
+    '
+- id: ss16
+  question: Có bao nhiêu đơn hàng có dòng hàng số lượng lớn hơn 5 và được giao bằng First Class?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/84
+  gold_sql: 'SELECT COUNT(DISTINCT order_id) FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION ALL SELECT * FROM west_superstore)
+    s WHERE quantity > 5 AND ship_mode = ''First Class''
+
+    '
+- id: ss17
+  question: Ở vùng East có bao nhiêu dòng hàng thuộc danh mục Furniture được giao bằng Standard Class?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/94
+  gold_sql: 'SELECT COUNT(*) FROM east_superstore s JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region WHERE pr.category = ''Furniture'' AND s.ship_mode = ''Standard Class''
+
+    '
+- id: ss18
+  question: Vùng Central có bao nhiêu đơn hàng do khách sống ở bang Texas đặt?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/98
+  gold_sql: 'SELECT COUNT(DISTINCT s.order_id) FROM central_superstore s JOIN people p ON p.customer_id = s.customer_id AND p.region = s.region WHERE p.state = ''Texas''
+
+    '
+- id: ss19
+  question: Trong các dòng hàng Furniture của vùng Central được giao năm 2013, bao nhiêu phần trăm giao bằng First Class?
+  group: time_window
+  split: test
+  source: bird-train/superstore/102
+  gold_sql: 'SELECT AVG(CASE WHEN s.ship_mode = ''First Class'' THEN 100.0 ELSE 0 END) FROM central_superstore s JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region WHERE pr.category
+    = ''Furniture'' AND year(s.ship_date) = 2013
+
+    '
+- id: ss20
+  question: Tổng lợi nhuận từ các khách hàng ở thành phố Houston, bang Texas trong vùng Central là bao nhiêu?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/107
+  gold_sql: 'SELECT SUM(s.profit) FROM central_superstore s JOIN people p ON p.customer_id = s.customer_id AND p.region = s.region WHERE p.city = ''Houston'' AND p.state = ''Texas''
+
+    '
+- id: ss21
+  question: Với các khách hàng ở bang Indiana, bao nhiêu phần trăm dòng hàng của họ ở vùng Central không được giảm giá?
+  group: multi_table
+  split: test
+  source: bird-train/superstore/115
+  gold_sql: 'SELECT AVG(CASE WHEN s.discount = 0 THEN 100.0 ELSE 0 END) FROM central_superstore s JOIN people p ON p.customer_id = s.customer_id AND p.region = s.region WHERE p.state = ''Indiana''
+
+    '
+- id: ss22
+  question: Tổng doanh số của từng vùng, xếp từ cao xuống thấp.
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT region, SUM(sales) AS doanh_so FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION ALL SELECT * FROM west_superstore)
+    s GROUP BY region ORDER BY doanh_so DESC
+
+    '
+- id: ss23
+  question: Lợi nhuận theo từng danh mục sản phẩm trên toàn bộ các vùng.
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT pr.category, SUM(s.profit) AS loi_nhuan FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION ALL SELECT * FROM
+    west_superstore) s JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region GROUP BY pr.category ORDER BY loi_nhuan DESC
+
+    '
+- id: ss24
+  question: 5 sản phẩm có doanh số cao nhất trên toàn hệ thống là những sản phẩm nào?
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT pr.product_name, SUM(s.sales) AS doanh_so FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION ALL SELECT * FROM
+    west_superstore) s JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region GROUP BY pr.product_name ORDER BY doanh_so DESC LIMIT 5
+
+    '
+- id: ss25
+  question: Số đơn hàng theo từng năm (theo ngày đặt hàng).
+  group: time_window
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT year(order_date) AS nam, COUNT(DISTINCT order_id) AS so_don FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION
+    ALL SELECT * FROM west_superstore) s GROUP BY nam ORDER BY nam
+
+    '
+- id: ss26
+  question: Phân khúc khách hàng nào mang lại lợi nhuận cao nhất?
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT p.segment FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION ALL SELECT * FROM west_superstore) s JOIN people
+    p ON p.customer_id = s.customer_id AND p.region = s.region GROUP BY p.segment ORDER BY SUM(s.profit) DESC LIMIT 1
+
+    '
+- id: ss27
+  question: Hình thức vận chuyển nào được dùng cho nhiều đơn hàng nhất?
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT ship_mode FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION ALL SELECT * FROM west_superstore) s GROUP BY
+    ship_mode ORDER BY COUNT(DISTINCT order_id) DESC LIMIT 1
+
+    '
+- id: ss28
+  question: Tỷ suất lợi nhuận (lợi nhuận chia doanh số, tính theo %) của từng danh mục sản phẩm.
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT pr.category, SUM(s.profit) * 100.0 / SUM(s.sales) AS ty_suat FROM (SELECT * FROM central_superstore UNION ALL SELECT * FROM east_superstore UNION ALL SELECT * FROM south_superstore UNION
+    ALL SELECT * FROM west_superstore) s JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region GROUP BY pr.category ORDER BY ty_suat DESC
+
+    '
+- id: ss29
+  question: Ở vùng West, 5 nhóm hàng (sub-category) nào có mức giảm giá trung bình cao nhất?
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT pr.sub_category, AVG(s.discount) AS giam_gia_tb FROM west_superstore s JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region GROUP BY pr.sub_category ORDER BY giam_gia_tb
+    DESC LIMIT 5
+
+    '
+- id: ss30
+  question: Số khách hàng khác nhau của từng phân khúc.
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT segment, COUNT(DISTINCT customer_id) AS so_khach FROM people GROUP BY segment ORDER BY so_khach DESC
+
+    '

@@ -1,0 +1,99 @@
+dataset:
+  name: BIRD superstore
+  source: Người dùng tải lên
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "BIRD superstore" gồm 6 bảng: central_superstore,
+    east_superstore, people, product, south_superstore, west_superstore'
+conventions_vi: []
+tables:
+  central_superstore:
+    description_vi: Dữ liệu tải lên từ file "central_superstore.csv"
+    primary_key:
+    - row_id
+    columns:
+      row_id: Cột "Row ID"
+      order_id: Cột "Order ID"
+      order_date: Cột "Order Date"
+      ship_date: Cột "Ship Date"
+      ship_mode: Cột "Ship Mode"
+      customer_id: Cột "Customer ID"
+      region: Cột "Region"
+      product_id: Cột "Product ID"
+      sales: Cột "Sales"
+      quantity: Cột "Quantity"
+      discount: Cột "Discount"
+      profit: Cột "Profit"
+  east_superstore:
+    description_vi: Dữ liệu tải lên từ file "east_superstore.csv"
+    primary_key:
+    - row_id
+    columns:
+      row_id: Cột "Row ID"
+      order_id: Cột "Order ID"
+      order_date: Cột "Order Date"
+      ship_date: Cột "Ship Date"
+      ship_mode: Cột "Ship Mode"
+      customer_id: Cột "Customer ID"
+      region: Cột "Region"
+      product_id: Cột "Product ID"
+      sales: Cột "Sales"
+      quantity: Cột "Quantity"
+      discount: Cột "Discount"
+      profit: Cột "Profit"
+  people:
+    description_vi: Dữ liệu tải lên từ file "people.csv"
+    primary_key: []
+    columns:
+      customer_id: Cột "Customer ID"
+      customer_name: Cột "Customer Name"
+      segment: Cột "Segment"
+      country: Cột "Country"
+      city: Cột "City"
+      state: Cột "State"
+      postal_code: Cột "Postal Code"
+      region: Cột "Region"
+  product:
+    description_vi: Dữ liệu tải lên từ file "product.csv"
+    primary_key: []
+    columns:
+      product_id: Cột "Product ID"
+      product_name: Cột "Product Name"
+      category: Cột "Category"
+      sub_category: Cột "Sub-Category"
+      region: Cột "Region"
+  south_superstore:
+    description_vi: Dữ liệu tải lên từ file "south_superstore.csv"
+    primary_key:
+    - row_id
+    columns:
+      row_id: Cột "Row ID"
+      order_id: Cột "Order ID"
+      order_date: Cột "Order Date"
+      ship_date: Cột "Ship Date"
+      ship_mode: Cột "Ship Mode"
+      customer_id: Cột "Customer ID"
+      region: Cột "Region"
+      product_id: Cột "Product ID"
+      sales: Cột "Sales"
+      quantity: Cột "Quantity"
+      discount: Cột "Discount"
+      profit: Cột "Profit"
+  west_superstore:
+    description_vi: Dữ liệu tải lên từ file "west_superstore.csv"
+    primary_key:
+    - row_id
+    columns:
+      row_id: Cột "Row ID"
+      order_id: Cột "Order ID"
+      order_date: Cột "Order Date"
+      ship_date: Cột "Ship Date"
+      ship_mode: Cột "Ship Mode"
+      customer_id: Cột "Customer ID"
+      region: Cột "Region"
+      product_id: Cột "Product ID"
+      sales: Cột "Sales"
+      quantity: Cột "Quantity"
+      discount: Cột "Discount"
+      profit: Cột "Profit"
+foreign_keys: []

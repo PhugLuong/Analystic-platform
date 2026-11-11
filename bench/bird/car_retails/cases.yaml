@@ -1,0 +1,260 @@
+# Bộ câu hỏi BIRD (train, CC BY-SA 4.0) Việt hóa cho CSDL car_retails, task T03b. CHỈ dùng làm test.
+# SQL chuẩn viết lại trên tên cột đã chuẩn hóa của đường tải lên; câu gốc sai đã sửa (xem SOURCES.md).
+version: 1
+cases:
+- id: cr01
+  question: Mỗi quốc gia có bao nhiêu khách hàng?
+  group: aggregate_rank
+  split: test
+  source: bird-train/car_retails/0
+  gold_sql: 'SELECT country, COUNT(*) AS so_khach FROM customers GROUP BY country ORDER BY so_khach DESC, country
+
+    '
+- id: cr02
+  question: Văn phòng ở Sydney có bao nhiêu nhân viên?
+  group: multi_table
+  split: test
+  source: bird-train/car_retails/4
+  gold_sql: 'SELECT COUNT(*) FROM employees e JOIN offices f ON f.office_code = e.office_code WHERE f.city = ''Sydney''
+
+    '
+- id: cr03
+  question: Từ năm 2003 đến hết năm 2005, số tiền thanh toán trung bình mỗi năm, khoản thanh toán lớn nhất và nhỏ nhất là bao nhiêu?
+  group: time_window
+  split: test
+  source: bird-train/car_retails/6
+  gold_sql: 'SELECT SUM(amount) / 3, MAX(amount), MIN(amount) FROM payments WHERE payment_date BETWEEN ''2003-01-01'' AND ''2005-12-31''
+
+    '
+- id: cr04
+  question: Năm 2004 khách hàng Euro+ Shopping Channel đã thanh toán bao nhiêu lần?
+  group: time_window
+  split: test
+  source: bird-train/car_retails/8
+  gold_sql: 'SELECT COUNT(*) FROM payments p JOIN customers c ON c.customer_number = p.customer_number WHERE c.customer_name = ''Euro+ Shopping Channel'' AND year(p.payment_date) = 2004
+
+    '
+- id: cr05
+  question: Có bao nhiêu đơn hàng bị hủy (Cancelled) có ít nhất một dòng hàng trị giá trên 4000?
+  group: multi_table
+  split: test
+  source: bird-train/car_retails/13
+  gold_sql: 'SELECT COUNT(DISTINCT d.order_number) FROM orderdetails d JOIN orders o ON o.order_number = d.order_number WHERE d.quantity_ordered * d.price_each > 4000 AND o.status = ''Cancelled''
+
+    '
+- id: cr06
+  question: Tổng giá trị của các đơn hàng bị hủy là bao nhiêu?
+  group: multi_table
+  split: test
+  source: bird-train/car_retails/15
+  gold_sql: 'SELECT SUM(d.quantity_ordered * d.price_each) FROM orderdetails d JOIN orders o ON o.order_number = d.order_number WHERE o.status = ''Cancelled''
+
+    '
+- id: cr07
+  question: Tổng giá trị bán ra của dòng sản phẩm Motorcycles là bao nhiêu?
+  group: multi_table
+  split: test
+  source: bird-train/car_retails/16
+  gold_sql: 'SELECT SUM(d.quantity_ordered * d.price_each) FROM orderdetails d JOIN products pr ON pr.product_code = d.product_code WHERE pr.product_line = ''Motorcycles''
+
+    '
+- id: cr08
+  question: Có bao nhiêu đơn hàng có mua sản phẩm thuộc dòng Planes?
+  group: multi_table
+  split: test
+  source: bird-train/car_retails/17
+  gold_sql: 'SELECT COUNT(DISTINCT d.order_number) FROM orderdetails d JOIN products pr ON pr.product_code = d.product_code WHERE pr.product_line = ''Planes''
+
+    '
+- id: cr09
+  question: Giá trị trung bình mỗi đơn hàng đối với hàng của nhà cung cấp Exoto Designs trong năm 2005 là bao nhiêu?
+  group: time_window
+  split: test
+  source: bird-train/car_retails/19
+  gold_sql: 'SELECT SUM(d.quantity_ordered * d.price_each) / COUNT(DISTINCT d.order_number) FROM orderdetails d JOIN products pr ON pr.product_code = d.product_code JOIN orders o ON o.order_number = d.order_number
+    WHERE pr.product_vendor = ''Exoto Designs'' AND year(o.order_date) = 2005
+
+    '
+- id: cr10
+  question: Tổng số tiền mà các khách hàng ở Mỹ (USA) đã thanh toán là bao nhiêu?
+  group: multi_table
+  split: test
+  source: bird-train/car_retails/22
+  gold_sql: 'SELECT SUM(p.amount) FROM payments p JOIN customers c ON c.customer_number = p.customer_number WHERE c.country = ''USA''
+
+    '
+- id: cr11
+  question: Giá trị trung bình của một đơn hàng đã giao (Shipped) của khách hàng ở Đức (Germany) là bao nhiêu?
+  group: multi_table
+  split: test
+  source: bird-train/car_retails/26
+  gold_sql: 'SELECT SUM(d.quantity_ordered * d.price_each) / COUNT(DISTINCT o.order_number) FROM customers c JOIN orders o ON o.customer_number = c.customer_number JOIN orderdetails d ON d.order_number
+    = o.order_number WHERE o.status = ''Shipped'' AND c.country = ''Germany''
+
+    '
+- id: cr12
+  question: Trong hai năm 2003 và 2004, có bao nhiêu khách hàng thanh toán nhiều hơn 3 lần?
+  group: time_window
+  split: test
+  source: bird-train/car_retails/43
+  gold_sql: 'SELECT COUNT(*) FROM (SELECT customer_number FROM payments WHERE year(payment_date) BETWEEN 2003 AND 2004 GROUP BY customer_number HAVING COUNT(*) > 3)
+
+    '
+- id: cr13
+  question: Lợi nhuận thực tế trung bình trên mỗi dòng hàng của mẫu 1937 Lincoln Berline là bao nhiêu (giá bán trừ giá nhập)?
+  group: multi_table
+  split: test
+  source: bird-train/car_retails/44
+  gold_sql: 'SELECT AVG(d.price_each - pr.buy_price) FROM orderdetails d JOIN products pr ON pr.product_code = d.product_code WHERE pr.product_name = ''1937 Lincoln Berline''
+
+    '
+- id: cr14
+  question: Tổng giá trị các đơn hàng đã giao (Shipped) đặt trong hai năm 2003 và 2004 là bao nhiêu?
+  group: time_window
+  split: test
+  source: bird-train/car_retails/48
+  gold_sql: 'SELECT SUM(d.price_each * d.quantity_ordered) FROM orderdetails d JOIN orders o ON o.order_number = d.order_number WHERE o.status = ''Shipped'' AND o.order_date BETWEEN ''2003-01-01'' AND ''2004-12-31''
+
+    '
+- id: cr15
+  question: Số tiền trung bình mỗi lần thanh toán trong nửa đầu năm 2004 là bao nhiêu?
+  group: time_window
+  split: test
+  source: bird-train/car_retails/54
+  gold_sql: 'SELECT AVG(amount) FROM payments WHERE payment_date BETWEEN ''2004-01-01'' AND ''2004-06-30''
+
+    '
+- id: cr16
+  question: Mẫu 18th Century Vintage Horse Carriage đã bán tổng cộng bao nhiêu chiếc và giá bán bình quân mỗi chiếc là bao nhiêu?
+  group: multi_table
+  split: test
+  source: bird-train/car_retails/64
+  gold_sql: 'SELECT SUM(d.quantity_ordered), SUM(d.quantity_ordered * d.price_each) / SUM(d.quantity_ordered) FROM orderdetails d JOIN products pr ON pr.product_code = d.product_code WHERE pr.product_name
+    = ''18th Century Vintage Horse Carriage''
+
+    '
+- id: cr17
+  question: Đơn hàng số 10252 có bao nhiêu loại sản phẩm?
+  group: single_table
+  split: test
+  source: bird-train/car_retails/65
+  gold_sql: 'SELECT COUNT(DISTINCT product_code) FROM orderdetails WHERE order_number = 10252
+
+    '
+- id: cr18
+  question: Nhân viên Gerard Hernandez phụ trách bao nhiêu khách hàng ở Pháp (France)?
+  group: multi_table
+  split: test
+  source: bird-train/car_retails/76
+  gold_sql: 'SELECT COUNT(*) FROM customers c JOIN employees e ON e.employee_number = c.sales_rep_employee_number WHERE c.country = ''France'' AND e.first_name = ''Gerard'' AND e.last_name = ''Hernandez''
+
+    '
+- id: cr19
+  question: Có bao nhiêu nhân viên bán hàng (Sales Rep) làm việc tại các văn phòng ở Mỹ (USA)?
+  group: multi_table
+  split: test
+  source: bird-train/car_retails/86
+  gold_sql: 'SELECT COUNT(*) FROM employees e JOIN offices f ON f.office_code = e.office_code WHERE f.country = ''USA'' AND e.job_title = ''Sales Rep''
+
+    '
+- id: cr20
+  question: Khách hàng nào có tổng số tiền thanh toán lớn nhất trong năm 2005?
+  group: time_window
+  split: test
+  source: bird-train/car_retails/97
+  gold_sql: 'SELECT c.customer_name FROM payments p JOIN customers c ON c.customer_number = p.customer_number WHERE year(p.payment_date) = 2005 GROUP BY c.customer_name ORDER BY SUM(p.amount) DESC LIMIT
+    1
+
+    '
+- id: cr21
+  question: Văn phòng Paris chiếm bao nhiêu phần trăm tổng số nhân viên?
+  group: multi_table
+  split: test
+  source: bird-train/car_retails/101
+  gold_sql: 'SELECT AVG(CASE WHEN f.city = ''Paris'' THEN 100.0 ELSE 0 END) FROM employees e JOIN offices f ON f.office_code = e.office_code
+
+    '
+- id: cr22
+  question: Khách hàng số 103 đã thanh toán tổng cộng bao nhiêu tiền?
+  group: single_table
+  split: test
+  source: bird-train/car_retails/107
+  gold_sql: 'SELECT SUM(amount) FROM payments WHERE customer_number = 103
+
+    '
+- id: cr23
+  question: Tổng giá trị của đơn hàng số 10100 là bao nhiêu?
+  group: single_table
+  split: test
+  source: bird-train/car_retails/108
+  gold_sql: 'SELECT SUM(price_each * quantity_ordered) FROM orderdetails WHERE order_number = 10100
+
+    '
+- id: cr24
+  question: Mẫu 2003 Harley-Davidson Eagle Drag Bike đã được đặt mua tổng cộng bao nhiêu chiếc?
+  group: multi_table
+  split: test
+  source: bird-train/car_retails/111
+  gold_sql: 'SELECT SUM(d.quantity_ordered) FROM orderdetails d JOIN products pr ON pr.product_code = d.product_code WHERE pr.product_name = ''2003 Harley-Davidson Eagle Drag Bike''
+
+    '
+- id: cr25
+  question: Năm 2004 đã bán được bao nhiêu chiếc thuộc dòng Motorcycles?
+  group: time_window
+  split: test
+  source: bird-train/car_retails/113
+  gold_sql: 'SELECT SUM(d.quantity_ordered) FROM orderdetails d JOIN orders o ON o.order_number = d.order_number JOIN products pr ON pr.product_code = d.product_code WHERE pr.product_line = ''Motorcycles''
+    AND year(o.order_date) = 2004
+
+    '
+- id: cr26
+  question: Mỗi năm có bao nhiêu khoản thanh toán dưới 10000?
+  group: time_window
+  split: test
+  source: bird-train/car_retails/116
+  gold_sql: 'SELECT year(payment_date) AS nam, COUNT(*) AS so_lan FROM payments WHERE amount < 10000 GROUP BY nam ORDER BY nam
+
+    '
+- id: cr27
+  question: 3 sản phẩm bán chạy nhất năm 2003 (theo số lượng) là gì và bán được bao nhiêu chiếc?
+  group: time_window
+  split: test
+  source: bird-train/car_retails/117
+  gold_sql: 'SELECT pr.product_name, SUM(d.quantity_ordered) AS so_luong FROM orderdetails d JOIN orders o ON o.order_number = d.order_number JOIN products pr ON pr.product_code = d.product_code WHERE year(o.order_date)
+    = 2003 GROUP BY pr.product_name ORDER BY so_luong DESC LIMIT 3
+
+    '
+- id: cr28
+  question: Doanh thu (số lượng nhân đơn giá) theo từng dòng sản phẩm, xếp từ cao xuống thấp.
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT pr.product_line, SUM(d.quantity_ordered * d.price_each) AS doanh_thu FROM orderdetails d JOIN products pr ON pr.product_code = d.product_code GROUP BY pr.product_line ORDER BY doanh_thu
+    DESC
+
+    '
+- id: cr29
+  question: Số đơn hàng theo từng năm đặt hàng.
+  group: time_window
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT year(order_date) AS nam, COUNT(*) AS so_don FROM orders GROUP BY nam ORDER BY nam
+
+    '
+- id: cr30
+  question: Số đơn hàng theo từng trạng thái.
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT status, COUNT(*) AS so_don FROM orders GROUP BY status ORDER BY so_don DESC
+
+    '
+- id: cr31
+  question: 5 khách hàng có tổng giá trị đặt hàng lớn nhất là ai?
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT c.customer_name, SUM(d.quantity_ordered * d.price_each) AS gia_tri FROM customers c JOIN orders o ON o.customer_number = c.customer_number JOIN orderdetails d ON d.order_number = o.order_number
+    GROUP BY c.customer_name ORDER BY gia_tri DESC LIMIT 5
+
+    '
