@@ -39,7 +39,17 @@ def test_session_store_renames_lists_and_deletes_with_cascade() -> None:
     assert store.delete_session(older) is False
     with pytest.raises(KeyError):
         store.get(older, "kq_1")
+    # Review T16 (F8): deleting a session must not leave orphan result rows behind.
+    assert _result_rows(store) == 0
+    store.add(newer, {"question": "Câu khác", "rows": []})
+    assert _result_rows(store) == 1
+    assert store.drop_workspace("ws_1") == 1
+    assert _result_rows(store) == 0
     store.close()
+
+
+def _result_rows(store: SessionStore) -> int:
+    return int(store._connection.execute("SELECT COUNT(*) FROM results").fetchone()[0])
 
 
 def test_session_store_never_reuses_ids_and_enforces_hard_limit() -> None:
@@ -49,7 +59,7 @@ def test_session_store_never_reuses_ids_and_enforces_hard_limit() -> None:
     store.delete_result(sid, "kq_1")
     assert store.add(sid, {"question": "Hai", "rows": []}) == "kq_2"
     assert store.add(sid, {"question": "Ba", "rows": []}) == "kq_3"
-    with pytest.raises(SessionLimitError, match="500 kết quả"):
+    with pytest.raises(SessionLimitError, match="đủ 2 kết quả"):
         store.add(sid, {"question": "Bốn", "rows": []})
     store.close()
 

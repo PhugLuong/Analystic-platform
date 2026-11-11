@@ -149,7 +149,7 @@ class SessionStore:
                 "SELECT COUNT(*) FROM results WHERE session_id = ?", (session_id,)
             ).fetchone()[0])
             if count >= self.max_results:
-                raise SessionLimitError("Phiên đã đủ 500 kết quả, hãy tạo phiên mới")
+                raise SessionLimitError(f"Phiên đã đủ {self.max_results} kết quả, hãy tạo phiên mới")
             sequence = int(session["next_id"])
             result_id = f"kq_{sequence}"
             timestamp = _now()

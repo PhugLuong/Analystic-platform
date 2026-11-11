@@ -50,3 +50,9 @@ def catalog(retail_db):
     cat = Catalog(retail_db, manifest=MANIFEST)
     yield cat
     cat.close()
+
+
+@pytest.fixture(autouse=True)
+def _isolated_sessions_db(tmp_path, monkeypatch):
+    """Review T16: apps built without `sessions_db` must not write ./workspaces/sessions.sqlite in the repo."""
+    monkeypatch.setenv("VIQA_SESSIONS_DB", str(tmp_path / "sessions.sqlite"))

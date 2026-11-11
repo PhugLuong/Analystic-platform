@@ -292,7 +292,7 @@ def test_ask_returns_conflict_when_session_is_full(catalog, monkeypatch, tmp_pat
         full = client.post(f"/api/sessions/{sid}/ask", json={"question": "Lần hai"})
 
     assert full.status_code == 409
-    assert full.json() == {"detail": "Phiên đã đủ 500 kết quả, hãy tạo phiên mới"}
+    assert full.json() == {"detail": "Phiên đã đủ 1 kết quả, hãy tạo phiên mới"}
 
 
 def test_ask_out_of_scope_streams_plan_and_stores_reason(catalog, monkeypatch, tmp_path):

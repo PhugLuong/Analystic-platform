@@ -583,7 +583,7 @@ def create_app(
         if not store.has_session(sid):
             raise HTTPException(status_code=404, detail="Không tìm thấy phiên")
         if store.is_full(sid):
-            raise HTTPException(status_code=409, detail="Phiên đã đủ 500 kết quả, hãy tạo phiên mới")
+            raise HTTPException(status_code=409, detail=f"Phiên đã đủ {store.max_results} kết quả, hãy tạo phiên mới")
         follow_up: FollowUp | None = None
         if request.parent_id is not None:
             try:
