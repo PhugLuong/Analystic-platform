@@ -17,4 +17,4 @@ references:
   accessed: '2026-11-11'
 ---
 
-Lợi nhuận gộp = doanh thu − giá vốn hàng bán; biên lợi nhuận (%) = lợi nhuận gộp / doanh thu × 100. Chỉ tính được khi dữ liệu có cột giá vốn hoặc chi phí; nếu không có thì câu hỏi nằm ngoài phạm vi dữ liệu.
+Nếu dữ liệu đã có cột lợi nhuận (ví dụ profit) thì dùng trực tiếp cột đó (tổng, trung bình… theo câu hỏi). Nếu không, lợi nhuận gộp = doanh thu − giá vốn hàng bán, trong đó giá vốn lấy từ cột giá vốn, giá nhập (ví dụ buy_price, cost) hoặc chi phí đơn vị nhân số lượng; nếu câu hỏi tự nêu công thức (ví dụ "giá bán trừ giá nhập") thì làm đúng công thức đó. Biên (tỷ suất) lợi nhuận (%) = lợi nhuận / doanh thu × 100. Chỉ khi dữ liệu không có cột lợi nhuận lẫn cột giá vốn, giá nhập hay chi phí thì mới không tính được.
