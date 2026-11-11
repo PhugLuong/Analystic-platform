@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { KindIcon } from "./KindIcon";
 import type { View } from "vega";
-import { ChevronLeft, ChevronRight, Copy, Download, Loader2, Network, NotebookPen, Table2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Download, Loader2 } from "lucide-react";
 
 import { buildSpec } from "../chart/buildSpec";
 import type { ChartEncoding } from "../chart/defaultEncoding";
@@ -12,18 +12,14 @@ import { useAppDispatch, useAppSelector } from "../store";
 import { encodingChanged, viewResult } from "../store/appSlice";
 import { ChartView } from "./ChartView";
 import type { WorkspaceSchema } from "../api/types";
-import { NotesEditor } from "./NotesEditor";
-import { ProposalsPanel } from "./ProposalsPanel";
-import { RelationDiagram } from "./RelationDiagram";
 import { TableView } from "./TableView";
-import { viewSource } from "../store/appSlice";
 import { EncodingShelf } from "./EncodingShelf";
 
-export function MainPanel({ wid, workspaceSchema, onSchemaReload, onResult }: { wid?: string; workspaceSchema?: WorkspaceSchema; onSchemaReload?: () => Promise<void> | void; onResult?: (id: string) => void }) {
+export function MainPanel({ wid, workspaceSchema, onResult }: { wid?: string; workspaceSchema?: WorkspaceSchema; onResult?: (id: string) => void }) {
   const dispatch = useAppDispatch();
   const { view, preview, session, encodings, ask, schema } = useAppSelector((state) => state.app);
   if (ask.status === "running") return <main className="main-panel skeleton" aria-label="Đang xử lý"><div /><div /><div /></main>;
-  if (view.kind === "source" && wid && workspaceSchema) return <WorkspaceSourceView wid={wid} schema={workspaceSchema} selected={view.table} onSchemaReload={onSchemaReload} />;
+  if (view.kind === "source" && wid && workspaceSchema) return <WorkspaceSourceView wid={wid} schema={workspaceSchema} selected={view.table} />;
   if (view.kind === "source") return <SourceView preview={preview?.name === view.table ? preview : null} description={schema?.tables.find((table) => table.name === view.table)?.description_vi ?? ""} />;
   const record = session.records[view.id];
   const parent = record?.parent_id ? session.records[record.parent_id] : undefined;
@@ -32,22 +28,11 @@ export function MainPanel({ wid, workspaceSchema, onSchemaReload, onResult }: { 
     onEncoding={(encoding) => dispatch(encodingChanged({ id: record.id, encoding }))} /> : <main className="main-panel"><p className="loading-page"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải kết quả…</p></main>;
 }
 
-function WorkspaceSourceView({ wid, schema, selected, onSchemaReload }: { wid: string; schema: WorkspaceSchema; selected: string; onSchemaReload?: () => Promise<void> | void }) {
-  const dispatch = useAppDispatch(); const modelId = useAppSelector((state) => state.app.selectedModel);
-  const key = `viqa.workspace-tab.${wid}`;
-  const [tab, setTabState] = useState<"data" | "relations" | "notes">(() => {
-    const saved = sessionStorage.getItem(key); return saved === "relations" || saved === "notes" ? saved : "data";
-  });
-  const setTab = (value: "data" | "relations" | "notes") => { setTabState(value); sessionStorage.setItem(key, value); };
+function WorkspaceSourceView({ wid, schema, selected }: { wid: string; schema: WorkspaceSchema; selected: string }) {
   const table = schema.tables.find((item) => item.name === selected) ?? schema.tables[0];
   if (!table) return <main className="main-panel"><p>Workspace chưa có bảng.</p></main>;
-  const selectedSchema = { ...schema, tables: [table, ...schema.tables.filter((item) => item.name !== table.name)] };
   return <main className="main-panel workspace-main"><header className="panel-title"><div><h1>{table.name}</h1><p>{table.description_vi}</p></div></header>
-    <nav className="workspace-tabs"><button className={tab === "data" ? "active" : ""} onClick={() => setTab("data")}><Table2 size={16} strokeWidth={1.75} aria-hidden />Dữ liệu</button><button className={tab === "relations" ? "active" : ""} onClick={() => setTab("relations")}><Network size={16} strokeWidth={1.75} aria-hidden />Quan hệ</button><button className={tab === "notes" ? "active" : ""} onClick={() => setTab("notes")}><NotebookPen size={16} strokeWidth={1.75} aria-hidden />Mô tả & quy tắc</button></nav>
-    {tab === "data" && <TableView wid={wid} table={table} />}
-    {tab === "relations" && <RelationDiagram schema={schema} onSelect={(name) => { dispatch(viewSource(name)); setTab("data"); }} />}
-    {tab === "notes" && <ProposalsPanel wid={wid} schema={schema} onSchemaReload={onSchemaReload} modelId={modelId || undefined} />}
-    {tab === "notes" && <NotesEditor wid={wid} schema={selectedSchema} onSchemaReload={onSchemaReload} />}
+    <TableView wid={wid} table={table} />
   </main>;
 }
 

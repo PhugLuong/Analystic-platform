@@ -7,6 +7,7 @@ import { Provider } from "react-redux";
 import { makeStore } from "../store";
 import { bootstrapped, workspaceChanged } from "../store/appSlice";
 import { DataFlow } from "./DataFlow";
+import { MainPanel } from "./MainPanel";
 import { NotesEditor } from "./NotesEditor";
 import { RelationDiagram } from "./RelationDiagram";
 import { TableView } from "./TableView";
@@ -77,6 +78,16 @@ describe("workspace panels", () => {
     expect(selected).toHaveBeenCalledWith("orders");
     rerender(<RelationDiagram schema={{ ...schema, foreign_keys: [] }} onSelect={selected} />);
     expect(screen.getByText("Chưa nhận diện được quan hệ giữa các bảng")).toBeInTheDocument();
+  });
+
+  it("keeps the workspace source panel focused on table data", () => {
+    const store = makeStore();
+    store.dispatch(bootstrapped({ health: { status: "ok", dataset: "Shop", tables: 3, fake_llm: false }, schema, models: [] }));
+
+    render(<Provider store={store}><MainPanel wid="ws_x" workspaceSchema={schema} /></Provider>);
+
+    expect(screen.queryByRole("button", { name: "Quan hệ" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mô tả & quy tắc" })).not.toBeInTheDocument();
   });
 
   it("sends only changed column notes and blocks rule 31", async () => {

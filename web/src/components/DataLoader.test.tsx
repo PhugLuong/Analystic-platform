@@ -56,12 +56,12 @@ describe("DataLoader", () => {
     expect(screen.getByText("b.json")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: AI_LABEL }));
     fireEvent.click(screen.getByRole("button", { name: "Tạo workspace" }));
-    await waitFor(() => expect(window.location.hash).toBe("#/w/ws_new"));
+    await waitFor(() => expect(window.location.hash).toBe("#/w/ws_new/model"));
     const init = fetchMock.mock.calls[0][1];
     const body = init?.body as FormData;
     expect(body.get("name")).toBe("Cửa hàng");
     expect(body.getAll("files")).toHaveLength(2);
-    expect(sessionStorage.getItem("viqa.workspace-tab.ws_new")).toBe("relations");
+    expect(sessionStorage.getItem("viqa.workspace-tab.ws_new")).toBeNull();
   });
 
   it("submits pasted data and preserves files after a server error", async () => {
@@ -101,11 +101,11 @@ describe("DataLoader", () => {
     render(<DataLoader models={models} selectedModel="m1" />);
     expect(screen.getByRole("checkbox", { name: AI_LABEL })).toBeChecked();
     fillAndCreate();
-    await waitFor(() => expect(window.location.hash).toBe("#/w/ws_ai"));
+    await waitFor(() => expect(window.location.hash).toBe("#/w/ws_ai/catalog"));
     const infer = fetchMock.mock.calls.find((call) => String(call[0]) === "/api/workspaces/ws_ai/infer");
     expect(infer).toBeDefined();
     expect(JSON.parse(infer?.[1]?.body as string)).toEqual({ model_id: "m1" });
-    expect(sessionStorage.getItem("viqa.workspace-tab.ws_ai")).toBe("notes");
+    expect(sessionStorage.getItem("viqa.workspace-tab.ws_ai")).toBeNull();
   });
 
   it("skips the AI call and opens relations when the box is off", async () => {
@@ -114,9 +114,9 @@ describe("DataLoader", () => {
     render(<DataLoader models={models} selectedModel="m1" />);
     fireEvent.click(screen.getByRole("checkbox", { name: AI_LABEL }));
     fillAndCreate();
-    await waitFor(() => expect(window.location.hash).toBe("#/w/ws_off"));
+    await waitFor(() => expect(window.location.hash).toBe("#/w/ws_off/model"));
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(sessionStorage.getItem("viqa.workspace-tab.ws_off")).toBe("relations");
+    expect(sessionStorage.getItem("viqa.workspace-tab.ws_off")).toBeNull();
   });
 
   it("still navigates to the notes tab when infer fails", async () => {
@@ -124,8 +124,8 @@ describe("DataLoader", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => String(input).endsWith("/infer") ? json({ detail: "Mô hình lỗi" }, 502) : json({ id: "ws_err", tables: [{}] }, 201));
     render(<DataLoader models={models} selectedModel="m1" />);
     fillAndCreate();
-    await waitFor(() => expect(window.location.hash).toBe("#/w/ws_err"));
-    expect(sessionStorage.getItem("viqa.workspace-tab.ws_err")).toBe("notes");
+    await waitFor(() => expect(window.location.hash).toBe("#/w/ws_err/catalog"));
+    expect(sessionStorage.getItem("viqa.workspace-tab.ws_err")).toBeNull();
   });
 
   it("warns about cloud models and hides the box when adding tables", () => {

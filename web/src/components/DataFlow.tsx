@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import { defaultEncoding } from "../chart/defaultEncoding";
 import { thumbnailCache } from "../chart/thumbnailCache";
 import { Plus, Table2, Trash2 } from "lucide-react";
-import { SessionMenu } from "./SessionMenu";
 
 const statusText = { blocked: "Bị chặn", error: "Lỗi", empty: "Rỗng", out_of_scope: "Ngoài phạm vi", ok: "" };
 
@@ -35,7 +34,6 @@ export function DataFlow({ wid, onSchemaReload, onSource, onResult }: { wid?: st
   const [, setRevision] = useState(0);
   useEffect(() => thumbnailCache.subscribe(() => setRevision((value) => value + 1)), []);
   return <aside className="data-flow">
-    {wid && session.sid && <SessionMenu key={session.sid} wid={wid} sid={session.sid} sessions={session.sessions} />}
     <section>
       <h2>Bảng dữ liệu</h2>
       <div className="source-list">{schema?.tables.map((table) => <button type="button" key={table.name}
