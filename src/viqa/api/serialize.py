@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Literal
 
 from sqlglot import exp, parse_one
-from sqlglot.errors import ParseError
+from sqlglot.errors import SqlglotError
 
 
 def jsonable(value: object) -> object:
@@ -45,7 +45,7 @@ def computed_columns(sql: str, n: int) -> list[bool]:
     fallback = [False] * n
     try:
         tree = parse_one(sql, read="duckdb")
-    except (ParseError, ValueError):
+    except (SqlglotError, ValueError):
         return fallback
     while isinstance(tree, exp.SetOperation):
         tree = tree.this

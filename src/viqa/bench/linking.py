@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 from sqlglot import exp, parse_one
-from sqlglot.errors import ParseError
+from sqlglot.errors import SqlglotError
 
 
 def extract_schema_refs(sql: str) -> tuple[set[str], set[str]] | None:
     try:
         tree = parse_one(sql, read="duckdb")
-    except (ParseError, ValueError):
+    except (SqlglotError, ValueError):
         return None
     cte_names = {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}
     output_aliases = {alias.alias.lower() for alias in tree.find_all(exp.Alias) if alias.alias}

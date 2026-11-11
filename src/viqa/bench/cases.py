@@ -48,7 +48,7 @@ class BenchCase(BaseModel):
 def _outer_order_by(sql: str) -> bool:
     try:
         return sqlglot.parse_one(sql, read="duckdb").args.get("order") is not None
-    except sqlglot.errors.ParseError:
+    except sqlglot.errors.SqlglotError:
         return False
 
 

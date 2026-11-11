@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlglot import exp, parse_one
-from sqlglot.errors import ParseError
+from sqlglot.errors import SqlglotError
 
 from viqa.api.devfake import ScriptedLLM
 from viqa.api.models import ModelRegistry
@@ -243,7 +243,7 @@ def _sample_specs(path: str) -> list[SampleSpec]:
 def _is_ordered(sql: str) -> bool:
     try:
         tree = parse_one(sql, read="duckdb")
-    except (ParseError, ValueError):
+    except (SqlglotError, ValueError):
         return False
     return isinstance(tree, (exp.Select, exp.SetOperation)) and tree.args.get("order") is not None
 

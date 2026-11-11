@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sqlglot import exp, parse_one
-from sqlglot.errors import ParseError
+from sqlglot.errors import SqlglotError
 
 from viqa import prompts
 from viqa.contracts import FollowUp
@@ -20,7 +20,7 @@ def compose_followup(parent_sql: str, alias: str, child_sql: str) -> str:
     child = _without_trailing_semicolon(child_sql)
     try:
         child_tree = parse_one(child, read="duckdb")
-    except (ParseError, ValueError):
+    except (SqlglotError, ValueError):
         return child
     normalized_alias = alias.casefold()
 

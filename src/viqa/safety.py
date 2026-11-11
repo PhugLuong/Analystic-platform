@@ -40,7 +40,7 @@ def check_read_only(sql: str, allowed_tables: set[str], dialect: str = "duckdb")
         return SafetyVerdict(ok=False, reason="SQL rỗng", repairable=True)
     try:
         statements = [s for s in sqlglot.parse(sql, read=dialect) if s is not None]
-    except sqlglot.errors.ParseError as err:
+    except sqlglot.errors.SqlglotError as err:  # ParseError and TokenError (unterminated string), T27
         return SafetyVerdict(ok=False, reason=f"Không phân tích được SQL: {str(err).splitlines()[0]}", repairable=True)
     if len(statements) != 1:
         return SafetyVerdict(ok=False, reason="Chỉ cho phép đúng một câu lệnh", repairable=True)
