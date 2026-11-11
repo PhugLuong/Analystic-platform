@@ -2,7 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import type { ChartEncoding } from "../chart/defaultEncoding";
 import { defaultEncoding } from "../chart/defaultEncoding";
-import type { HealthResponse, ModelInfo, PreviewResponse, ResultRecord, SchemaResponse, SSEEventName, WorkspaceIdentity } from "../api/types";
+import type { HealthResponse, ModelInfo, PreviewResponse, ResultRecord, SchemaResponse, SessionSummary, SSEEventName, WorkspaceIdentity } from "../api/types";
 
 export interface AskStep { id: string; label: string; detail: string; status: "running" | "done" | "error" | "warning" }
 export interface AppState {
@@ -11,7 +11,7 @@ export interface AppState {
   models: ModelInfo[];
   selectedModel: string;
   workspace: WorkspaceIdentity | null;
-  session: { sid: string; results: ResultRecord[]; records: Record<string, ResultRecord> };
+  session: { sid: string; sessions: SessionSummary[]; results: ResultRecord[]; records: Record<string, ResultRecord> };
   ask: { status: "idle" | "running" | "done" | "failed"; question: string; steps: AskStep[]; error: string; stopped: boolean; retryable: boolean };
   view: { kind: "source"; table: string } | { kind: "result"; id: string };
   preview: PreviewResponse | null;
@@ -20,7 +20,7 @@ export interface AppState {
 
 const initialState: AppState = {
   health: null, schema: null, models: [], selectedModel: "", workspace: null,
-  session: { sid: "", results: [], records: {} },
+  session: { sid: "", sessions: [], results: [], records: {} },
   ask: { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false },
   view: { kind: "source", table: "orders" }, preview: null, encodings: {},
 };
@@ -49,13 +49,13 @@ const slice = createSlice({
     modelSelected(state, action: PayloadAction<string>) { state.selectedModel = action.payload; },
     workspaceChanged(state, action: PayloadAction<WorkspaceIdentity>) {
       state.workspace = action.payload;
-      state.session = { sid: "", results: [], records: {} };
+      state.session = { sid: "", sessions: [], results: [], records: {} };
       state.ask = { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false };
       state.preview = null;
       state.encodings = {};
     },
-    sessionLoaded(state, action: PayloadAction<{ sid: string; results: ResultRecord[] }>) {
-      state.session.sid = action.payload.sid; state.session.results = action.payload.results;
+    sessionLoaded(state, action: PayloadAction<{ sid: string; results: ResultRecord[]; sessions?: SessionSummary[] }>) {
+      state.session = { sid: action.payload.sid, sessions: action.payload.sessions ?? state.session.sessions, results: action.payload.results, records: {} };
       for (const record of action.payload.results) state.session.records[record.id] = record;
     },
     previewLoaded(state, action: PayloadAction<PreviewResponse>) { state.preview = action.payload; },
@@ -107,6 +107,8 @@ const slice = createSlice({
           const record = action.payload.data as ResultRecord;
           doneRunning(state.ask.steps);
           state.session.results.push(record); state.session.records[record.id] = record;
+          const summary = state.session.sessions.find((session) => session.id === state.session.sid);
+          if (summary) summary.result_count += 1;
           state.view = { kind: "result", id: record.id };
           if (record.status === "ok") state.encodings[record.id] = defaultEncoding(record.columns, record.rows ?? [], record.ordered);
           break;
