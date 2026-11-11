@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "vega";
-import { Check, Download, ImageDown, Loader2, MessageSquare, NotebookText, PanelLeft, Plus, SquarePlus, Table2, X } from "lucide-react";
+import { Check, Download, ImageDown, Loader2, MessageSquare, NotebookText, PanelLeft, Plus, RotateCcw, SquarePlus, Table2, X } from "lucide-react";
 
 import type { ResultRecord, WorkspaceSchema } from "../api/types";
 import { buildSpec } from "../chart/buildSpec";
@@ -12,7 +12,7 @@ import { encodingChanged, viewResult, viewSource } from "../store/appSlice";
 import { useAddToPage } from "../page/useAddToPage";
 import { Card } from "./Card";
 import { DataFlow } from "./DataFlow";
-import { ResultBody } from "./MainPanel";
+import { ResultBody } from "./ResultParts";
 import { TableView } from "./TableView";
 
 type Tab = "data" | "analysis";
@@ -96,16 +96,26 @@ function AnalysisBlock({ sid, record, selected, encoding, requested, pageReady, 
   onAdd: (record: ResultRecord, encoding: ReturnType<typeof defaultEncoding>) => Promise<void>;
 }) {
   const articleRef = useRef<HTMLElement | null>(null); const [customizing, setCustomizing] = useState(false); const [vegaView, setVegaView] = useState<View | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const rows = useMemo(() => record.rows ?? [], [record.rows]);
   const spec = useMemo(() => buildSpec(encoding, record.columns, rows), [encoding, record.columns, rows]);
+  const loadResult = useCallback(() => {
+    if (requested.has(record.id)) return;
+    requested.add(record.id);
+    setLoadFailed(false);
+    void Promise.resolve(onResult(record.id)).then(
+      (loaded) => { if (loaded === undefined) setLoadFailed(true); },
+      () => setLoadFailed(true),
+    );
+  }, [onResult, record.id, requested]);
   useEffect(() => {
-    if (record.rows !== undefined || requested.has(record.id)) return;
-    const load = () => { if (!requested.has(record.id)) { requested.add(record.id); onResult(record.id); } };
-    if (typeof IntersectionObserver === "undefined") { load(); return; }
-    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) { load(); observer.disconnect(); } }, { rootMargin: "200px" });
+    if (record.status !== "ok" || record.rows !== undefined || requested.has(record.id)) return;
+    if (typeof IntersectionObserver === "undefined") { loadResult(); return; }
+    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) { loadResult(); observer.disconnect(); } }, { rootMargin: "200px" });
     if (articleRef.current) observer.observe(articleRef.current);
     return () => observer.disconnect();
-  }, [onResult, record.id, record.rows, requested]);
+  }, [loadResult, record.status, record.id, record.rows, requested]);
+  const retry = () => { requested.delete(record.id); loadResult(); };
   const onView = useCallback((value: View) => setVegaView(value), []);
   const png = async () => {
     if (!vegaView) return;
@@ -121,8 +131,10 @@ function AnalysisBlock({ sid, record, selected, encoding, requested, pageReady, 
   return <article className="analysis-block" id={`block-${record.id}`} ref={articleRef}>
     <p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{record.question}</p>
     <Card title={title} subtitle={subtitle} actions={actions} selected={selected} onSelect={() => onSelect(record.id)}>
-      {record.rows === undefined ? <p className="result-loading"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải kết quả…</p>
-        : <ResultBody sid={sid} record={record} encoding={encoding} onEncoding={(value) => onEncoding(record.id, value)} showEncoding={selected || customizing} onShowEncoding={() => setCustomizing(true)} onView={onView} />}
+      {record.status !== "ok" || record.rows !== undefined
+        ? <ResultBody sid={sid} record={record} encoding={encoding} onEncoding={(value) => onEncoding(record.id, value)} showEncoding={selected || customizing} onShowEncoding={() => setCustomizing(true)} onView={onView} />
+        : loadFailed ? <p className="result-load-error">Không tải được kết quả.<button type="button" onClick={retry}><RotateCcw size={14} strokeWidth={1.75} aria-hidden />Thử lại</button></p>
+          : <p className="result-loading"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải kết quả…</p>}
     </Card>
   </article>;
 }

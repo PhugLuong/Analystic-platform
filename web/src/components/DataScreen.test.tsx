@@ -111,6 +111,16 @@ describe("DataScreen", () => {
     expect(document.querySelector(".status-card.error")).toBeInTheDocument();
   });
 
+  it("renders blocked results immediately without loading their rows", async () => {
+    const blocked = result({ status: "blocked", rows: undefined, row_count: 0, error: "Chỉ đọc" });
+    const { store, onResult } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [blocked] }));
+    store.dispatch(viewResult("kq_1"));
+
+    expect(await screen.findByText("Câu lệnh bị chặn: chỉ cho phép truy vấn đọc dữ liệu")).toBeInTheDocument();
+    expect(onResult).not.toHaveBeenCalled();
+  });
+
   it("keeps KPI, computed-column, and repeated SQL-attempt details in result cards", async () => {
     const record = result({ attempts: [
       { sql: "SELECT broken", stage: "initial", error: "Binder error", safety_rejected: false },
@@ -131,6 +141,7 @@ describe("DataScreen", () => {
     const loaded = result();
     const missing = result({ id: "kq_2", question: "Kết quả chưa nạp", rows: undefined });
     const { store, onResult, rerender } = setup();
+    onResult.mockResolvedValue(result({ id: "kq_2", question: "Kết quả chưa nạp" }));
     store.dispatch(sessionLoaded({ sid: "s1", results: [loaded, missing] }));
     store.dispatch(viewResult("kq_1"));
 
@@ -191,6 +202,19 @@ describe("DataScreen", () => {
     expect(store.getState().app.page).toEqual(prior);
     fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
     expect(screen.queryByText("Thẻ không hợp lệ")).not.toBeInTheDocument();
+  });
+
+  it("offers retry when a successful result cannot be loaded", async () => {
+    const missing = result({ rows: undefined });
+    const { store, onResult } = setup();
+    onResult.mockResolvedValue(undefined);
+    store.dispatch(sessionLoaded({ sid: "s1", results: [missing] }));
+    store.dispatch(viewResult("kq_1"));
+
+    expect(await screen.findByText("Không tải được kết quả.")).toBeInTheDocument();
+    expect(onResult).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(onResult).toHaveBeenCalledTimes(2));
   });
 
   it("does not offer Page View actions for failed results", async () => {

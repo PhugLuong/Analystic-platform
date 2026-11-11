@@ -7,7 +7,7 @@ import { Provider } from "react-redux";
 import { makeStore } from "../store";
 import { bootstrapped, workspaceChanged } from "../store/appSlice";
 import { DataFlow } from "./DataFlow";
-import { MainPanel } from "./MainPanel";
+import { DataScreen } from "./DataScreen";
 import { NotesEditor } from "./NotesEditor";
 import { RelationDiagram } from "./RelationDiagram";
 import { TableView } from "./TableView";
@@ -81,10 +81,12 @@ describe("workspace panels", () => {
   });
 
   it("keeps the workspace source panel focused on table data", () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ name: "orders", row_count: 120, columns, rows: [] }));
     const store = makeStore();
     store.dispatch(bootstrapped({ health: { status: "ok", dataset: "Shop", tables: 3, fake_llm: false }, schema, models: [] }));
 
-    render(<Provider store={store}><MainPanel wid="ws_x" workspaceSchema={schema} /></Provider>);
+    render(<Provider store={store}><DataScreen wid="ws_x" workspaceSchema={schema} flowOpen={false} onFlowOpenChange={() => undefined}
+      onSchemaReload={() => undefined} onSource={() => undefined} onResult={() => undefined} /></Provider>);
 
     expect(screen.queryByRole("button", { name: "Quan hệ" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mô tả & quy tắc" })).not.toBeInTheDocument();

@@ -4,10 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
 import type { ResultRecord } from "./api/types";
+import { defaultEncoding } from "./chart/defaultEncoding";
 import { DataFlow } from "./components/DataFlow";
-import { MainPanel } from "./components/MainPanel";
+import { ResultBody } from "./components/ResultParts";
 import { makeStore } from "./store";
-import { sessionLoaded, viewResult } from "./store/appSlice";
+import { sessionLoaded } from "./store/appSlice";
 
 vi.mock("vega-embed", () => ({ default: vi.fn(async () => ({ view: { toImageURL: vi.fn(async () => "data:image/png;base64,x"), finalize: vi.fn() } })) }));
 
@@ -43,6 +44,10 @@ function mockApi(ask: () => Response = stream) {
 }
 
 function renderApp(hash = "#/w/olist") { window.history.replaceState(null, "", hash); return render(<Provider store={makeStore()}><App /></Provider>); }
+function resultBody(record: ResultRecord) {
+  return <ResultBody key={record.id} sid="sid" record={record} encoding={defaultEncoding(record.columns, record.rows ?? [], record.ordered)}
+    onEncoding={() => undefined} showEncoding onView={() => undefined} />;
+}
 
 describe("App", () => {
   beforeEach(() => { sessionStorage.clear(); localStorage.clear(); vi.restoreAllMocks(); window.history.replaceState(null, "", "#/w/olist"); });
@@ -94,8 +99,7 @@ describe("App", () => {
       plan: { in_scope: false, scope_reason: "Không có dữ liệu chính sách", intent: "", answer_shape: "other" as const, tables: [] } };
     const store = makeStore();
     store.dispatch(sessionLoaded({ sid: "sid", results: [outside] }));
-    store.dispatch(viewResult(outside.id));
-    const { container } = render(<Provider store={store}><><DataFlow onSource={() => undefined} onResult={() => undefined} /><MainPanel /></></Provider>);
+    const { container } = render(<Provider store={store}><><DataFlow onSource={() => undefined} onResult={() => undefined} />{resultBody(outside)}</></Provider>);
     expect(screen.getByText("Câu hỏi nằm ngoài phạm vi dữ liệu")).toBeInTheDocument();
     expect(screen.getByText("Không có dữ liệu chính sách")).toBeInTheDocument();
     expect(screen.getByText("Ngoài phạm vi")).toBeInTheDocument();
@@ -106,8 +110,7 @@ describe("App", () => {
     const warned = { ...answer, warnings: ["Kết quả vẫn có nhiều dòng"] };
     const store = makeStore();
     store.dispatch(sessionLoaded({ sid: "sid", results: [warned] }));
-    store.dispatch(viewResult(warned.id));
-    render(<Provider store={store}><MainPanel /></Provider>);
+    render(<Provider store={store}>{resultBody(warned)}</Provider>);
     expect(screen.getByText("Kết quả vẫn có nhiều dòng")).toBeInTheDocument();
   });
 
@@ -116,13 +119,12 @@ describe("App", () => {
     const short = { ...answer, id: "kq_2", rows: [["a", 1], ["b", 2], ["c", 3]], row_count: 3 };
     const store = makeStore();
     store.dispatch(sessionLoaded({ sid: "sid", results: [long, short] }));
-    store.dispatch(viewResult(long.id));
-    const { container } = render(<Provider store={store}><MainPanel /></Provider>);
+    const { container, rerender } = render(<Provider store={store}>{resultBody(long)}</Provider>);
 
     fireEvent.click(screen.getByRole("button", { name: "Sau" }));
     expect(container.querySelector("tbody td")?.textContent).toBe("101");
     fireEvent.click(screen.getByRole("button", { name: "SQL" }));
-    store.dispatch(viewResult(short.id));
+    rerender(<Provider store={store}>{resultBody(short)}</Provider>);
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Bảng" })).toHaveClass("active"));
     expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
