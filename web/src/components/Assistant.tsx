@@ -22,7 +22,7 @@ type Props = {
   onAsk: (question: string, parentId?: string) => void;
   onStop: () => void;
   onRetry: () => void;
-  onResult: (id: string) => ResultRecord | void | Promise<ResultRecord | void>;
+  onResult: (id: string) => Promise<ResultRecord | undefined> | ResultRecord | void;
 };
 
 function StepIcon({ status }: { status: Step["status"] }) {

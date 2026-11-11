@@ -25,7 +25,7 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
   onFlowOpenChange: (open: boolean) => void;
   onSchemaReload: () => void;
   onSource: (name: string) => void;
-  onResult: (id: string) => ResultRecord | void | Promise<ResultRecord | void>;
+  onResult: (id: string) => Promise<ResultRecord | undefined> | ResultRecord | void;
 }) {
   const dispatch = useAppDispatch();
   const { ask, encodings, session, view, workspace } = useAppSelector((state) => state.app);
@@ -88,7 +88,7 @@ function AnalysisBlock({ sid, record, selected, encoding, requested, pageReady, 
   selected: boolean;
   encoding: ReturnType<typeof defaultEncoding>;
   requested: Set<string>;
-  onResult: (id: string) => ResultRecord | void | Promise<ResultRecord | void>;
+  onResult: (id: string) => Promise<ResultRecord | undefined> | ResultRecord | void;
   onSelect: (id: string) => void;
   onEncoding: (id: string, encoding: ReturnType<typeof defaultEncoding>) => void;
   pageReady: boolean;
@@ -102,7 +102,6 @@ function AnalysisBlock({ sid, record, selected, encoding, requested, pageReady, 
   const loadResult = useCallback(() => {
     if (requested.has(record.id)) return;
     requested.add(record.id);
-    setLoadFailed(false);
     void Promise.resolve(onResult(record.id)).then(
       (loaded) => { if (loaded === undefined) setLoadFailed(true); },
       () => setLoadFailed(true),
@@ -115,7 +114,7 @@ function AnalysisBlock({ sid, record, selected, encoding, requested, pageReady, 
     if (articleRef.current) observer.observe(articleRef.current);
     return () => observer.disconnect();
   }, [loadResult, record.status, record.id, record.rows, requested]);
-  const retry = () => { requested.delete(record.id); loadResult(); };
+  const retry = () => { requested.delete(record.id); setLoadFailed(false); loadResult(); };
   const onView = useCallback((value: View) => setVegaView(value), []);
   const png = async () => {
     if (!vegaView) return;
