@@ -6,6 +6,14 @@ import { DataLoader } from "./DataLoader";
 function json(data: unknown, status = 200) { return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }); }
 const file = (name: string, size = 10) => { const value = new File(["x"], name); Object.defineProperty(value, "size", { value: size }); return value; };
 
+const AI_LABEL = "Để AI đề xuất mô tả cột và quy tắc sau khi tải lên";
+const models = [{ id: "m1", label: "Mô hình đám mây", available: true, default: true, hosting: "cloud" as const }, { id: "m2", label: "Mô hình cục bộ", available: true, default: false, hosting: "self_hosted" as const }];
+function fillAndCreate() {
+  fireEvent.change(screen.getByLabelText("Tên workspace"), { target: { value: "Cửa hàng" } });
+  fireEvent.change(screen.getByLabelText("Chọn file"), { target: { files: [file("a.csv")] } });
+  fireEvent.click(screen.getByRole("button", { name: "Tạo workspace" }));
+}
+
 describe("DataLoader", () => {
   beforeEach(() => { vi.restoreAllMocks(); window.location.hash = "#/new"; });
 
@@ -46,6 +54,7 @@ describe("DataLoader", () => {
     fireEvent.drop(screen.getByTestId("drop-zone"), { dataTransfer: { files: [file("a.csv"), file("b.json")] } });
     expect(screen.getByText("a.csv")).toBeInTheDocument();
     expect(screen.getByText("b.json")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: AI_LABEL }));
     fireEvent.click(screen.getByRole("button", { name: "Tạo workspace" }));
     await waitFor(() => expect(window.location.hash).toBe("#/w/ws_new"));
     const init = fetchMock.mock.calls[0][1];
@@ -84,5 +93,47 @@ describe("DataLoader", () => {
     fireEvent.change(screen.getByLabelText("Chọn file"), { target: { files: [file("a.csv")] } });
     fireEvent.click(screen.getByRole("button", { name: "Thêm bảng" }));
     await waitFor(() => expect(fetchMock.mock.calls[0][0]).toBe("/api/workspaces/ws_x/tables"));
+  });
+
+  it("asks the AI after creating when the box is on, then opens the notes tab", async () => {
+    sessionStorage.clear();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => String(input).endsWith("/infer") ? json({ created_at: "", model_id: "m1", tables: [], columns: [], conventions: [] }) : json({ id: "ws_ai", tables: [{}] }, 201));
+    render(<DataLoader models={models} selectedModel="m1" />);
+    expect(screen.getByRole("checkbox", { name: AI_LABEL })).toBeChecked();
+    fillAndCreate();
+    await waitFor(() => expect(window.location.hash).toBe("#/w/ws_ai"));
+    const infer = fetchMock.mock.calls.find((call) => String(call[0]) === "/api/workspaces/ws_ai/infer");
+    expect(infer).toBeDefined();
+    expect(JSON.parse(infer?.[1]?.body as string)).toEqual({ model_id: "m1" });
+    expect(sessionStorage.getItem("viqa.workspace-tab.ws_ai")).toBe("notes");
+  });
+
+  it("skips the AI call and opens relations when the box is off", async () => {
+    sessionStorage.clear();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ id: "ws_off", tables: [{}] }, 201));
+    render(<DataLoader models={models} selectedModel="m1" />);
+    fireEvent.click(screen.getByRole("checkbox", { name: AI_LABEL }));
+    fillAndCreate();
+    await waitFor(() => expect(window.location.hash).toBe("#/w/ws_off"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem("viqa.workspace-tab.ws_off")).toBe("relations");
+  });
+
+  it("still navigates to the notes tab when infer fails", async () => {
+    sessionStorage.clear();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => String(input).endsWith("/infer") ? json({ detail: "Mô hình lỗi" }, 502) : json({ id: "ws_err", tables: [{}] }, 201));
+    render(<DataLoader models={models} selectedModel="m1" />);
+    fillAndCreate();
+    await waitFor(() => expect(window.location.hash).toBe("#/w/ws_err"));
+    expect(sessionStorage.getItem("viqa.workspace-tab.ws_err")).toBe("notes");
+  });
+
+  it("warns about cloud models and hides the box when adding tables", () => {
+    const { rerender } = render(<DataLoader models={models} selectedModel="m1" />);
+    expect(screen.getByText("Lược đồ và vài giá trị mẫu sẽ được gửi tới Mô hình đám mây")).toBeInTheDocument();
+    rerender(<DataLoader models={models} selectedModel="m2" />);
+    expect(screen.queryByText(/sẽ được gửi tới/)).not.toBeInTheDocument();
+    rerender(<DataLoader wid="ws_x" models={models} selectedModel="m1" />);
+    expect(screen.queryByRole("checkbox", { name: AI_LABEL })).not.toBeInTheDocument();
   });
 });

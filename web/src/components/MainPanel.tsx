@@ -13,6 +13,7 @@ import { encodingChanged, viewResult } from "../store/appSlice";
 import { ChartView } from "./ChartView";
 import type { WorkspaceSchema } from "../api/types";
 import { NotesEditor } from "./NotesEditor";
+import { ProposalsPanel } from "./ProposalsPanel";
 import { RelationDiagram } from "./RelationDiagram";
 import { TableView } from "./TableView";
 import { viewSource } from "../store/appSlice";
@@ -32,7 +33,7 @@ export function MainPanel({ wid, workspaceSchema, onSchemaReload, onResult }: { 
 }
 
 function WorkspaceSourceView({ wid, schema, selected, onSchemaReload }: { wid: string; schema: WorkspaceSchema; selected: string; onSchemaReload?: () => Promise<void> | void }) {
-  const dispatch = useAppDispatch();
+  const dispatch = useAppDispatch(); const modelId = useAppSelector((state) => state.app.selectedModel);
   const key = `viqa.workspace-tab.${wid}`;
   const [tab, setTabState] = useState<"data" | "relations" | "notes">(() => {
     const saved = sessionStorage.getItem(key); return saved === "relations" || saved === "notes" ? saved : "data";
@@ -45,6 +46,7 @@ function WorkspaceSourceView({ wid, schema, selected, onSchemaReload }: { wid: s
     <nav className="workspace-tabs"><button className={tab === "data" ? "active" : ""} onClick={() => setTab("data")}><Table2 size={16} strokeWidth={1.75} aria-hidden />Dữ liệu</button><button className={tab === "relations" ? "active" : ""} onClick={() => setTab("relations")}><Network size={16} strokeWidth={1.75} aria-hidden />Quan hệ</button><button className={tab === "notes" ? "active" : ""} onClick={() => setTab("notes")}><NotebookPen size={16} strokeWidth={1.75} aria-hidden />Mô tả & quy tắc</button></nav>
     {tab === "data" && <TableView wid={wid} table={table} />}
     {tab === "relations" && <RelationDiagram schema={schema} onSelect={(name) => { dispatch(viewSource(name)); setTab("data"); }} />}
+    {tab === "notes" && <ProposalsPanel wid={wid} schema={schema} onSchemaReload={onSchemaReload} modelId={modelId || undefined} />}
     {tab === "notes" && <NotesEditor wid={wid} schema={selectedSchema} onSchemaReload={onSchemaReload} />}
   </main>;
 }

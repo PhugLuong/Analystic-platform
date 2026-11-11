@@ -243,3 +243,22 @@ th span { color: var(--muted); font-size: var(--text-xs); }
   .data-flow { order: 3; border: 0; border-top: 1px solid var(--line); }
 }
 .kind-icon { display: inline-flex; align-items: center; color: var(--muted); font: 500 var(--text-xs)/1 var(--font-mono); vertical-align: -1px; }
+
+.proposals-compact { max-width: 720px; margin-bottom: var(--space-4); }
+.proposals-compact > div { display: flex; align-items: center; gap: var(--space-3); color: var(--ink-2); }
+.proposals-panel { max-width: 720px; margin-bottom: var(--space-5); padding: var(--space-4); border: 1px solid var(--accent-line); border-radius: var(--radius-md); background: var(--accent-soft); }
+.proposals-panel > header { display: flex; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-3); }
+.proposal-label { color: var(--accent); font: 500 var(--text-xs)/1.4 var(--font-mono); letter-spacing: .08em; }
+.proposal-group h4 { display: flex; align-items: center; justify-content: space-between; margin: var(--space-3) 0 var(--space-2); font-size: var(--text-md); }
+.proposal-bulk { display: inline-flex; gap: var(--space-2); }
+.proposal-bulk button { min-height: 24px; font-size: var(--text-xs); }
+.proposal-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); padding: var(--space-1) 0; }
+.proposal-row code { font-family: var(--font-mono); font-size: var(--text-md); }
+.proposal-rule small { display: block; font-size: var(--text-sm); }
+.proposal-pill { padding: 1px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); font-size: var(--text-xs); }
+.proposal-busy { display: flex; align-items: center; gap: var(--space-2); }
+.proposal-busy .spin, .loader-actions .spin { animation: spin 1s linear infinite; }
+.proposals-panel > footer { display: flex; gap: var(--space-2); margin-top: var(--space-4); }
+.proposals-panel .ghost { border-color: transparent; background: transparent; }
+.ai-option { display: flex; flex-direction: row; align-items: center; gap: var(--space-2); }
+.ai-option input { min-height: 0; }

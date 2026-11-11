@@ -3,7 +3,7 @@ import { workspaceIdentity } from "./api/identity";
 import { Loader2 } from "lucide-react";
 
 import { ApiError, api } from "./api/client";
-import type { WorkspaceSchema } from "./api/types";
+import type { ModelInfo, WorkspaceSchema } from "./api/types";
 import { postSSE } from "./api/sse";
 import { Assistant } from "./components/Assistant";
 import { DataFlow } from "./components/DataFlow";
@@ -26,11 +26,19 @@ export function App() {
     return () => window.removeEventListener("hashchange", change);
   }, []);
   const missingWorkspace = () => { setFlash("Không tìm thấy workspace"); window.location.hash = "#/"; };
-  const content = route.kind === "list" ? <WorkspaceList /> : route.kind === "new" ? <DataLoader />
+  const content = route.kind === "list" ? <WorkspaceList /> : route.kind === "new" ? <NewWorkspace />
     : route.kind === "add" ? <AddRoute wid={route.wid} onMissing={missingWorkspace} />
       : <WorkspaceRoute key={`${route.wid}:${route.kind === "session" ? route.sid : ""}`} wid={route.wid} sid={route.kind === "session" ? route.sid : undefined} onMissing={missingWorkspace}
         onSessionMissing={() => { setFlash("Phiên không còn tồn tại"); window.location.hash = `#/w/${encodeURIComponent(route.wid)}`; }} />;
   return <>{flash && <div className="notice error route-flash">{flash}</div>}{content}</>;
+}
+
+function NewWorkspace() {
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  useEffect(() => { void api.models().then(setModels).catch(() => setModels([])); }, []);
+  const saved = storageGet(localStorage, "viqa.model");
+  const selectedModel = (models.find((model) => model.id === saved && model.available) ?? models.find((model) => model.default && model.available) ?? models.find((model) => model.available))?.id ?? "";
+  return <DataLoader models={models} selectedModel={selectedModel} />;
 }
 
 function AddRoute({ wid, onMissing }: { wid: string; onMissing: () => void }) {

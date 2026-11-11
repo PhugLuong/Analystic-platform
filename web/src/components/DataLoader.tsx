@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, ClipboardPaste, Cloud, Upload, X } from "lucide-react";
+import { ArrowLeft, ClipboardPaste, Cloud, Loader2, Upload, X } from "lucide-react";
 
-import { ApiError } from "../api/client";
+import type { ModelInfo } from "../api/types";
+import { ApiError, api } from "../api/client";
 
 const ACCEPTED = new Set(["csv", "tsv", "json", "xlsx"]);
 const MAX = 50 * 1024 * 1024;
@@ -14,12 +15,14 @@ function validate(files: File[]): string {
   return large ? `File "${large.name}" vượt quá 50 MB` : "";
 }
 
-export function DataLoader({ wid }: { wid?: string }) {
+export function DataLoader({ wid, models = [], selectedModel = "" }: { wid?: string; models?: ModelInfo[]; selectedModel?: string }) {
   const [name, setName] = useState(""); const [files, setFiles] = useState<File[]>([]);
   const [tab, setTab] = useState<"files" | "paste">("files"); const [paste, setPaste] = useState("");
   const [tableName, setTableName] = useState("du_lieu_dan"); const [serverError, setServerError] = useState("");
   const [nameInteracted, setNameInteracted] = useState(false); const [submitted, setSubmitted] = useState(false);
+  const [useAi, setUseAi] = useState(true); const [inferring, setInferring] = useState(false);
   const [sending, setSending] = useState(false); const controller = useRef<AbortController | null>(null);
+  const cloudModel = models.find((model) => model.id === selectedModel && model.hosting === "cloud");
   const fileError = useMemo(() => validate(files), [files]);
   const invalidName = !wid && (name.trim().length < 1 || name.trim().length > 80);
   const nameError = invalidName && (nameInteracted || submitted) ? "Tên workspace phải từ 1 đến 80 ký tự" : "";
@@ -40,9 +43,11 @@ export function DataLoader({ wid }: { wid?: string }) {
       if (!response.ok) { const payload = await response.json() as { detail?: string }; throw new ApiError(response.status, payload.detail ?? "Không thể nạp dữ liệu"); }
       const payload = await response.json() as { id?: string; tables?: unknown[] };
       const destination = wid ?? payload.id;
-      if (destination) { sessionStorage.setItem(`viqa.workspace-tab.${destination}`, "relations"); window.location.hash = `#/w/${encodeURIComponent(destination)}`; }
+      const infer = !wid && useAi && Boolean(payload.id);
+      if (infer) { setInferring(true); try { await api.inferWorkspace(destination!, selectedModel || undefined); } catch { /* the notes tab shows the retry option */ } }
+      if (destination) { sessionStorage.setItem(`viqa.workspace-tab.${destination}`, infer ? "notes" : "relations"); window.location.hash = `#/w/${encodeURIComponent(destination)}`; }
     } catch (caught) { if (!(caught instanceof DOMException && caught.name === "AbortError")) setServerError(caught instanceof ApiError ? caught.detail : "Không thể kết nối máy chủ"); }
-    finally { setSending(false); }
+    finally { setSending(false); setInferring(false); }
   };
   return <main className="loader-page"><a className="back-link" href={wid ? `#/w/${encodeURIComponent(wid)}` : "#/"}><ArrowLeft size={16} strokeWidth={1.75} aria-hidden />Quay lại</a><h1>{wid ? "Thêm bảng" : "Tạo workspace mới"}</h1>
     {!wid && <label>Tên workspace<input aria-label="Tên workspace" value={name} maxLength={80} onBlur={() => setNameInteracted(true)} onChange={(event) => { setName(event.target.value); setNameInteracted(true); }} /></label>}
@@ -53,7 +58,9 @@ export function DataLoader({ wid }: { wid?: string }) {
     </div><div className="selected-files">{files.map((file) => { const label = `Xóa ${file.name}`; return <div className="selected-file" key={file.name}><span>{file.name}</span><span>{Math.ceil(file.size / 1024)} kB</span><button className="icon-button danger-button" aria-label={label} title={label} onClick={() => setFiles((values) => values.filter((value) => value.name !== file.name))}><X size={14} strokeWidth={1.75} /></button></div>; })}</div></>
       : <><p>Dán bảng từ Excel (phân cách bằng tab), CSV hoặc JSON</p><label>Tên bảng<input value={tableName} onChange={(event) => setTableName(event.target.value)} /></label><label>Dữ liệu<textarea aria-label="Dữ liệu dán" value={paste} onChange={(event) => setPaste(event.target.value)} /></label></>}
     {fileError && <p className="field-error">{fileError}</p>}{serverError && <div className="notice error">{serverError}</div>}
+    {!wid && <label className="ai-option"><input type="checkbox" aria-label="Để AI đề xuất mô tả cột và quy tắc sau khi tải lên" checked={useAi} onChange={(event) => setUseAi(event.target.checked)} />Để AI đề xuất mô tả cột và quy tắc sau khi tải lên</label>}
+    {!wid && useAi && cloudModel && <p className="muted">Lược đồ và vài giá trị mẫu sẽ được gửi tới {cloudModel.label}</p>}
     <p className="privacy-note"><Cloud size={16} strokeWidth={1.75} aria-hidden />Dữ liệu được lưu trên máy chủ ViSight. Khi hỏi đáp, lược đồ và vài giá trị mẫu được gửi tới mô hình ngôn ngữ đã chọn.</p>
-    <div className="loader-actions"><button type="button" onClick={() => sending ? controller.current?.abort() : history.back()}>Hủy</button><button type="button" className="primary" disabled={disabled} onClick={() => void submit()}>{sending ? "Đang nạp…" : wid ? "Thêm bảng" : "Tạo workspace"}</button></div>
+    <div className="loader-actions"><button type="button" onClick={() => sending ? controller.current?.abort() : history.back()}>Hủy</button><button type="button" className="primary" disabled={disabled} onClick={() => void submit()}>{inferring ? <><Loader2 className="spin" size={14} strokeWidth={1.75} aria-hidden />Đang để AI đọc dữ liệu…</> : sending ? "Đang nạp…" : wid ? "Thêm bảng" : "Tạo workspace"}</button></div>
   </main>;
 }

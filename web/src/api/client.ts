@@ -1,4 +1,4 @@
-import type { HealthResponse, ModelInfo, PreviewResponse, ResultRecord, SchemaResponse, SessionSummary, WorkspaceSchema, WorkspaceSummary } from "./types";
+import type { ApplyProposalsBody, HealthResponse, ModelInfo, PreviewResponse, Proposals, ResultRecord, SchemaResponse, SessionSummary, WorkspaceSchema, WorkspaceSummary } from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, public detail: string) { super(detail); }
@@ -22,6 +22,14 @@ export const api = {
   workspaces: () => request<WorkspaceSummary[]>("/api/workspaces"),
   workspaceSchema: (wid: string) => request<WorkspaceSchema>(`/api/workspaces/${encodeURIComponent(wid)}/schema`),
   workspacePreview: (wid: string, name: string, query = "limit=50&offset=0") => request<PreviewResponse>(`/api/workspaces/${encodeURIComponent(wid)}/tables/${encodeURIComponent(name)}/preview?${query}`),
+  inferWorkspace: (wid: string, modelId?: string) => request<Proposals>(`/api/workspaces/${encodeURIComponent(wid)}/infer`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(modelId ? { model_id: modelId } : {}),
+  }),
+  proposals: (wid: string) => request<Proposals>(`/api/workspaces/${encodeURIComponent(wid)}/proposals`),
+  applyProposals: (wid: string, body: ApplyProposalsBody) => request<WorkspaceSummary>(`/api/workspaces/${encodeURIComponent(wid)}/proposals/apply`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }),
+  discardProposals: (wid: string) => request<void>(`/api/workspaces/${encodeURIComponent(wid)}/proposals`, { method: "DELETE" }),
   listSessions: (workspaceId: string) => request<SessionSummary[]>(`/api/sessions?workspace_id=${encodeURIComponent(workspaceId)}`),
   createSession: (workspaceId = "olist") => request<{ session_id: string; workspace_id: string; title: string }>("/api/sessions", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspace_id: workspaceId }),

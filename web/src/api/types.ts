@@ -119,3 +119,13 @@ export interface HealthResponse {
 
 export type SSEEventName = "schema" | "plan" | "sql" | "repair" | "result" | "error" | "answer" | "end" | (string & {});
 export interface SSEMessage<T = Record<string, unknown>> { event: SSEEventName; data: T }
+
+export interface Proposals {
+  created_at: string;
+  model_id: string;
+  tables: Array<{ table: string; description_vi: string }>;
+  columns: Array<{ table: string; column: string; description_vi: string; concept: string }>;
+  conventions: Array<{ text: string; reason: string }>;
+}
+
+export interface ApplyProposalsBody { tables: string[]; columns: string[]; conventions: number[] }
