@@ -122,6 +122,7 @@ def test_schema_preview_health_and_docs_contract(catalog, monkeypatch, tmp_path)
             "/api/workspaces/{wid}/proposals",
             "/api/workspaces/{wid}/proposals/apply",
             "/api/workspaces/{wid}/schema",
+            "/api/workspaces/{wid}/page",
             "/api/workspaces/{wid}/tables/{name}/preview",
             "/api/knowledge",
             "/api/knowledge/search",

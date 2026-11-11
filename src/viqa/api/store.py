@@ -59,6 +59,13 @@ class SessionStore:
                     PRIMARY KEY (session_id, id)
                 );
                 CREATE INDEX IF NOT EXISTS results_by_session ON results(session_id, seq);
+                CREATE TABLE IF NOT EXISTS pages (
+                    workspace_id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    subtitle TEXT NOT NULL,
+                    items TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 PRAGMA user_version = 1;
                 """
             )
@@ -131,8 +138,43 @@ class SessionStore:
 
     def drop_workspace(self, workspace_id: str) -> int:
         with self._lock, self._connection:
+            self._connection.execute("DELETE FROM pages WHERE workspace_id = ?", (workspace_id,))
             cursor = self._connection.execute("DELETE FROM sessions WHERE workspace_id = ?", (workspace_id,))
             return cursor.rowcount
+
+    def get_page(self, workspace_id: str) -> dict[str, object] | None:
+        """The workspace's Page View (T25a): title, subtitle, ordered cards; None when never saved."""
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT title, subtitle, items, updated_at FROM pages WHERE workspace_id = ?", (workspace_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return {"title": row["title"], "subtitle": row["subtitle"], "items": json.loads(row["items"]),
+                "updated_at": row["updated_at"]}
+
+    def save_page(self, workspace_id: str, title: str, subtitle: str, items: list[dict[str, object]]) -> None:
+        with self._lock, self._connection:
+            self._connection.execute(
+                """
+                INSERT INTO pages(workspace_id, title, subtitle, items, updated_at) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(workspace_id) DO UPDATE SET
+                    title = excluded.title, subtitle = excluded.subtitle,
+                    items = excluded.items, updated_at = excluded.updated_at
+                """,
+                (workspace_id, title, subtitle, json.dumps(items, ensure_ascii=False, separators=(",", ":")), _now()),
+            )
+
+    def owns_result(self, workspace_id: str, session_id: str, result_id: str) -> bool:
+        with self._lock:
+            row = self._connection.execute(
+                """
+                SELECT 1 FROM results AS r JOIN sessions AS s ON s.id = r.session_id
+                WHERE s.workspace_id = ? AND r.session_id = ? AND r.id = ?
+                """,
+                (workspace_id, session_id, result_id),
+            ).fetchone()
+        return row is not None
 
     def is_full(self, session_id: str) -> bool:
         with self._lock:

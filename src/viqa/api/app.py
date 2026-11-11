@@ -7,14 +7,14 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path as FilePath
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 
 import yaml
 from fastapi import Body, FastAPI, File, Form, HTTPException, Path, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlglot import exp, parse_one
 from sqlglot.errors import ParseError
 
@@ -69,6 +69,54 @@ class ApplyProposalsRequest(BaseModel):
     tables: list[str] = Field(default_factory=list)
     columns: list[str] = Field(default_factory=list)
     conventions: list[int] = Field(default_factory=list)
+
+
+MAX_PAGE_CARDS = 30
+MAX_ENCODING_JSON = 4000
+
+
+class PageCard(BaseModel):
+    """One card of the Page View: a result shown as KPI, chart or table, or a free-text note."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")
+    kind: Literal["kpi", "chart", "table", "note"]
+    width: Literal[2, 3, 6]
+    session_id: str | None = Field(default=None, min_length=1, max_length=64)
+    result_id: str | None = Field(default=None, pattern=r"^kq_\d+$")
+    encoding: dict[str, object] | None = None
+    text: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("encoding")
+    @classmethod
+    def small_encoding(cls, value: dict[str, object] | None) -> dict[str, object] | None:
+        if value is not None and len(json.dumps(value, ensure_ascii=False)) > MAX_ENCODING_JSON:
+            raise ValueError("encoding quá lớn")
+        return value
+
+    @model_validator(mode="after")
+    def source_matches_kind(self) -> PageCard:
+        if self.kind == "note":
+            if not self.text or self.session_id is not None or self.result_id is not None:
+                raise ValueError("thẻ ghi chú cần nội dung và không gắn kết quả")
+        elif self.session_id is None or self.result_id is None or self.text is not None:
+            raise ValueError("thẻ kết quả cần session_id và result_id")
+        return self
+
+
+class PageRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    title: str = Field(min_length=1, max_length=120)
+    subtitle: str = Field(default="", max_length=300)
+    items: list[PageCard] = Field(default_factory=list, max_length=MAX_PAGE_CARDS)
+
+    @model_validator(mode="after")
+    def unique_ids(self) -> PageRequest:
+        if len({card.id for card in self.items}) != len(self.items):
+            raise ValueError("mã thẻ bị trùng")
+        return self
 
 
 class SessionTitleRequest(BaseModel):
@@ -567,6 +615,41 @@ def create_app(
             return Response(status_code=204)
         except (PermissionError, KeyError, WorkspaceImportError) as exc:
             raise workspace_error(exc) from exc
+
+    def page_view(wid: str) -> dict[str, object]:
+        saved = store.get_page(wid) or {"title": "Page View", "subtitle": "", "items": [], "updated_at": None}
+        items = []
+        for card in saved["items"]:  # type: ignore[union-attr]
+            entry = dict(card)
+            entry["result"], entry["missing"] = None, False
+            if card.get("kind") != "note":
+                try:
+                    entry["result"] = store.get(str(card["session_id"]), str(card["result_id"]))
+                except KeyError:
+                    entry["missing"] = True
+            items.append(entry)
+        return {**saved, "items": items}
+
+    def known_workspace(wid: str) -> None:
+        try:
+            workspaces.get(wid)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Không tìm thấy không gian làm việc") from exc
+
+    @app.get("/api/workspaces/{wid}/page")
+    def get_page(wid: str) -> dict[str, object]:
+        known_workspace(wid)
+        return page_view(wid)
+
+    @app.put("/api/workspaces/{wid}/page")
+    def put_page(wid: str, request: PageRequest) -> dict[str, object]:
+        known_workspace(wid)
+        for card in request.items:
+            if card.kind != "note" and not store.owns_result(wid, str(card.session_id), str(card.result_id)):
+                raise HTTPException(status_code=400, detail=f"Thẻ {card.id}: kết quả không thuộc không gian này")
+        items = [card.model_dump(exclude_none=True) for card in request.items]
+        store.save_page(wid, request.title, request.subtitle, items)
+        return page_view(wid)
 
     @app.get("/api/workspaces/{wid}/schema")
     def workspace_schema(wid: str) -> dict[str, object]:
