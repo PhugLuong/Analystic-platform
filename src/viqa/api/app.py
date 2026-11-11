@@ -28,6 +28,7 @@ from viqa.config import Settings
 from viqa.contracts import Answer, ColumnRef, Event, FollowUp
 from viqa.executor import execute
 from viqa.knowledge import BUILTIN_DIR, KnowledgeError, KnowledgeItem, KnowledgeStore
+from viqa.knowledge.fields import FieldDictionary, has_meaning
 from viqa.llm import LiteLLMClient, LLMClient, LLMError
 from viqa.manifest import load_manifest
 from viqa.pipeline import Pipeline
@@ -38,6 +39,14 @@ from viqa.workspaces import (
     WorkspaceImportError,
     WorkspaceRegistry,
     paste_to_source,
+)
+from viqa.workspaces.catalog_file import (
+    MAX_FILE_BYTES,
+    CatalogFileError,
+    catalog_csv,
+    catalog_payload,
+    read_rows,
+    rules_from_file,
 )
 from viqa.workspaces.infer import INFER_MAX_OUTPUT_TOKENS, INFER_TIMEOUT_S, heuristic_notes, infer_notes
 
@@ -192,6 +201,28 @@ def _schema_response(catalog: Catalog) -> dict[str, object]:
     }
 
 
+def _knowledge_sources(response: dict[str, object], note_sources: dict[str, dict[str, str]],
+                       fields: FieldDictionary) -> None:
+    """Label every table/column meaning with where it comes from (D17).
+
+    `workspace`: typed or uploaded by the user (or the hand-written sample manifest); `ai`: an accepted
+    proposal; `general`: no workspace meaning, the general field dictionary has one (`general_vi`);
+    `none`: neither.
+    """
+    for table in response["tables"]:  # type: ignore[union-attr]
+        meaningful = has_meaning(str(table["description_vi"]))
+        table["source"] = note_sources["tables"].get(table["name"], "workspace") if meaningful else "none"
+        for column in table["columns"]:
+            key = f"{table['name']}.{column['name']}"
+            if has_meaning(str(column["description_vi"])):
+                column["source"] = note_sources["columns"].get(key, "workspace")
+                continue
+            entry = fields.match(column["name"])
+            column["source"] = "general" if entry else "none"
+            if entry:
+                column["general_vi"] = entry.description_vi
+
+
 def _sample_specs(path: str) -> list[SampleSpec]:
     config = FilePath(path)
     if not config.is_file():
@@ -274,6 +305,8 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
         "plan": answer.plan.model_dump(mode="json") if answer.plan is not None else None,
         "warnings": list(answer.warnings),
         "knowledge_used": list(answer.knowledge_used),
+        "knowledge_refs": [{"id": item_id, "title": title}
+                           for item_id, title in zip(answer.knowledge_ids, answer.knowledge_used, strict=False)],
         "timings_ms": dict(answer.timings_ms),
         "usage": answer.usage.model_dump(mode="json"),
     }
@@ -665,7 +698,56 @@ def create_app(
             "readonly": workspace.get("origin") == "sample",
             "edited": workspace.get("edited", {"tables": [], "columns": []}),
         })
+        _knowledge_sources(response, workspace.get("note_sources", {"tables": {}, "columns": {}}),
+                           FieldDictionary.builtin())
         return response
+
+    def mutable_catalog(wid: str) -> Catalog:
+        workspace = workspaces.get(wid)
+        if workspace.get("origin") == "sample":
+            raise PermissionError(wid)
+        return workspaces.catalog(wid)
+
+    @app.post("/api/workspaces/{wid}/catalog")
+    def upload_catalog(wid: str, file: Annotated[UploadFile, File()]) -> dict[str, object]:
+        """D17: table/column meanings from a CSV/XLSX catalog; unknown tables or columns are reported."""
+        try:
+            selected = mutable_catalog(wid)
+            rows = read_rows(file.filename or "", file.file.read(MAX_FILE_BYTES + 1))
+            payload, tables_done, columns_done, skipped = catalog_payload(rows, selected.schema_context())
+            if payload["tables"]:
+                workspaces.update_notes(wid, payload)
+        except CatalogFileError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except (PermissionError, KeyError, WorkspaceImportError) as exc:
+            raise workspace_error(exc) from exc
+        return {"applied_tables": tables_done, "applied_columns": columns_done, "skipped": skipped}
+
+    @app.post("/api/workspaces/{wid}/rules")
+    def upload_rules(wid: str, file: Annotated[UploadFile, File()]) -> dict[str, object]:
+        """D17: business rules from TXT/MD/CSV, appended to the workspace rules without duplicates."""
+        try:
+            selected = mutable_catalog(wid)
+            rules = rules_from_file(file.filename or "", file.file.read(MAX_FILE_BYTES + 1))
+            existing = [str(rule) for rule in selected.manifest.get("conventions_vi") or []]
+            added = [rule for rule in rules if rule not in existing]
+            if added:
+                workspaces.update_notes(wid, {"conventions_vi": existing + added})
+        except CatalogFileError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except (PermissionError, KeyError, WorkspaceImportError) as exc:
+            raise workspace_error(exc) from exc
+        return {"added": len(added), "total": len(existing) + len(added)}
+
+    @app.get("/api/workspaces/{wid}/catalog.csv")
+    def download_catalog(wid: str) -> Response:
+        """The current catalog as an editable template (one row per table and per column)."""
+        try:
+            selected = workspaces.catalog(wid)
+        except KeyError as exc:
+            raise workspace_error(exc) from exc
+        return Response(catalog_csv(selected.schema_context()), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="catalog_{wid}.csv"'})
 
     @app.get("/api/workspaces/{wid}/tables/{name}/preview")
     def workspace_preview(

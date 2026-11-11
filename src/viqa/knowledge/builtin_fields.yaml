@@ -1,0 +1,67 @@
+# Từ điển trường bán lẻ chung (D17). Chỉ dùng cho cột chưa có ý nghĩa trong catalog của workspace.
+# Khớp theo **cả tên cột** sau khi bỏ dấu, viết thường, nối bằng "_". Không khớp một phần.
+# Bản hạt giống (T26a): các trường hiển nhiên. T26b mở rộng và gắn nguồn tham khảo (`sources`).
+fields:
+  - names: [order_id, ma_don, ma_don_hang, so_don, so_don_hang, order_number, order_no, invoice_id, invoice_no, so_hoa_don]
+    description_vi: Mã định danh đơn hàng
+    concept: Đơn hàng
+  - names: [customer_id, ma_khach, ma_khach_hang, ma_kh, client_id]
+    description_vi: Mã định danh khách hàng
+    concept: Khách hàng
+  - names: [customer_name, ten_khach, ten_khach_hang, client_name]
+    description_vi: Tên khách hàng
+    concept: Khách hàng
+  - names: [product_id, ma_san_pham, ma_sp, ma_hang, sku, item_id, product_code]
+    description_vi: Mã định danh sản phẩm
+    concept: Sản phẩm
+  - names: [product_name, ten_san_pham, ten_sp, ten_hang, item_name]
+    description_vi: Tên sản phẩm
+    concept: Sản phẩm
+  - names: [category, danh_muc, nhom_hang, loai_hang, product_category]
+    description_vi: Danh mục (nhóm) của sản phẩm
+    concept: Danh mục sản phẩm
+  - names: [quantity, qty, so_luong, sl, quantity_ordered]
+    description_vi: Số lượng đơn vị hàng trong dòng đơn
+    concept: Số lượng bán
+  - names: [unit_price, price, don_gia, gia, gia_ban, price_each]
+    description_vi: Giá bán một đơn vị hàng
+    concept: Đơn giá
+  - names: [discount, chiet_khau, giam_gia]
+    description_vi: Mức giảm giá áp cho dòng hàng hoặc đơn hàng
+    concept: Giảm giá
+  - names: [amount, tien, so_tien, thanh_tien, total, tong_tien, sales, doanh_so]
+    description_vi: Số tiền của dòng hàng hoặc đơn hàng
+    concept: Doanh thu
+  - names: [profit, loi_nhuan]
+    description_vi: Lợi nhuận của dòng hàng hoặc đơn hàng
+    concept: Lợi nhuận
+  - names: [order_date, ngay_dat, ngay_dat_hang, ngay_don, ngay_mua, purchase_date]
+    description_vi: Ngày khách đặt hàng
+    concept: Thời điểm đặt hàng
+  - names: [ship_date, shipped_date, ngay_giao, ngay_giao_hang, delivery_date]
+    description_vi: Ngày giao hàng
+    concept: Giao hàng
+  - names: [status, trang_thai, order_status, tinh_trang]
+    description_vi: Trạng thái của đơn hàng (ví dụ đã giao, đã hủy)
+    concept: Trạng thái đơn
+  - names: [payment_type, payment_method, hinh_thuc_thanh_toan, phuong_thuc_thanh_toan]
+    description_vi: Hình thức thanh toán
+    concept: Thanh toán
+  - names: [region, vung, khu_vuc]
+    description_vi: Vùng hoặc khu vực địa lý
+    concept: Khu vực
+  - names: [city, thanh_pho, tinh_thanh]
+    description_vi: Thành phố
+    concept: Khu vực
+  - names: [state, province, tinh]
+    description_vi: Bang hoặc tỉnh
+    concept: Khu vực
+  - names: [country, quoc_gia]
+    description_vi: Quốc gia
+    concept: Khu vực
+  - names: [store_id, ma_cua_hang, branch_id, ma_chi_nhanh]
+    description_vi: Mã cửa hàng hoặc chi nhánh bán
+    concept: Cửa hàng
+  - names: [employee_id, ma_nhan_vien, ma_nv, sales_rep_id]
+    description_vi: Mã nhân viên phụ trách
+    concept: Nhân viên

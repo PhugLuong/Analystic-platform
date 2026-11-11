@@ -68,7 +68,8 @@ class SchemaContext(BaseModel):
                 lines.append(f"  {index}. {convention}")
         if self.knowledge:
             lines.append(
-                "Tri thức nghiệp vụ chung (chỉ áp dụng khi dữ liệu có cột tương ứng; "
+                "Tri thức nghiệp vụ chung (chỉ để tham khảo định nghĩa; chỉ áp dụng khi dữ liệu có cột tương ứng; "
+                "không tự thêm điều kiện lọc mà câu hỏi không nêu; "
                 "nếu mâu thuẫn thì quy ước nghiệp vụ ở trên được ưu tiên):"
             )
             for item in self.knowledge:
@@ -169,6 +170,7 @@ class Answer(BaseModel):
     error: str | None = None
     warnings: list[str] = Field(default_factory=list)
     knowledge_used: list[str] = Field(default_factory=list)
+    knowledge_ids: list[str] = Field(default_factory=list)
     usage: Usage = Field(default_factory=Usage)
     timings_ms: dict[str, float] = Field(default_factory=dict)
 

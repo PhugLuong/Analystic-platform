@@ -10,6 +10,7 @@ from viqa.contracts import Answer, Attempt, Event, FollowUp
 from viqa.executor import execute
 from viqa.followup import FollowUpCompositionError, compose_followup
 from viqa.knowledge import KnowledgeStore, domain_context
+from viqa.knowledge.fields import FieldDictionary, fill_general
 from viqa.llm import LLMClient, LLMError
 from viqa.planner import plan_question
 from viqa.repair import repair_sql
@@ -59,12 +60,15 @@ class Pipeline:
     def _stages(self, answer: Answer, follow_up: FollowUp | None = None) -> Iterator[Event]:
         question = answer.question
         schema = self.catalog.schema_context()
+        if self.knowledge is not None:  # D17: general field meanings fill only columns the workspace left empty
+            schema, _ = fill_general(schema, FieldDictionary.builtin())
         yield Event(type="schema", payload={"tables": sorted(schema.table_names())})
         model_schema = schema if self.settings.prompt_conventions else schema.model_copy(update={"conventions": []})
         if self.knowledge is not None:
             items = domain_context(self.knowledge, question, self.settings.knowledge_top_k)
             if items:
                 answer.knowledge_used = [item.title for item in items]
+                answer.knowledge_ids = [item.id for item in items]
                 model_schema = model_schema.model_copy(update={"knowledge": [item.prompt_line() for item in items]})
                 summary = [{"id": item.id, "title": item.title, "always_apply": item.always_apply} for item in items]
                 yield Event(type="knowledge", payload={"items": summary})

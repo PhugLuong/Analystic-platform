@@ -284,6 +284,9 @@ class WorkspaceRegistry:
                 workspace["edited"]["columns"] = [
                     name for name in workspace["edited"]["columns"] if not name.startswith(f"{table}.")
                 ]
+                sources = workspace.get("note_sources", {"tables": {}, "columns": {}})
+                sources["tables"].pop(table, None)
+                sources["columns"] = {k: v for k, v in sources["columns"].items() if not k.startswith(f"{table}.")}
                 manifest["dataset"] = _dataset(workspace["name"], [item["name"] for item in workspace["tables"]])
                 _write_yaml(directory / "manifest.yaml", manifest)
                 return workspace
@@ -296,11 +299,14 @@ class WorkspaceRegistry:
             raise WorkspaceImportError("Mô tả phải từ 1 đến 500 ký tự")
         return value.strip()
 
-    def update_notes(self, workspace_id: str, notes: dict[str, Any]) -> dict[str, Any]:
+    def update_notes(self, workspace_id: str, notes: dict[str, Any], source: str = "workspace") -> dict[str, Any]:
+        """Write table/column meanings and rules. `source` records who wrote each meaning (D17):
+        `workspace` (typed or uploaded by the user) or `ai` (an accepted proposal)."""
         with self._lock:
             def change(directory: Path) -> dict[str, Any]:
                 workspace = json.loads((directory / "workspace.json").read_text(encoding="utf-8"))
                 manifest = load_manifest(directory / "manifest.yaml")
+                sources = workspace.setdefault("note_sources", {"tables": {}, "columns": {}})
                 for table, updates in notes.get("tables", {}).items():
                     if table not in manifest["tables"]:
                         raise KeyError(table)
@@ -308,6 +314,7 @@ class WorkspaceRegistry:
                         manifest["tables"][table]["description_vi"] = self._note(updates["description_vi"])
                         if table not in workspace["edited"]["tables"]:
                             workspace["edited"]["tables"].append(table)
+                        sources["tables"][table] = source
                     for column, description in updates.get("columns", {}).items():
                         if column not in manifest["tables"][table]["columns"]:
                             raise KeyError(f"{table}.{column}")
@@ -315,6 +322,7 @@ class WorkspaceRegistry:
                         key = f"{table}.{column}"
                         if key not in workspace["edited"]["columns"]:
                             workspace["edited"]["columns"].append(key)
+                        sources["columns"][key] = source
                 if "conventions_vi" in notes:
                     conventions = notes["conventions_vi"]
                     if not isinstance(conventions, list) or len(conventions) > 30:
@@ -373,7 +381,7 @@ class WorkspaceRegistry:
             manifest = load_manifest(self.root / workspace_id / "manifest.yaml")
             existing = list(manifest.get("conventions_vi") or [])
             payload["conventions_vi"] = existing + [text for text in payload["conventions_vi"] if text not in existing]
-        workspace = self.update_notes(workspace_id, payload)
+        workspace = self.update_notes(workspace_id, payload, source="ai")
         with self._lock:
             (self.root / workspace_id / self.PROPOSALS_FILE).unlink(missing_ok=True)
         return workspace
