@@ -131,7 +131,9 @@ def _sample_specs(path: str) -> list[SampleSpec]:
     for item in raw.get("samples", []):
         if not isinstance(item, dict):
             raise ValueError("config samples không hợp lệ")
-        samples.append(SampleSpec(item["id"], FilePath(item["db_path"]), FilePath(item["manifest_path"])))
+        samples.append(SampleSpec(
+            item["id"], FilePath(item["db_path"]), FilePath(item["manifest_path"]), item.get("display_name"),
+        ))
     return samples
 
 
@@ -280,7 +282,7 @@ def create_app(
                     while chunk := await upload.read(1024 * 1024):
                         size += len(chunk)
                         if size > current.upload_max_mb * 1024 * 1024:
-                            raise HTTPException(status_code=413, detail=f"File `{original}` vượt giới hạn tải lên")
+                            raise HTTPException(status_code=413, detail=f"File \"{original}\" vượt giới hạn tải lên")
                         stream.write(chunk)
                 sources.append(SourceFile(path, original))
             if paste_text is not None and paste_text.strip():
@@ -476,6 +478,7 @@ def create_app(
         response = _schema_response(selected)
         response.update({
             "workspace_id": wid,
+            "display_name": workspace.get("display_name") or workspace.get("name") or wid,
             "readonly": workspace.get("origin") == "sample",
             "edited": workspace.get("edited", {"tables": [], "columns": []}),
         })

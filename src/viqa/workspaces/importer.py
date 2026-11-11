@@ -106,7 +106,7 @@ def _validate_utf8(source: SourceFile) -> None:
             decoder.decode(b"", final=True)
     except UnicodeDecodeError as exc:
         raise WorkspaceImportError(
-            f"File `{_basename(source.original_name)}` không phải UTF-8. Hãy lưu lại dạng UTF-8"
+            f"File \"{_basename(source.original_name)}\" không phải UTF-8. Hãy lưu lại dạng UTF-8"
         ) from exc
 
 
@@ -116,10 +116,10 @@ def _validate_json(source: SourceFile) -> None:
     except (json.JSONDecodeError, OSError) as exc:
         message = str(exc).splitlines()[0][:200]
         raise WorkspaceImportError(
-            f"Không đọc được file `{_basename(source.original_name)}`: {message}"
+            f"Không đọc được file \"{_basename(source.original_name)}\": {message}"
         ) from exc
     if not isinstance(value, list) or any(not isinstance(item, dict) for item in value):
-        raise WorkspaceImportError(f"File `{_basename(source.original_name)}`: JSON phải là mảng các đối tượng")
+        raise WorkspaceImportError(f"File \"{_basename(source.original_name)}\": JSON phải là mảng các đối tượng")
 
 
 def validate_sources(sources: list[SourceFile], name: str, limits: ImportLimits) -> str:
@@ -130,16 +130,16 @@ def validate_sources(sources: list[SourceFile], name: str, limits: ImportLimits)
         original = _basename(source.original_name)
         suffix = Path(original).suffix.lower()
         if suffix not in _SUPPORTED:
-            raise WorkspaceImportError(f"File `{original}`: chỉ nhận CSV, TSV, JSON hoặc XLSX")
+            raise WorkspaceImportError(f"File \"{original}\": chỉ nhận CSV, TSV, JSON hoặc XLSX")
         try:
             size = source.path.stat().st_size
         except OSError as exc:
             message = str(exc).splitlines()[0][:200]
-            raise WorkspaceImportError(f"Không đọc được file `{original}`: {message}") from exc
+            raise WorkspaceImportError(f"Không đọc được file \"{original}\": {message}") from exc
         if size > limits.max_file_bytes:
             mb = limits.max_file_bytes / (1024 * 1024)
             label = str(int(mb)) if mb.is_integer() else f"{mb:g}"
-            raise WorkspaceImportError(f"File `{original}` vượt quá {label} MB")
+            raise WorkspaceImportError(f"File \"{original}\" vượt quá {label} MB")
         if suffix in {".csv", ".tsv", ".json"}:
             _validate_utf8(source)
         if suffix == ".json":
@@ -179,11 +179,11 @@ def _import_tabular(
         described = con.execute(f"DESCRIBE SELECT * FROM {reader}").fetchall()
         row_count = int(con.execute(f"SELECT COUNT(*) FROM {reader}").fetchone()[0])
     except duckdb.Error as exc:
-        raise WorkspaceImportError(f"Không đọc được file `{original}`: {str(exc).splitlines()[0][:200]}") from exc
+        raise WorkspaceImportError(f"Không đọc được file \"{original}\": {str(exc).splitlines()[0][:200]}") from exc
     if row_count == 0:
-        raise WorkspaceImportError(f"File `{original}` không có dòng dữ liệu")
+        raise WorkspaceImportError(f"File \"{original}\" không có dòng dữ liệu")
     if row_count > limits.max_rows_per_table or len(described) > limits.max_columns_per_table:
-        raise WorkspaceImportError(f"File `{original}` vượt giới hạn dòng hoặc cột")
+        raise WorkspaceImportError(f"File \"{original}\" vượt giới hạn dòng hoặc cột")
     table_name = safe_identifier(table_raw, taken_tables, reserved, f"bang_{table_index}")
     taken_tables.add(table_name)
     taken_columns: set[str] = set()
@@ -213,7 +213,7 @@ def _sheet_rows(sheet: Any, source_name: str, limits: ImportLimits) -> list[list
         if any(value is not None for value in row):
             rows.append(list(row))
             if len(rows) - 1 > limits.max_rows_per_table:
-                raise WorkspaceImportError(f"File `{source_name}` vượt giới hạn dòng hoặc cột")
+                raise WorkspaceImportError(f"File \"{source_name}\" vượt giới hạn dòng hoặc cột")
     return rows
 
 
@@ -247,14 +247,14 @@ def _import_source(
     try:
         book = load_workbook(source.path, read_only=True, data_only=True)
     except Exception as exc:  # noqa: BLE001 - convert parser errors to a user-safe import error
-        raise WorkspaceImportError(f"Không đọc được file `{original}`: {str(exc).splitlines()[0][:200]}") from exc
+        raise WorkspaceImportError(f"Không đọc được file \"{original}\": {str(exc).splitlines()[0][:200]}") from exc
     try:
         populated = [(sheet.title, _sheet_rows(sheet, original, limits)) for sheet in book.worksheets]
     finally:
         book.close()
     populated = [(title, rows) for title, rows in populated if len(rows) >= 2]
     if not populated:
-        raise WorkspaceImportError(f"File `{original}` không có dòng dữ liệu")
+        raise WorkspaceImportError(f"File \"{original}\" không có dòng dữ liệu")
     results: list[dict[str, Any]] = []
     workspace_tables: list[dict[str, Any]] = []
     for offset, (title, rows) in enumerate(populated):

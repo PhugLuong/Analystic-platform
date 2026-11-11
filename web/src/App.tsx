@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { workspaceIdentity } from "./api/identity";
 import { Loader2 } from "lucide-react";
 
 import { ApiError, api } from "./api/client";
@@ -49,7 +50,7 @@ function WorkspaceRoute({ wid, onMissing }: { wid: string; onMissing: () => void
       try {
         const [health, schema, models] = await Promise.all([api.health(), api.workspaceSchema(wid), api.models()]);
         if (!active) return;
-        const identity = { id: wid, name: schema.dataset, origin: schema.readonly ? "sample" as const : "upload" as const };
+        const identity = workspaceIdentity(wid, schema);
         dispatch(workspaceChanged(identity)); setWorkspaceSchema(schema); dispatch(bootstrapped({ health, schema, models }));
         const savedModel = storageGet(localStorage, "viqa.model"); if (models.some((model) => model.id === savedModel && model.available)) dispatch(modelSelected(savedModel));
         const key = `viqa.sid.${wid}`; let sid = storageGet(sessionStorage, key); let results: import("./api/types").ResultRecord[] = [];

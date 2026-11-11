@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { KindIcon } from "./KindIcon";
 import type { View } from "vega";
 import { ChartBarBig, ChartColumnBig, ChartLine, ChartPie, ChevronLeft, ChevronRight, Copy, Download, Loader2, Network, NotebookPen, Table as TableIcon, Table2, type LucideIcon } from "lucide-react";
 
@@ -17,7 +18,6 @@ import { TableView } from "./TableView";
 import { viewSource } from "../store/appSlice";
 
 const chartLabels: Array<[ChartKind, string, LucideIcon]> = [["barH", "Cột ngang", ChartBarBig], ["barV", "Cột đứng", ChartColumnBig], ["line", "Đường", ChartLine], ["pie", "Tròn", ChartPie], ["table", "Chỉ bảng", TableIcon]];
-const kindIcon = { num: "#", str: "Aa", time: "◷", bool: "✓" };
 
 export function MainPanel({ wid, workspaceSchema, onSchemaReload }: { wid?: string; workspaceSchema?: WorkspaceSchema; onSchemaReload?: () => Promise<void> | void }) {
   const dispatch = useAppDispatch();
@@ -72,7 +72,7 @@ function ResultView({ record, encoding, onEncoding }: { record: import("../api/t
     <header className="panel-title"><div><h1>{title}</h1><p>{record.id} · {record.row_count} dòng × {record.columns.length} cột</p></div><div className="exports">{spec && <button type="button" onClick={() => void png()}><Download size={14} strokeWidth={1.75} aria-hidden />Tải PNG</button>}<button type="button" onClick={() => downloadCsv(record.id, record.columns.map((column) => column.name), rows)}><Download size={14} strokeWidth={1.75} aria-hidden />Tải CSV</button></div></header>
     {record.warnings.map((warning) => <p className="notice warning" key={warning}>{warning}</p>)}
     <section className="encoding"><div className="chart-types">{chartLabels.map(([kind, label, Icon]) => <button type="button" className={encoding.chartKind === kind ? "active icon-button" : "icon-button"} aria-label={label} title={label} onClick={() => selectKind(kind)} key={kind}><Icon size={16} strokeWidth={1.75} /></button>)}</div>
-      <div className="channels">{(["x", "y", "color"] as const).map((channel) => <label key={channel}>{channel === "color" ? "màu" : channel}<select value={encoding[channel] ?? ""} onChange={(event) => onEncoding({ ...encoding, [channel]: event.target.value || undefined })}><option value="">{channel === "color" ? "Không" : "Chọn trường"}</option>{record.columns.map((column) => <option value={column.name} key={column.name}>{kindIcon[column.kind]} {column.name}</option>)}</select></label>)}</div>
+      <div className="channels">{(["x", "y", "color"] as const).map((channel) => <label key={channel}>{channel === "color" ? "màu" : channel}<select value={encoding[channel] ?? ""} onChange={(event) => onEncoding({ ...encoding, [channel]: event.target.value || undefined })}><option value="">{channel === "color" ? "Không" : "Chọn trường"}</option>{record.columns.map((column) => <option value={column.name} key={column.name}><KindIcon kind={column.kind} /> {column.name}</option>)}</select></label>)}</div>
       {encoding.chartKind === "pie" && rows.length > 8 && <p className="chart-warning">Biểu đồ tròn khó đọc với hơn 8 phần</p>}
     </section>
     {encoding.chartKind === "kpi" ? <div className="kpi">{displayValue(rows[0]?.[record.columns.findIndex((column) => column.name === encoding.y)]).text}</div> : spec ? <ChartView id={record.id} spec={spec} onView={onView} /> : null}
@@ -83,7 +83,7 @@ function ResultView({ record, encoding, onEncoding }: { record: import("../api/t
 }
 
 function DataTable({ columns, rows, computed, startIndex = 0 }: { columns: import("../api/types").Column[]; rows: unknown[][]; computed: boolean; startIndex?: number }) {
-  return <div className="table-wrap"><table><thead><tr><th>#</th>{columns.map((column) => <th key={column.name} className={computed && column.computed ? "computed" : column.kind === "num" ? "numeric" : ""}><span>{kindIcon[column.kind]}</span> {column.name}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}><td>{startIndex + index + 1}</td>{columns.map((column, columnIndex) => { const value = displayValue(row[columnIndex], column.kind); return <td key={column.name} title={value.title} className={computed && column.computed ? "computed numeric" : column.kind === "num" ? "numeric" : ""}>{value.text}</td>; })}</tr>)}</tbody></table></div>;
+  return <div className="table-wrap"><table><thead><tr><th>#</th>{columns.map((column) => <th key={column.name} className={computed && column.computed ? "computed" : column.kind === "num" ? "numeric" : ""}><span><KindIcon kind={column.kind} /></span> {column.name}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}><td>{startIndex + index + 1}</td>{columns.map((column, columnIndex) => { const value = displayValue(row[columnIndex], column.kind); return <td key={column.name} title={value.title} className={computed && column.computed ? "computed numeric" : column.kind === "num" ? "numeric" : ""}>{value.text}</td>; })}</tr>)}</tbody></table></div>;
 }
 
 function SqlView({ record }: { record: import("../api/types").ResultRecord }) {

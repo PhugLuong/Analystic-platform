@@ -37,10 +37,13 @@ class SampleSpec:
     id: str
     db_path: Path
     manifest_path: Path
+    display_name: str | None = None
 
 
 class WorkspaceRegistry:
     BUILTIN_ID = "olist"
+    # Shown in the UI only; the Olist manifest stays untouched so benchmark hashes do not change.
+    BUILTIN_DISPLAY_NAME = "Olist — thương mại điện tử Brazil"
 
     def __init__(
         self,
@@ -111,14 +114,20 @@ class WorkspaceRegistry:
         if workspace_id == self.BUILTIN_ID or workspace_id in self._samples:
             raise PermissionError(workspace_id)
 
-    @staticmethod
-    def _sample_summary(workspace_id: str, catalog: Catalog) -> dict[str, Any]:
+    def _display_name(self, workspace_id: str, name: str) -> str:
+        if workspace_id == self.BUILTIN_ID:
+            return self.BUILTIN_DISPLAY_NAME
+        sample = self._samples.get(workspace_id)
+        return sample.display_name if sample is not None and sample.display_name else name
+
+    def _sample_summary(self, workspace_id: str, catalog: Catalog) -> dict[str, Any]:
         context = catalog.schema_context()
         dataset = catalog.manifest.get("dataset", {})
         name = dataset.get("name", "Olist") if isinstance(dataset, dict) else "Olist"
         return {
             "id": workspace_id,
             "name": name,
+            "display_name": self._display_name(workspace_id, name),
             "origin": "sample",
             "readonly": True,
             "table_count": len(context.tables),
@@ -132,6 +141,7 @@ class WorkspaceRegistry:
         return {
             "id": workspace["id"],
             "name": workspace["name"],
+            "display_name": workspace["name"],
             "origin": "upload",
             "readonly": False,
             "table_count": len(workspace["tables"]),
@@ -156,13 +166,12 @@ class WorkspaceRegistry:
 
     def get(self, workspace_id: str) -> dict[str, Any]:
         with self._lock:
-            if workspace_id == self.BUILTIN_ID:
-                name = self._sample_summary(workspace_id, self.builtin)["name"]
-                return {"id": workspace_id, "name": name, "origin": "sample"}
-            if workspace_id in self._samples:
-                name = self._sample_summary(workspace_id, self._sample_catalog(workspace_id))["name"]
-                return {"id": workspace_id, "name": name, "origin": "sample"}
-            return self._read_upload(workspace_id)
+            if workspace_id == self.BUILTIN_ID or workspace_id in self._samples:
+                catalog = self.builtin if workspace_id == self.BUILTIN_ID else self._sample_catalog(workspace_id)
+                summary = self._sample_summary(workspace_id, catalog)
+                return {key: summary[key] for key in ("id", "name", "display_name", "origin")}
+            workspace = self._read_upload(workspace_id)
+            return {**workspace, "display_name": workspace["name"]}
 
     def _sample_catalog(self, workspace_id: str) -> Catalog:
         if workspace_id not in self._catalogs:

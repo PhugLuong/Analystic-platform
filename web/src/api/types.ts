@@ -27,6 +27,7 @@ export interface EditedNotes { tables: string[]; columns: string[] }
 
 export interface WorkspaceSchema extends SchemaResponse {
   workspace_id: string;
+  display_name?: string;
   readonly: boolean;
   edited: EditedNotes;
 }
