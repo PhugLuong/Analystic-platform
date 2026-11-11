@@ -1,4 +1,4 @@
-import type { ApplyProposalsBody, HealthResponse, ModelInfo, PreviewResponse, Proposals, ResultRecord, SchemaResponse, SessionSummary, WorkspaceSchema, WorkspaceSummary } from "./types";
+import type { ApplyProposalsBody, HealthResponse, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ResultRecord, SchemaResponse, SessionSummary, WorkspaceSchema, WorkspaceSummary } from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, public detail: string) { super(detail); }
@@ -40,4 +40,8 @@ export const api = {
   deleteSession: (sid: string) => request<void>(`/api/sessions/${encodeURIComponent(sid)}`, { method: "DELETE" }),
   results: (sid: string) => request<ResultRecord[]>(`/api/sessions/${encodeURIComponent(sid)}/results`),
   result: (sid: string, rid: string) => request<ResultRecord>(`/api/sessions/${encodeURIComponent(sid)}/results/${encodeURIComponent(rid)}`),
+  page: (wid: string) => request<PageView>(`/api/workspaces/${encodeURIComponent(wid)}/page`),
+  savePage: (wid: string, body: PageViewInput) => request<PageView>(`/api/workspaces/${encodeURIComponent(wid)}/page`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }),
 };

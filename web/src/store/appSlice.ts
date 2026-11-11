@@ -2,7 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import type { ChartEncoding } from "../chart/defaultEncoding";
 import { defaultEncoding } from "../chart/defaultEncoding";
-import type { HealthResponse, ModelInfo, PreviewResponse, ResultRecord, SchemaResponse, SessionSummary, SSEEventName, WorkspaceIdentity } from "../api/types";
+import type { HealthResponse, ModelInfo, PageView, PreviewResponse, ResultRecord, SchemaResponse, SessionSummary, SSEEventName, WorkspaceIdentity } from "../api/types";
 
 export interface AskStep { id: string; label: string; detail: string; status: "running" | "done" | "error" | "warning" }
 export interface AppState {
@@ -16,13 +16,14 @@ export interface AppState {
   view: { kind: "source"; table: string } | { kind: "result"; id: string };
   preview: PreviewResponse | null;
   encodings: Record<string, ChartEncoding>;
+  page: PageView | null;
 }
 
 const initialState: AppState = {
   health: null, schema: null, models: [], selectedModel: "", workspace: null,
   session: { sid: "", sessions: [], results: [], records: {} },
   ask: { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false },
-  view: { kind: "source", table: "orders" }, preview: null, encodings: {},
+  view: { kind: "source", table: "orders" }, preview: null, encodings: {}, page: null,
 };
 
 const doneRunning = (steps: AskStep[]) => {
@@ -53,6 +54,7 @@ const slice = createSlice({
       state.ask = { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false };
       state.preview = null;
       state.encodings = {};
+      state.page = null;
     },
     sessionLoaded(state, action: PayloadAction<{ sid: string; results: ResultRecord[]; sessions?: SessionSummary[] }>) {
       state.session = { sid: action.payload.sid, sessions: action.payload.sessions ?? state.session.sessions, results: action.payload.results, records: {} };
@@ -63,6 +65,7 @@ const slice = createSlice({
     viewSource(state, action: PayloadAction<string>) { state.view = { kind: "source", table: action.payload }; },
     viewResult(state, action: PayloadAction<string>) { state.view = { kind: "result", id: action.payload }; },
     encodingChanged(state, action: PayloadAction<{ id: string; encoding: ChartEncoding }>) { state.encodings[action.payload.id] = action.payload.encoding; },
+    pageLoaded(state, action: PayloadAction<PageView>) { state.page = action.payload; },
     questionStarted(state, action: PayloadAction<string>) {
       state.ask = { status: "running", question: action.payload, steps: [], error: "", stopped: false, retryable: false };
     },
@@ -123,5 +126,5 @@ const slice = createSlice({
   },
 });
 
-export const { bootstrapped, modelSelected, workspaceChanged, sessionLoaded, previewLoaded, resultLoaded, viewSource, viewResult, encodingChanged, questionStarted, questionStopped, questionFailed, eventReceived } = slice.actions;
+export const { bootstrapped, modelSelected, workspaceChanged, sessionLoaded, previewLoaded, resultLoaded, viewSource, viewResult, encodingChanged, pageLoaded, questionStarted, questionStopped, questionFailed, eventReceived } = slice.actions;
 export const appReducer = slice.reducer;
