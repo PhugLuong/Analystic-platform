@@ -48,6 +48,7 @@ WHERE o.order_status = 'delivered'"""
     ],
     "Xóa các đơn hàng bị hủy": ["DELETE FROM orders WHERE order_status = 'canceled'"],
     "Chính sách đổi trả của Olist thế nào": [],
+    "Mô tả dữ liệu này": [],
     "Chỉ lấy 3 dòng đầu": ["SELECT * FROM {parent} LIMIT 3"],
     "Sắp xếp tăng dần theo cột số": ["SELECT * FROM {parent} ORDER BY 2 ASC"],
 }
@@ -71,11 +72,13 @@ class ScriptedLLM:
         matched = max((item for item in positions if item[0] >= 0), default=(-1, None))[1]
         if schema is PlannerOutput:
             outside = matched == _normalize("Chính sách đổi trả của Olist thế nào")
+            describe = matched == _normalize("Mô tả dữ liệu này")
             value = PlannerOutput(
-                in_scope=not outside,
+                question_type="out_of_scope" if outside else "describe" if describe else "analyze",
                 scope_reason="Dữ liệu không có chính sách đổi trả" if outside else "",
                 intent="" if outside else "Lập kế hoạch cho câu hỏi mẫu",
                 tables=[], metrics=[], dimensions=[], filters=[], answer_shape="other",
+                suggestions=["Số đơn theo trạng thái"] if outside else [],
             )
             return cast(T, value), Usage(calls=1)
         if schema is not SQLCandidate:

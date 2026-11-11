@@ -305,8 +305,8 @@ def test_ask_returns_conflict_when_session_is_full(catalog, monkeypatch, tmp_pat
 def test_ask_out_of_scope_streams_plan_and_stores_reason(catalog, monkeypatch, tmp_path):
     def factory(_):
         return FakeLLM([PlannerOutput(
-            in_scope=False, scope_reason="Không có dữ liệu chính sách", intent="", tables=[], metrics=[],
-            dimensions=[], filters=[], answer_shape="other",
+            question_type="out_of_scope", scope_reason="Không có dữ liệu chính sách", intent="", tables=[],
+            metrics=[], dimensions=[], filters=[], answer_shape="other", suggestions=["Số đơn theo trạng thái"],
         )])
 
     settings = Settings(row_limit=100, max_repairs=1, planner=True, knowledge=False)
@@ -316,8 +316,11 @@ def test_ask_out_of_scope_streams_plan_and_stores_reason(catalog, monkeypatch, t
 
     assert [name for name, _ in stream] == ["schema", "plan", "answer", "end"]
     plan = stream[1][1]
-    assert set(plan) == {"in_scope", "scope_reason", "intent", "answer_shape", "tables"}
-    assert plan["scope_reason"]
+    assert set(plan) == {
+        "in_scope", "question_type", "scope_reason", "intent", "answer_shape", "tables", "suggestions",
+    }
+    assert plan["scope_reason"] and plan["in_scope"] is False and plan["question_type"] == "out_of_scope"
+    assert plan["suggestions"] == ["Số đơn theo trạng thái"]
     answer = stream[-2][1]
     assert answer["status"] == "out_of_scope"
     assert answer["plan"]["scope_reason"] == "Không có dữ liệu chính sách"

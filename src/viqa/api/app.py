@@ -268,6 +268,8 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
         status = "ok"
     refs = extract_schema_refs(sql) if sql else None
     table_names = sorted(refs[0]) if refs else []
+    if answer.document is not None:
+        table_names = sorted(table.name for table in answer.document.tables)
     columns: list[dict[str, object]] = []
     rows: list[list[object]] = []
     row_count = 0
@@ -303,6 +305,8 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
         "attempts": [attempt.model_dump(mode="json") for attempt in answer.attempts],
         "error": answer.error,
         "plan": answer.plan.model_dump(mode="json") if answer.plan is not None else None,
+        "question_type": answer.plan.question_type if answer.plan is not None else "analyze",
+        "document": answer.document.model_dump(mode="json") if answer.document is not None else None,
         "warnings": list(answer.warnings),
         "knowledge_used": list(answer.knowledge_used),
         "knowledge_refs": [{"id": item_id, "title": title}
@@ -903,8 +907,10 @@ def _event_payload(event: Event) -> dict[str, object] | None:
     if event.type == "plan":
         return {
             key: event.payload.get(key)
-            for key in ("in_scope", "scope_reason", "intent", "answer_shape", "tables")
+            for key in ("in_scope", "question_type", "scope_reason", "intent", "answer_shape", "tables", "suggestions")
         }
+    if event.type == "document":
+        return {"tables": event.payload.get("tables", []), "issues": event.payload.get("issues", 0)}
     if event.type == "sql":
         return {"sql": event.payload.get("sql"), "attempt": event.payload.get("attempt")}
     if event.type == "repair":

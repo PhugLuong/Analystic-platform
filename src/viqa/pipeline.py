@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from viqa.catalog import Catalog
 from viqa.config import Settings
 from viqa.contracts import Answer, Attempt, Event, FollowUp
+from viqa.describe import describe_data, document_result
 from viqa.executor import execute
 from viqa.followup import FollowUpCompositionError, compose_followup
 from viqa.knowledge import KnowledgeStore, domain_context
@@ -79,6 +80,15 @@ class Pipeline:
             yield Event(type="plan", payload=answer.plan.model_dump(mode="json"))
             if not answer.plan.in_scope:
                 return
+            if answer.plan.question_type == "describe":
+                # D10: a question about the data itself gets the description document, not SQL or a chart.
+                answer.document = describe_data(self.catalog, schema, answer.plan.tables)
+                answer.result = document_result(answer.document)
+                yield Event(type="document", payload={
+                    "tables": [table.name for table in answer.document.tables], "issues": len(answer.document.issues),
+                })
+                return
+            # "report" runs as an analysis until the storytelling report (T18) branches here.
 
         candidate, usage = generate_sql(self.llm, question, model_schema, answer.plan, follow_up)
         answer.usage.add(usage)

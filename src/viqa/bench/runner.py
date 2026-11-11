@@ -35,6 +35,7 @@ class CaseRecord(BaseModel):
     pred_sql: str | None = None
     attempts: list[dict[str, Any]] = Field(default_factory=list)
     in_scope_pred: bool | None = None
+    question_type_pred: str | None = None
     first_error: bool = False
     first_shape_rejected: bool = False
     first_safety_rejected: bool = False
@@ -65,9 +66,9 @@ class OracleLLM:
     def complete(self, messages: Messages, schema: type[T]) -> tuple[T, Usage]:
         if schema is PlannerOutput:
             value = PlannerOutput(
-                in_scope=self.case.gold_sql is not None,
+                question_type="analyze" if self.case.gold_sql is not None else "out_of_scope",
                 scope_reason="" if self.case.gold_sql is not None else "Ngoài phạm vi dữ liệu",
-                intent="", tables=[], metrics=[], dimensions=[], filters=[], answer_shape="other",
+                intent="", tables=[], metrics=[], dimensions=[], filters=[], answer_shape="other", suggestions=[],
             )
             return value, Usage(calls=1)  # type: ignore[return-value]
         if schema is not SQLCandidate or not self.case.gold_sql:
@@ -96,12 +97,14 @@ def _record(
     internal_error: bool = False,
 ) -> CaseRecord:
     pred_sql = answer.sql or (answer.attempts[-1].sql if answer.attempts else None)
-    comparison = compare_results(gold, answer.result, case.ordered) if gold is not None else None
     in_scope_pred = answer.plan.in_scope if answer.plan is not None else None
+    # A question routed to the description document (T21a) produced no SQL answer: not executed, not correct.
+    sql_result = answer.result if answer.document is None else None
+    comparison = compare_results(gold, sql_result, case.ordered) if gold is not None else None
     if case.gold_sql:
-        correct = bool(answer.result is not None and in_scope_pred is not False and comparison and comparison.match)
+        correct = bool(sql_result is not None and in_scope_pred is not False and comparison and comparison.match)
         correct_strict = bool(
-            answer.result is not None and in_scope_pred is not False and comparison and comparison.strict_match
+            sql_result is not None and in_scope_pred is not False and comparison and comparison.strict_match
         )
     else:
         correct = bool(answer.plan is not None and answer.plan.in_scope is False and answer.result is None)
@@ -123,10 +126,11 @@ def _record(
         pred_sql=pred_sql,
         attempts=[attempt.model_dump(mode="json") for attempt in answer.attempts],
         in_scope_pred=in_scope_pred,
+        question_type_pred=answer.plan.question_type if answer.plan is not None else None,
         first_error=bool(first and first.error and not first.safety_rejected),
         first_shape_rejected=bool(first and first.shape_rejected),
         first_safety_rejected=bool(first and first.safety_rejected),
-        executed=answer.result is not None,
+        executed=sql_result is not None,
         correct=correct,
         correct_strict=correct_strict,
         compare_reason=comparison.reason if comparison and not comparison.match else "",

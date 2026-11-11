@@ -72,8 +72,8 @@ def test_scripted_llm_returns_plans_and_marks_policy_question_out_of_scope() -> 
     outside, _ = llm.complete(
         [{"role": "user", "content": "Chính sách đổi trả của Olist thế nào"}], PlannerOutput
     )
-    assert inside.in_scope is True and inside.answer_shape == "other"
-    assert outside.in_scope is False and outside.scope_reason
+    assert inside.question_type == "analyze" and inside.answer_shape == "other"
+    assert outside.question_type == "out_of_scope" and outside.scope_reason and outside.suggestions
 
 
 def test_scripted_llm_uses_current_follow_up_question_and_substitutes_parent() -> None:
@@ -92,7 +92,7 @@ def test_scripted_llm_uses_current_follow_up_question_and_substitutes_parent() -
     plan, _ = llm.complete([{"role": "user", "content": user}], PlannerOutput)
     sql, _ = llm.complete([{"role": "user", "content": user}], SQLCandidate)
 
-    assert plan.in_scope is True
+    assert plan.question_type == "analyze"
     assert sql.sql == "SELECT * FROM kq_7 LIMIT 3"
 
 

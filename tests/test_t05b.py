@@ -18,7 +18,7 @@ from viqa.pipeline import Pipeline
 
 def planner_output(**updates):
     values = {
-        "in_scope": True,
+        "question_type": "analyze",
         "scope_reason": "",
         "intent": "Đếm bản ghi",
         "tables": ["products"],
@@ -26,15 +26,17 @@ def planner_output(**updates):
         "dimensions": [],
         "filters": [],
         "answer_shape": "single_value",
+        "suggestions": [],
     }
     values.update(updates)
     return PlannerOutput(**values)
 
 
-def test_planner_output_schema_requires_all_eight_fields():
+def test_planner_output_schema_requires_all_nine_fields():
     schema = planner_output().model_json_schema()
     assert set(schema["required"]) == {
-        "in_scope", "scope_reason", "intent", "tables", "metrics", "dimensions", "filters", "answer_shape",
+        "question_type", "scope_reason", "intent", "tables", "metrics", "dimensions", "filters", "answer_shape",
+        "suggestions",
     }
 
 
@@ -75,7 +77,8 @@ def test_settings_parse_planner_and_shape_check_as_binary_switches(monkeypatch):
 
 def test_pipeline_out_of_scope_only_calls_planner(catalog):
     llm = FakeLLM([planner_output(
-        in_scope=False, scope_reason="Không có chính sách", intent="", tables=[], metrics=[], answer_shape="other",
+        question_type="out_of_scope", scope_reason="Không có chính sách", intent="", tables=[], metrics=[],
+        answer_shape="other",
     )])
     events = list(Pipeline(catalog, llm, Settings(planner=True)).stream("Chính sách đổi trả?"))
     answer = events[-1].payload["answer"]
@@ -189,8 +192,8 @@ def test_metrics_report_oos_false_oos_and_shape_rejections(tmp_path):
 def test_oracle_supports_planner_and_uses_gold_scope():
     inside = OracleLLM(BenchCase(id="i", question="q", group="single_table", split="dev", gold_sql="SELECT 1"))
     outside = OracleLLM(BenchCase(id="o", question="q", group="out_of_scope", split="dev"))
-    assert inside.complete([], type(planner_output()))[0].in_scope is True
-    assert outside.complete([], type(planner_output()))[0].in_scope is False
+    assert inside.complete([], type(planner_output()))[0].question_type == "analyze"
+    assert outside.complete([], type(planner_output()))[0].question_type == "out_of_scope"
 
 
 def test_meta_contains_planner_shape_and_schema_prompt_hash(catalog, tmp_path):

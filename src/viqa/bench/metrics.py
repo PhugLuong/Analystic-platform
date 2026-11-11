@@ -66,6 +66,7 @@ def _bucket(records: list[dict[str, Any]], excluded_count: int = 0) -> dict[str,
         "n_internal_error": sum(bool(record.get("internal_error")) for record in valid),
         "n_safety_rejected": sum(bool(record.get("first_safety_rejected")) for record in valid),
         "n_false_out_of_scope": sum(record.get("in_scope_pred") is False for record in in_scope),
+        "n_describe_pred": sum(record.get("question_type_pred") == "describe" for record in in_scope),
         "n_shape_rejected": sum(
             any(bool(attempt.get("shape_rejected")) for attempt in record.get("attempts", [])) for record in valid
         ),

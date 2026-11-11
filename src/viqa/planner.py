@@ -1,10 +1,12 @@
-"""Planner stage: decide scope and describe the intended analysis."""
+"""Planner stage: classify the question (T21a), decide scope and describe the intended analysis."""
 from __future__ import annotations
 
 from viqa import prompts
 from viqa.contracts import AnalysisPlan, FollowUp, PlannerOutput, SchemaContext, Usage
 from viqa.followup import prepend_follow_up
 from viqa.llm import LLMClient
+
+MAX_SUGGESTIONS = 3
 
 
 def plan_question(
@@ -18,7 +20,18 @@ def plan_question(
         ],
         PlannerOutput,
     )
+    return to_plan(output, schema), usage
+
+
+def to_plan(output: PlannerOutput, schema: SchemaContext) -> AnalysisPlan:
     allowed = schema.table_names()
     values = output.model_dump()
     values["tables"] = [name for name in output.tables if name in allowed]
-    return AnalysisPlan.model_validate(values), usage
+    values["in_scope"] = output.question_type != "out_of_scope"
+    # Suggestions answer a refusal only; an in-scope answer never carries them.
+    values["suggestions"] = (
+        [text.strip() for text in output.suggestions if text.strip()][:MAX_SUGGESTIONS]
+        if output.question_type == "out_of_scope"
+        else []
+    )
+    return AnalysisPlan.model_validate(values)

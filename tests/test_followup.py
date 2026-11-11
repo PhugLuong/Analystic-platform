@@ -32,7 +32,7 @@ def test_none_follow_up_preserves_all_existing_messages_byte_for_byte() -> None:
 
     planner_llm = FakeLLM([
         PlannerOutput(
-            in_scope=True,
+            question_type="analyze",
             scope_reason="",
             intent="sum",
             tables=["sales"],
@@ -40,6 +40,7 @@ def test_none_follow_up_preserves_all_existing_messages_byte_for_byte() -> None:
             dimensions=[],
             filters=[],
             answer_shape="single_value",
+            suggestions=[],
         )
     ])
     plan_question(planner_llm, question, schema, follow_up=None)

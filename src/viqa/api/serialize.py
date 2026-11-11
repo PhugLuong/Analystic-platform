@@ -3,10 +3,11 @@ from __future__ import annotations
 import math
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Literal
 
 from sqlglot import exp, parse_one
 from sqlglot.errors import SqlglotError
+
+from viqa.kinds import column_kind  # noqa: F401 - re-exported; moved for the core stages (T21a)
 
 
 def jsonable(value: object) -> object:
@@ -24,21 +25,6 @@ def jsonable(value: object) -> object:
     if isinstance(value, bytes):
         return value.hex()
     return str(value)
-
-
-def column_kind(duckdb_type: str) -> Literal["num", "str", "time", "bool"]:
-    normalized = duckdb_type.upper()
-    numeric = (
-        "TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER",
-        "UBIGINT", "FLOAT", "DOUBLE", "DECIMAL", "REAL",
-    )
-    if normalized.startswith(numeric):
-        return "num"
-    if normalized.startswith(("DATE", "TIME", "TIMESTAMP", "INTERVAL")):
-        return "time"
-    if normalized.startswith("BOOLEAN"):
-        return "bool"
-    return "str"
 
 
 def computed_columns(sql: str, n: int) -> list[bool]:

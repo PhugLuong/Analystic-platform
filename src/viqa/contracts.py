@@ -77,27 +77,37 @@ class SchemaContext(BaseModel):
         return "\n".join(lines)
 
 
+QuestionType = Literal["describe", "analyze", "report", "out_of_scope"]
+AnswerShape = Literal["single_value", "list", "ranking", "trend", "comparison", "other"]
+# Fields the planner adds for routing only (T21a); kept out of the SQL prompt so analysis prompts stay unchanged.
+ROUTING_FIELDS = frozenset({"question_type", "suggestions"})
+
+
 class AnalysisPlan(BaseModel):
+    # Derived from question_type by the planner stage (T21a); kept so benchmark records and old sessions still read.
     in_scope: bool = True
+    question_type: QuestionType = "analyze"
     scope_reason: str = ""
     intent: str = ""
     tables: list[str] = Field(default_factory=list)
     metrics: list[str] = Field(default_factory=list)
     dimensions: list[str] = Field(default_factory=list)
     filters: list[str] = Field(default_factory=list)
-    answer_shape: Literal["single_value", "list", "ranking", "trend", "comparison", "other"] = "other"
+    answer_shape: AnswerShape = "other"
+    suggestions: list[str] = Field(default_factory=list)
     notes: str = ""
 
 
 class PlannerOutput(BaseModel):
-    in_scope: bool
+    question_type: QuestionType
     scope_reason: str
     intent: str
     tables: list[str]
     metrics: list[str]
     dimensions: list[str]
     filters: list[str]
-    answer_shape: Literal["single_value", "list", "ranking", "trend", "comparison", "other"]
+    answer_shape: AnswerShape
+    suggestions: list[str]
 
 
 class SQLCandidate(BaseModel):
@@ -156,6 +166,45 @@ class Usage(BaseModel):
         self.llm_ms += other.llm_ms
 
 
+class ColumnProfile(BaseModel):
+    name: str
+    duckdb_type: str
+    kind: str
+    meaning: str = ""
+    meaning_source: Literal["workspace", "general", "none"] = "none"
+    is_key: bool = False
+    null_count: int = 0
+    null_pct: float = 0.0
+    distinct_count: int = 0
+    min: str | None = None
+    max: str | None = None
+    mean: float | None = None
+    outlier_count: int | None = None
+    outlier_bounds: list[float] | None = None
+    outliers_below: int = 0
+    outliers_above: int = 0
+    top_values: list[str] = Field(default_factory=list)
+
+
+class TableProfile(BaseModel):
+    name: str
+    description: str = ""
+    row_count: int = 0
+    primary_key: list[str] = Field(default_factory=list)
+    duplicate_rows: int = 0
+    duplicate_keys: int = 0
+    columns: list[ColumnProfile] = Field(default_factory=list)
+
+
+class DataDocument(BaseModel):
+    """Data description document (T21a): every number comes from DuckDB, none from the model."""
+    summary: list[str] = Field(default_factory=list)
+    tables: list[TableProfile] = Field(default_factory=list)
+    relations: list[str] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    conventions: list[str] = Field(default_factory=list)
+
+
 class Answer(BaseModel):
     question: str
     parent_id: str | None = None
@@ -167,6 +216,7 @@ class Answer(BaseModel):
     insight: str = ""
     chart_spec: dict[str, Any] | None = None
     rag_answer: str | None = None
+    document: DataDocument | None = None
     error: str | None = None
     warnings: list[str] = Field(default_factory=list)
     knowledge_used: list[str] = Field(default_factory=list)
@@ -176,7 +226,8 @@ class Answer(BaseModel):
 
 
 EventType = Literal[
-    "schema", "knowledge", "plan", "sql", "repair", "result", "stats", "insight", "chart", "rag", "error", "done",
+    "schema", "knowledge", "plan", "document", "sql", "repair", "result", "stats", "insight", "chart", "rag", "error",
+    "done",
 ]
 
 
