@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+
+import type { ResultRecord } from "../api/types";
+import { answerText, pastSteps } from "./steps";
+
+function record(overrides: Partial<ResultRecord> = {}): ResultRecord {
+  return {
+    id: "kq_7", parent_id: null, question: "Doanh thu?", model_id: "fake", created_at: "",
+    status: "ok", tables_used: ["orders", "items"], knowledge_used: ["Quy ước doanh thu"],
+    columns: [{ name: "total", duckdb_type: "DOUBLE", kind: "num" }], rows: [[42]], row_count: 1,
+    truncated: false, ordered: false, sql: "SELECT 42", attempts: [], error: null,
+    plan: { in_scope: true, scope_reason: "", intent: "Tính doanh thu", answer_shape: "single_value", tables: ["orders"] },
+    warnings: [], timings_ms: {}, usage: {}, ...overrides,
+  };
+}
+
+describe("pastSteps", () => {
+  it("rebuilds knowledge, plan, every SQL attempt and execution in order", () => {
+    const steps = pastSteps(record({ attempts: [
+      { sql: "bad", stage: "initial", error: "Sai cột", safety_rejected: false },
+      { sql: "good", stage: "repair", error: null, safety_rejected: false },
+    ] }));
+
+    expect(steps).toHaveLength(6);
+    expect(steps.map(({ label, status }) => ({ label, status }))).toEqual([
+      { label: "Ngữ cảnh lược đồ", status: "done" },
+      { label: "Tìm tri thức", status: "done" },
+      { label: "Lập kế hoạch", status: "done" },
+      { label: "Sinh SQL và kiểm an toàn", status: "error" },
+      { label: "Tự sửa lỗi lần 1", status: "warning" },
+      { label: "Thực thi", status: "done" },
+    ]);
+    expect(steps[0].detail).toBe("2 bảng");
+    expect(steps[1].detail).toBe("1 mục");
+    expect(steps[5].detail).toBe("1 dòng");
+  });
+
+  it("does not add execution for a blocked result", () => {
+    expect(pastSteps(record({ status: "blocked" })).map((step) => step.label)).not.toContain("Thực thi");
+  });
+});
+
+describe("answerText", () => {
+  it.each([
+    [record(), "Kết quả kq_7: 1 dòng × 1 cột."],
+    [record({ status: "empty", rows: [], row_count: 0 }), "Truy vấn chạy được nhưng không có dòng nào."],
+    [record({ status: "blocked" }), "Câu lệnh bị chặn: chỉ cho phép truy vấn đọc dữ liệu."],
+    [record({ status: "out_of_scope", plan: { in_scope: false, scope_reason: "Không có dữ liệu thời tiết", intent: "", answer_shape: "other", tables: [] } }), "Không có dữ liệu thời tiết"],
+    [record({ status: "out_of_scope", plan: null }), "Câu hỏi nằm ngoài phạm vi dữ liệu."],
+    [record({ status: "error", error: "Máy chủ bận" }), "Máy chủ bận"],
+    [record({ status: "error", error: null }), "Không thể hoàn tất câu hỏi."],
+  ])("returns the status-specific answer", (value, expected) => {
+    expect(answerText(value)).toBe(expected);
+  });
+});

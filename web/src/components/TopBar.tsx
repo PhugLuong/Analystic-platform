@@ -16,7 +16,7 @@ export function TopBar({ wid, screen, assistantHidden = false, onAssistantHidden
     <span className="dataset">{workspace?.name ?? health?.dataset ?? "…"} · {schema?.tables.length ?? "…"} bảng</span>
     <span className="badge">{workspace?.origin === "sample" ? "Mẫu" : "Của tôi"}</span><span className="badge badge-readonly">Chỉ đọc</span>
     {health?.fake_llm && <span className="badge badge-fake">Giả lập</span>}<div className="topbar-spacer" />
-    {wid && session.sid && <SessionMenu wid={wid} sid={session.sid} sessions={session.sessions} />}
+    {wid && session.sid && <SessionMenu wid={wid} sid={session.sid} screen={screen} sessions={session.sessions} />}
     {(screen === "data" || screen === "page") && <button className="icon-button assistant-toggle" type="button" aria-label={assistantHidden ? "Hiện trợ lý" : "Ẩn trợ lý"} title={assistantHidden ? "Hiện trợ lý" : "Ẩn trợ lý"} onClick={() => {
       const hidden = !assistantHidden;
       try { if (hidden) localStorage.setItem("viqa.assistant-hidden", "1"); else localStorage.removeItem("viqa.assistant-hidden"); } catch { /* private mode */ }

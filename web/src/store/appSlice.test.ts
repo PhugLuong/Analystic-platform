@@ -53,6 +53,17 @@ describe("ask reducer", () => {
     expect(state.session.results[0].id).toBe("kq_1");
   });
 
+  it("adds a knowledge step with the number of matched items", () => {
+    let state = appReducer(undefined, questionStarted("Doanh thu?"));
+    state = appReducer(state, eventReceived({ event: "schema", data: { tables: ["orders"] } }));
+    state = appReducer(state, eventReceived({ event: "knowledge", data: { items: [
+      { id: "k1", title: "Doanh thu", always_apply: true },
+      { id: "k2", title: "Đơn hợp lệ", always_apply: false },
+    ] } }));
+
+    expect(state.ask.steps[1]).toMatchObject({ id: "knowledge", label: "Tìm tri thức", detail: "2 mục", status: "done" });
+  });
+
   it("marks SQL failed and keeps a blocked result card", () => {
     let state = appReducer(undefined, questionStarted("Xóa đơn"));
     state = appReducer(state, eventReceived({ event: "sql", data: { sql: "DELETE", attempt: 0 } }));

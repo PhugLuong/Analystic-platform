@@ -13,7 +13,7 @@ vi.mock("vega-embed", () => ({ default: vi.fn(async () => ({ view: { toImageURL:
 
 const schema = { dataset: "Olist", conventions_vi: [], foreign_keys: [], tables: [{ name: "orders", row_count: 3, description_vi: "Đơn hàng", primary_key: ["id"], columns: [{ name: "status", duckdb_type: "VARCHAR", kind: "str" }] }] };
 const models = [{ id: "fake", label: "Fake", available: true, default: true, hosting: "cloud" as const }, { id: "off", label: "Offline", available: false, default: false, hosting: "self_hosted" as const }];
-const answer: ResultRecord = { id: "kq_1", parent_id: null, question: "Số đơn theo trạng thái", model_id: "fake", created_at: "", status: "ok", tables_used: ["orders"], columns: [{ name: "trang_thai", duckdb_type: "VARCHAR", kind: "str", computed: false }, { name: "so_don", duckdb_type: "BIGINT", kind: "num", computed: true }], rows: [["delivered", 3]], row_count: 1, truncated: false, ordered: true, sql: "SELECT status, COUNT(*) FROM orders GROUP BY 1", attempts: [], error: null, warnings: [], plan: null, timings_ms: {}, usage: {} };
+const answer: ResultRecord = { id: "kq_1", parent_id: null, question: "Số đơn theo trạng thái", model_id: "fake", created_at: "", status: "ok", tables_used: ["orders"], columns: [{ name: "trang_thai", duckdb_type: "VARCHAR", kind: "str", computed: false }, { name: "so_don", duckdb_type: "BIGINT", kind: "num", computed: true }], rows: [["delivered", 3]], row_count: 1, truncated: false, ordered: true, sql: "SELECT status, COUNT(*) FROM orders GROUP BY 1", attempts: [{ sql: "SELECT status, COUNT(*) FROM orders GROUP BY 1", stage: "initial", error: null, safety_rejected: false }], error: null, warnings: [], plan: null, timings_ms: {}, usage: {} };
 
 function json(data: unknown, status = 200): Response { return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }); }
 function stream(): Response {
@@ -55,6 +55,7 @@ describe("App", () => {
     expect(screen.getByRole("link", { name: "ViSight" })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
     expect((await screen.findAllByText("kq_1")).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: /Đã chạy \d+ bước/ }));
     expect(screen.getByText("Sinh SQL và kiểm an toàn")).toBeInTheDocument();
     const calls = fetchMock.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Cột đứng" }));
@@ -176,7 +177,7 @@ describe("App", () => {
     expect(sessionStorage.getItem("viqa.sid.ws_x")).toBeNull();
     expect(fetchMock).toHaveBeenCalledWith("/api/sessions", expect.objectContaining({ body: JSON.stringify({ workspace_id: "ws_x" }) }));
     expect(await screen.findByText(/Mô hình Fake chạy trên đám mây/)).toBeInTheDocument();
-    expect(screen.getByText(/Hãy hỏi về dữ liệu của bạn/)).toBeInTheDocument();
+    expect(screen.getByText(/Hỏi bất cứ điều gì về dữ liệu của bạn/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Số đơn theo trạng thái" })).not.toBeInTheDocument();
   });
 

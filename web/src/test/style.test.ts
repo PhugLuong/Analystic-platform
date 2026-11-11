@@ -19,7 +19,7 @@ describe("paper and ink style contract", () => {
 
   it("defines every required color, type, radius, spacing and shadow token", () => {
     const required = [
-      "paper", "surface", "sand", "sand-strong", "ink", "ink-2", "muted", "line", "line-strong",
+      "paper", "canvas", "surface", "sand", "sand-strong", "ink", "ink-2", "muted", "line", "line-strong",
       "accent", "accent-hover", "accent-soft", "accent-line", "success", "success-bg", "warning", "warning-bg", "danger", "danger-bg",
       "text-xs", "text-sm", "text-md", "text-base", "text-lg", "text-xl", "text-2xl",
       "radius-sm", "radius-md", "radius-pill",

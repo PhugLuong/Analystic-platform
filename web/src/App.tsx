@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { workspaceIdentity } from "./api/identity";
-import { Cpu, LayoutDashboard, Loader2 } from "lucide-react";
+import { LayoutDashboard, Loader2 } from "lucide-react";
 
 import { ApiError, api } from "./api/client";
 import type { ModelInfo, WorkspaceSchema } from "./api/types";
@@ -110,7 +110,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   return <div className={assistantVisible ? "app-shell" : "app-shell assistant-hidden"}>
     <Rail wid={wid} sid={sid} screen={screen} />
     <section className="workspace-center"><TopBar wid={wid} screen={screen} assistantHidden={assistantHidden} onAssistantHiddenChange={setAssistantHidden} /><div className="screen-scroll">{screenContent}</div></section>
-    {assistantVisible && <div className="assistant-column"><Assistant onAsk={(question, parentId) => void ask(question, parentId)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={() => void ask(lastQuestion.current)} /><div className="model-row"><label className="model-picker"><Cpu size={16} strokeWidth={1.75} aria-hidden />Mô hình<select aria-label="Mô hình" value={app.selectedModel} onChange={(event) => dispatch(modelSelected(event.target.value))}>{app.models.map((model) => <option key={model.id} value={model.id} disabled={!model.available}>{model.label}{model.available ? "" : " — Chưa cấu hình"}</option>)}</select></label></div></div>}
+    {assistantVisible && <div className="assistant-column"><Assistant onAsk={(question, parentId) => void ask(question, parentId)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={() => void ask(lastQuestion.current)} onResult={(id) => void loadResult(id)} /></div>}
   </div>;
 }
 
