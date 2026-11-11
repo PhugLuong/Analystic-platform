@@ -57,7 +57,7 @@ export function DataFlow({ wid, onSchemaReload, onSource, onResult }: { wid?: st
           <strong>{result.id}</strong>
           {!(["out_of_scope", "blocked", "error"] as const).includes(result.status as "out_of_scope" | "blocked" | "error") && <span>{result.row_count} dòng × {result.columns.length} cột</span>}
           {result.status !== "ok" && <em>{statusText[result.status]}</em>}
-          {result.status === "ok" && encodingFor(result).chartKind === "kpi" && <span className="mini-kpi">{displayValue(result.rows?.[0]?.[result.columns.findIndex((column) => column.name === encodingFor(result).y)], "num").text}</span>}
+          {result.status === "ok" && encodingFor(result).chartKind === "kpi" && <span className="mini-kpi">{displayValue(result.rows?.[0]?.[result.columns.findIndex((column) => column.name === encodingFor(result).channels.y?.field)], "num").text}</span>}
           {result.status === "ok" && !["kpi", "table"].includes(encodingFor(result).chartKind) && (thumbnailCache.get(result.id) ? <img className="thumbnail" src={thumbnailCache.get(result.id)} alt="" /> : <span className="mini-chart" aria-hidden><i /><i /><i /><i /></span>)}
         </button>
       </article>)}
