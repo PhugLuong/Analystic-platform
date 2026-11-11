@@ -1,33 +1,48 @@
+export type Screen = "data" | "model" | "page" | "catalog";
+
 export type Route =
   | { kind: "list" }
   | { kind: "new" }
-  | { kind: "workspace"; wid: string }
-  | { kind: "session"; wid: string; sid: string }
-  | { kind: "add"; wid: string };
+  | { kind: "add"; wid: string }
+  | { kind: "workspace"; wid: string; screen: Screen }
+  | { kind: "session"; wid: string; sid: string; screen: Screen };
+
+const screens = new Set<Screen>(["data", "model", "page", "catalog"]);
+
+function screenOf(value: string | undefined): Screen | null {
+  if (!value) return "data";
+  return screens.has(value as Screen) ? value as Screen : null;
+}
 
 export function parseRoute(hash: string): Route {
   const value = hash || "#/";
   if (value === "#/" || value === "#") return { kind: "list" };
   if (value === "#/new") return { kind: "new" };
-  const session = /^#\/w\/([^/]+)\/s\/([^/]+)$/.exec(value);
-  if (session) {
-    try { return { kind: "session", wid: decodeURIComponent(session[1]), sid: decodeURIComponent(session[2]) }; }
+  const add = /^#\/w\/([^/]+)\/add$/.exec(value);
+  if (add) {
+    try { return { kind: "add", wid: decodeURIComponent(add[1]) }; }
     catch { return { kind: "list" }; }
   }
-  const match = /^#\/w\/([^/]+)(\/add)?$/.exec(value);
-  if (!match) return { kind: "list" };
-  try {
-    const wid = decodeURIComponent(match[1]);
-    return match[2] ? { kind: "add", wid } : { kind: "workspace", wid };
-  } catch {
-    return { kind: "list" };
+  const session = /^#\/w\/([^/]+)\/s\/([^/]+)(?:\/([^/]+))?$/.exec(value);
+  if (session) {
+    const screen = screenOf(session[3]);
+    if (!screen) return { kind: "list" };
+    try { return { kind: "session", wid: decodeURIComponent(session[1]), sid: decodeURIComponent(session[2]), screen }; }
+    catch { return { kind: "list" }; }
   }
+  const workspace = /^#\/w\/([^/]+)(?:\/([^/]+))?$/.exec(value);
+  if (!workspace) return { kind: "list" };
+  const screen = screenOf(workspace[2]);
+  if (!screen) return { kind: "list" };
+  try { return { kind: "workspace", wid: decodeURIComponent(workspace[1]), screen }; }
+  catch { return { kind: "list" }; }
 }
 
 export function routeHref(route: Route): string {
   if (route.kind === "list") return "#/";
   if (route.kind === "new") return "#/new";
   const base = `#/w/${encodeURIComponent(route.wid)}`;
-  if (route.kind === "session") return `${base}/s/${encodeURIComponent(route.sid)}`;
-  return route.kind === "add" ? `${base}/add` : base;
+  if (route.kind === "add") return `${base}/add`;
+  const screen = route.screen === "data" ? "" : `/${route.screen}`;
+  return route.kind === "session" ? `${base}/s/${encodeURIComponent(route.sid)}${screen}` : `${base}${screen}`;
 }
