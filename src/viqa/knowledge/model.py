@@ -19,6 +19,16 @@ class KnowledgeError(ValueError):
     """Invalid knowledge item; the message is Vietnamese and safe to show."""
 
 
+class Reference(BaseModel):
+    """A checked public source for a general knowledge item (T26b, D17)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=200)
+    url: str = Field(pattern=r"^https://")
+    accessed: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
 class KnowledgeItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -31,6 +41,7 @@ class KnowledgeItem(BaseModel):
     kinds: list[Kind] = Field(default_factory=list)
     body: str = Field(min_length=1, max_length=MAX_BODY)
     source: Source = "builtin"
+    references: list[Reference] = Field(default_factory=list)
 
     @field_validator("title", "body")
     @classmethod
@@ -60,6 +71,8 @@ class KnowledgeItem(BaseModel):
         }
         if self.kinds:
             meta["kinds"] = list(self.kinds)
+        if self.references:
+            meta["references"] = [reference.model_dump() for reference in self.references]
         head = yaml.safe_dump(meta, allow_unicode=True, sort_keys=False).strip()
         return f"---\n{head}\n---\n\n{self.body.strip()}\n"
 

@@ -15,6 +15,7 @@ import yaml
 from pydantic import BaseModel, Field
 
 from viqa.contracts import SchemaContext
+from viqa.knowledge.model import Reference
 from viqa.knowledge.search import fold
 
 FIELDS_FILE = Path(__file__).with_name("builtin_fields.yaml")
@@ -29,17 +30,11 @@ def has_meaning(description: str) -> bool:
     return bool(text) and not _PLACEHOLDER.match(text)
 
 
-class FieldSource(BaseModel):
-    title: str
-    url: str = ""
-    accessed: str = ""
-
-
 class FieldEntry(BaseModel):
     names: list[str] = Field(min_length=1)
     description_vi: str = Field(min_length=1, max_length=200)
     concept: str = ""
-    sources: list[FieldSource] = Field(default_factory=list)
+    references: list[Reference] = Field(default_factory=list)
 
 
 def fold_name(name: str) -> str:
