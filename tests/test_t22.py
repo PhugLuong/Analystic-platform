@@ -191,3 +191,24 @@ def test_fake_mode_uses_deterministic_heuristic(client_factory):
         proposed = client.post(f"/api/workspaces/{wid}/infer").json()
         assert proposed["model_id"] == "fake"
         assert {c["column"]: c["description_vi"] for c in proposed["columns"]}["ma_don"] == "Mã don"
+
+
+def test_wide_schemas_are_inferred_in_table_groups():
+    """T22c: groups of whole tables, at most 40 columns per call; results and usage are merged."""
+    from viqa.workspaces.infer import chunk_tables
+    wide = SchemaContext(tables=[
+        TableInfo(name=f"t{i}", row_count=1, columns=[ColumnInfo(name=f"c{j}", dtype="INTEGER") for j in range(15)])
+        for i in range(4)
+    ])
+    assert [[t.name for t in part.tables] for part in chunk_tables(wide)] == [["t0", "t1"], ["t2", "t3"]]
+    llm = FakeLLM([
+        nest(InferredNotes(columns=[ColumnNote(table="t0", column="c0", description_vi="Một")],
+                           conventions=[ConventionNote(text="Quy tắc A")])),
+        nest(InferredNotes(columns=[ColumnNote(table="t3", column="c1", description_vi="Hai")],
+                           conventions=[ConventionNote(text="Quy tắc A")])),
+    ])
+    notes, usage = infer_notes(llm, wide)
+    assert usage.calls == 2 and len(llm.calls) == 2
+    assert "Bảng t2" not in llm.calls[0][1]["content"] and "Bảng t2" in llm.calls[1][1]["content"]
+    assert [(c.table, c.column) for c in notes.columns] == [("t0", "c0"), ("t3", "c1")]
+    assert [c.text for c in notes.conventions] == ["Quy tắc A"]

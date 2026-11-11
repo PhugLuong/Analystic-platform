@@ -13,7 +13,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from viqa import prompts
-from viqa.contracts import SchemaContext, Usage
+from viqa.contracts import SchemaContext, TableInfo, Usage
 from viqa.knowledge import KnowledgeStore, domain_context
 from viqa.llm import LLMClient
 
@@ -21,6 +21,10 @@ MAX_DESCRIPTION = 200
 MAX_CONVENTIONS = 5
 MAX_CONVENTION = 300
 KNOWLEDGE_K = 8
+MAX_COLUMNS_PER_CALL = 40
+# Per-call budget for inference: a 40-column answer is about 2.5k tokens (the default answer budget is 1.2k).
+INFER_MAX_OUTPUT_TOKENS = 4096
+INFER_TIMEOUT_S = 180.0
 
 
 class TableNote(BaseModel):
@@ -129,13 +133,38 @@ def clean_notes(
     return InferredNotes(tables=tables, columns=columns, conventions=conventions)
 
 
+def chunk_tables(schema: SchemaContext, max_columns: int = MAX_COLUMNS_PER_CALL) -> list[SchemaContext]:
+    """Split the schema into groups of whole tables with at most `max_columns` columns each.
+
+    A wide schema in one call overflows the output budget (BIRD superstore: 6 tables, 50 columns, the
+    JSON was cut off, checked 11/11). Foreign keys stay in every group so the model still sees joins.
+    """
+    groups: list[list[TableInfo]] = [[]]
+    count = 0
+    for table in schema.tables:
+        if groups[-1] and count + len(table.columns) > max_columns:
+            groups.append([])
+            count = 0
+        groups[-1].append(table)
+        count += len(table.columns)
+    return [schema.model_copy(update={"tables": tables}) for tables in groups if tables]
+
+
 def infer_notes(llm: LLMClient, schema: SchemaContext, store: KnowledgeStore | None = None,
                 edited: dict[str, list[str]] | None = None) -> tuple[InferredNotes, Usage]:
-    """One LLM call: schema + samples + matching tier-A items -> cleaned proposals."""
+    """One LLM call per table group: schema + samples + matching tier-A items -> cleaned proposals."""
     knowledge = [item.prompt_line() for item in domain_context(store, knowledge_query(schema), KNOWLEDGE_K)] \
         if store is not None else []
-    raw, usage = llm.complete(build_messages(schema, knowledge), InferOutput)
-    return clean_notes(raw.flatten(), schema, edited), usage
+    usage = Usage()
+    merged = InferredNotes()
+    for part in chunk_tables(schema):
+        raw, part_usage = llm.complete(build_messages(part, knowledge), InferOutput)
+        usage.add(part_usage)
+        flat = raw.flatten()
+        merged.tables.extend(flat.tables)
+        merged.columns.extend(flat.columns)
+        merged.conventions.extend(flat.conventions)
+    return clean_notes(merged, schema, edited), usage
 
 
 _WORDS = {"ma": "Mã", "id": "mã", "ten": "Tên", "ngay": "Ngày", "so": "Số", "gia": "Giá", "tong": "Tổng"}

@@ -4,6 +4,7 @@ import json
 import shutil
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path as FilePath
 from typing import Annotated
@@ -38,7 +39,7 @@ from viqa.workspaces import (
     WorkspaceRegistry,
     paste_to_source,
 )
-from viqa.workspaces.infer import heuristic_notes, infer_notes
+from viqa.workspaces.infer import INFER_MAX_OUTPUT_TOKENS, INFER_TIMEOUT_S, heuristic_notes, infer_notes
 
 
 class AskRequest(BaseModel):
@@ -504,7 +505,14 @@ def create_app(
             if not available:
                 raise HTTPException(status_code=409, detail="Mô hình chưa sẵn sàng")
             try:
-                llm = llm_factory(model_id) if llm_factory else LiteLLMClient(registry.settings_for(model_id, current))
+                if llm_factory:
+                    llm = llm_factory(model_id)
+                else:
+                    base = registry.settings_for(model_id, current)
+                    llm = LiteLLMClient(replace(
+                        base, max_output_tokens=max(base.max_output_tokens, INFER_MAX_OUTPUT_TOKENS),
+                        llm_timeout_s=max(base.llm_timeout_s, INFER_TIMEOUT_S),
+                    ))
                 notes, _ = infer_notes(llm, schema, knowledge if current.knowledge else None, edited)
             except LLMError as error:
                 message = str(error)
