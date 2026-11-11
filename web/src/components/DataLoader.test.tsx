@@ -43,8 +43,30 @@ describe("DataLoader", () => {
 
   it("renders the file chooser as the lowercase link text", () => {
     render(<DataLoader />);
-    expect(screen.getByText("Kéo thả file vào đây hoặc")).toBeInTheDocument();
+    expect(screen.getByText("Kéo thả file vào đây")).toBeInTheDocument();
     expect(screen.getByText("chọn file")).toHaveClass("file-choice");
+  });
+
+  it("toggles the dragging class on dragOver, dragLeave and drop", () => {
+    render(<DataLoader />);
+    const zone = screen.getByTestId("drop-zone");
+    expect(zone).not.toHaveClass("dragging");
+    fireEvent.dragOver(zone);
+    expect(zone).toHaveClass("dragging");
+    fireEvent.dragLeave(zone);
+    expect(zone).not.toHaveClass("dragging");
+    fireEvent.dragOver(zone);
+    fireEvent.drop(zone, { dataTransfer: { files: [file("a.csv")] } });
+    expect(zone).not.toHaveClass("dragging");
+  });
+
+  it("marks the selected tab with aria-selected", () => {
+    render(<DataLoader />);
+    expect(screen.getByRole("tab", { name: "Tải file" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Dán dữ liệu" })).toHaveAttribute("aria-selected", "false");
+    fireEvent.click(screen.getByRole("tab", { name: "Dán dữ liệu" }));
+    expect(screen.getByRole("tab", { name: "Dán dữ liệu" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Tải file" })).toHaveAttribute("aria-selected", "false");
   });
 
   it("accepts two dropped files and submits FormData", async () => {
@@ -78,7 +100,7 @@ describe("DataLoader", () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ id: "ws_paste", tables: [{}] }, 201));
     render(<DataLoader />);
     fireEvent.change(screen.getByLabelText("Tên workspace"), { target: { value: "Dán" } });
-    fireEvent.click(screen.getByRole("button", { name: "Dán dữ liệu" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Dán dữ liệu" }));
     fireEvent.change(screen.getByLabelText("Dữ liệu dán"), { target: { value: "id\tten\n1\tA" } });
     fireEvent.click(screen.getByRole("button", { name: "Tạo workspace" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());

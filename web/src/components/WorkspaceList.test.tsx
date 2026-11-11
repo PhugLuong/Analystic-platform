@@ -16,11 +16,47 @@ describe("WorkspaceList", () => {
   it("puts create first and keeps sample immutable", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(json(items));
     render(<WorkspaceList />);
-    const cards = await screen.findAllByRole("link");
+    await screen.findByText("Bán hàng Q3");
+    const cards = screen.getAllByRole("link").filter((link) => link.closest(".workspace-grid"));
     expect(cards[0]).toHaveTextContent("Tạo workspace mới");
     expect(screen.getByText("Mẫu")).toBeInTheDocument();
     expect(screen.getByText("Olist — thương mại điện tử Brazil")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Tùy chọn" })).toHaveLength(1);
+  });
+
+  describe("search", () => {
+    const withAccent = [...items, { id: "ws_cua", name: "Cửa hàng", origin: "upload" as const, readonly: false, table_count: 1, row_count: 5, created_at: null, has_conventions: false }];
+    const search = async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(json(withAccent));
+      render(<WorkspaceList />);
+      await screen.findByText("Cửa hàng");
+      return screen.getByRole("searchbox", { name: "Tìm workspace" });
+    };
+
+    it("filters by name, case-insensitively", async () => {
+      fireEvent.change(await search(), { target: { value: "olist" } });
+      expect(screen.getByText("Olist — thương mại điện tử Brazil")).toBeInTheDocument();
+      expect(screen.queryByText("Bán hàng Q3")).not.toBeInTheDocument();
+      expect(screen.queryByText("Cửa hàng")).not.toBeInTheDocument();
+    });
+
+    it("matches accented names with unaccented input", async () => {
+      fireEvent.change(await search(), { target: { value: "cua hang" } });
+      expect(screen.getByText("Cửa hàng")).toBeInTheDocument();
+      expect(screen.queryByText("Bán hàng Q3")).not.toBeInTheDocument();
+    });
+
+    it("shows an empty message when nothing matches", async () => {
+      fireEvent.change(await search(), { target: { value: "zzz" } });
+      expect(screen.getByText(/Không có workspace nào khớp/)).toBeInTheDocument();
+    });
+
+    it("hides the create card while searching", async () => {
+      const box = await search();
+      expect(screen.getByText("Tạo workspace mới")).toBeInTheDocument();
+      fireEvent.change(box, { target: { value: "olist" } });
+      expect(screen.queryByText("Tạo workspace mới")).not.toBeInTheDocument();
+    });
   });
 
   it("renames with PATCH and deletes with confirmation", async () => {
