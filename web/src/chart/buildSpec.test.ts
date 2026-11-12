@@ -2,7 +2,7 @@ import { compile } from "vega-lite";
 import { describe, expect, it } from "vitest";
 
 import type { Column } from "../api/types";
-import { buildSpec, limitCategories, lumpColor } from "./buildSpec";
+import { buildSpec, compactSpec, limitCategories, lumpColor } from "./buildSpec";
 import type { ChartEncoding, ChartKind, Channel } from "./chartTypes";
 
 const columns: Column[] = [
@@ -34,6 +34,16 @@ const cases: Array<[ChartKind, Partial<Record<Channel, string>>]> = [
 ];
 
 describe("buildSpec", () => {
+  it("compacts a chart without changing its data or encoding", () => {
+    const spec = buildSpec(enc("barV", { x: "category", y: "value" }), columns, rows)!;
+    const compact = compactSpec(spec);
+
+    expect(compact.height).toBe(140);
+    expect(compact.config).toEqual({ axis: { title: null }, legend: { disable: true } });
+    expect(compact.data).toBe(spec.data);
+    expect(compact.encoding).toBe(spec.encoding);
+  });
+
   it.each(cases)("builds and compiles %s", (kind, fields) => {
     const spec = buildSpec(enc(kind, fields), columns, rows);
     expect(spec).not.toBeNull();

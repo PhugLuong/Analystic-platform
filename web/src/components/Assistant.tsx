@@ -7,10 +7,12 @@ import {
 import { api } from "../api/client";
 import type { KnowledgeItem, KnowledgeRef, ResultRecord } from "../api/types";
 import { answerText, pastSteps, type PastStep } from "../chat/steps";
+import { initialEncoding } from "../chart/initialEncoding";
 import { useAddToPage } from "../page/useAddToPage";
 import { useAppDispatch, useAppSelector } from "../store";
-import { modelSelected, viewResult, viewSource, type AskStep } from "../store/appSlice";
+import { modelSelected, viewSource, type AskStep } from "../store/appSlice";
 import { InsightText } from "./ResultParts";
+import { MiniChart } from "./MiniChart";
 
 export const SAMPLES = [
   "10 danh mục sản phẩm có doanh thu cao nhất năm 2017",
@@ -26,6 +28,7 @@ type Props = {
   onStop: () => void;
   onRetry: () => void;
   onResult: (id: string) => Promise<ResultRecord | undefined> | ResultRecord | void;
+  onOpen: (id: string) => void;
 };
 
 function StepIcon({ status }: { status: Step["status"] }) {
@@ -73,7 +76,7 @@ function KnowledgeChip({ item }: { item: KnowledgeRef }) {
   </span>;
 }
 
-function ResultMessage({ record, selected, running, pageReady, added, onAsk, onEdit, onOpen, onAdd }: {
+function ResultMessage({ record, selected, running, pageReady, added, onAsk, onEdit, onOpen, onResult, onAdd }: {
   record: ResultRecord;
   selected: boolean;
   running: boolean;
@@ -83,19 +86,22 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
   added: boolean;
   pageReady: boolean;
   onAdd: (record: ResultRecord) => Promise<void>;
+  onResult: Props["onResult"];
 }) {
   const dispatch = useAppDispatch();
+  const encoding = useAppSelector((state) => state.app.encodings[record.id]) ?? initialEncoding(record);
   const [open, setOpen] = useState(false);
   const steps = pastSteps(record);
   const dangerous = record.status !== "ok" && record.status !== "empty";
   return <article className={`chat-message${selected ? " selected" : ""}`}>
-    <div className="question-bubble" data-testid="question-bubble">{record.question}</div>
+    <button type="button" className="question-bubble" data-testid="question-bubble" onClick={() => onOpen(record.id)}>{record.question}</button>
     <button type="button" className="steps-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
       <ListChecks size={14} strokeWidth={1.75} aria-hidden />Đã chạy {steps.length} bước<ChevronRight className={open ? "open" : ""} size={14} strokeWidth={1.75} aria-hidden />
     </button>
     {open && <StepList steps={steps} />}
     <button type="button" className={`answer-text${dangerous ? " error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>
     {record.insight && <InsightText text={record.insight} source={record.insight_source} />}
+    <MiniChart record={record} encoding={encoding} selected={selected} onOpen={onOpen} onResult={onResult} />
     {record.next_questions?.length ? <div className="suggestion-chips">
       {record.next_questions.map((text) => <button type="button" key={text} disabled={running} onClick={() => onAsk(text)}>{text}</button>)}
     </div> : null}
@@ -103,6 +109,7 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
       {record.plan.suggestions.map((text) => <button type="button" key={text} disabled={running} onClick={() => onAsk(text)}>{text}</button>)}
     </div> : null}
     {(record.knowledge_refs?.length || record.knowledge_used?.length || record.tables_used.length > 0) && <div className="message-chips">
+      <span className="section-label">Ngữ cảnh đã dùng</span>
       {record.knowledge_refs?.length ? record.knowledge_refs.map((item) => <KnowledgeChip key={item.id} item={item} />)
         : record.knowledge_used?.map((item) => <span className="knowledge-chip" key={item}><i aria-hidden />{item}</span>)}
       {record.tables_used.map((name) => <button type="button" className="table-chip" key={name} aria-label={`Xem bảng ${name}`} onClick={() => dispatch(viewSource(name))}><Table2 size={12} strokeWidth={1.75} aria-hidden />{name}</button>)}
@@ -117,7 +124,7 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
   </article>;
 }
 
-export function Assistant({ onAsk, onStop, onRetry, onResult }: Props) {
+export function Assistant({ onAsk, onStop, onRetry, onResult, onOpen }: Props) {
   const dispatch = useAppDispatch();
   const { ask, view, session, workspace, schema, models, selectedModel } = useAppSelector((state) => state.app);
   const pageActions = useAddToPage(workspace?.id ?? "", onResult);
@@ -162,10 +169,6 @@ export function Assistant({ onAsk, onStop, onRetry, onResult }: Props) {
     setQuestion(value);
     textarea.current?.focus();
   };
-  const openResult = (id: string) => {
-    dispatch(viewResult(id));
-    onResult(id);
-  };
   const insertTable = (name: string) => {
     setQuestion((value) => `${value}@${name} `);
     setMentionOpen(false);
@@ -180,7 +183,7 @@ export function Assistant({ onAsk, onStop, onRetry, onResult }: Props) {
       <h2>Trợ lý</h2>
       <div className="message-list">
         {session.results.map((record) => <ResultMessage key={record.id} record={record} selected={view.kind === "result" && view.id === record.id}
-          running={running} pageReady={pageActions.ready} added={pageActions.added(session.sid, record.id)} onAsk={onAsk} onEdit={edit} onOpen={openResult} onAdd={pageActions.add} />)}
+          running={running} pageReady={pageActions.ready} added={pageActions.added(session.sid, record.id)} onAsk={onAsk} onEdit={edit} onOpen={onOpen} onResult={onResult} onAdd={pageActions.add} />)}
         {running && <div className="live-message"><div className="question-bubble">{ask.question}</div><StepList steps={ask.steps} /></div>}
         {ask.stopped && <div className="notice">Đã dừng</div>}
         {ask.error && !ask.stopped && <div className="notice error"><CircleAlert size={16} strokeWidth={1.75} aria-hidden />{ask.error}{ask.retryable && <button type="button" onClick={onRetry}><RotateCcw size={14} strokeWidth={1.75} aria-hidden />Thử lại</button>}</div>}

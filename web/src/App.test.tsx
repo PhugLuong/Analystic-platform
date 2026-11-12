@@ -241,4 +241,22 @@ describe("App", () => {
     expect(screen.getByText(/Chưa có biểu đồ nào/)).toBeInTheDocument();
     expect(document.querySelector(".assistant")).toBeInTheDocument();
   });
+
+  it("opens an assistant result from Page View on the data screen of the same session", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/health") return json({ status: "ok", dataset: "Olist", tables: 1, fake_llm: true });
+      if (url === "/api/workspaces/olist/schema") return json({ ...schema, workspace_id: "olist", readonly: true, edited: { tables: [], columns: [] } });
+      if (url === "/api/models") return json(models);
+      if (url === "/api/sessions?workspace_id=olist") return json([{ id: "s1", workspace_id: "olist", title: "Phiên", created_at: "", updated_at: "", result_count: 1 }]);
+      if (url === "/api/sessions/s1/results") return json([answer]);
+      if (url === "/api/workspaces/olist/page") return json({ title: "Page View", subtitle: "", items: [], updated_at: null });
+      if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    renderApp("#/w/olist/s/s1/page");
+
+    fireEvent.click(await screen.findByTestId("question-bubble"));
+    await waitFor(() => expect(window.location.hash).toBe("#/w/olist/s/s1"));
+  });
 });
