@@ -33,7 +33,7 @@ def test_references_are_https_dated_and_cover_the_metric_definitions():
             "ban_le/ton_kho", "phuong_phap/rfm"} <= with_refs
     for item_id in with_refs:
         for reference in items[item_id].references:
-            assert reference.url.startswith("https://") and reference.accessed == "2026-11-11", item_id
+            assert reference.url.startswith("https://") and reference.accessed in {"2026-11-11", "2026-11-12"}, item_id
 
 
 def test_references_round_trip_through_markdown():

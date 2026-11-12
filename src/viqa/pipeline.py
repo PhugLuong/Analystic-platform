@@ -12,7 +12,7 @@ from viqa.describe import describe_data, document_result
 from viqa.executor import execute
 from viqa.followup import FollowUpCompositionError, compose_followup
 from viqa.insight import compute_facts, write_insight
-from viqa.knowledge import KnowledgeStore, domain_context
+from viqa.knowledge import KnowledgeStore, domain_context, method_context
 from viqa.knowledge.fields import FieldDictionary, fill_general
 from viqa.llm import LLMClient, LLMError
 from viqa.planner import plan_question
@@ -177,7 +177,8 @@ class Pipeline:
             return
         answer.facts = facts.lines
         yield Event(type="stats", payload={"facts": facts.lines})
-        insight = write_insight(self.llm, answer.question, facts, schema)
+        methods = method_context(self.knowledge, "analyze", answer.question) if self.knowledge is not None else []
+        insight = write_insight(self.llm, answer.question, facts, schema, methods)
         answer.usage.add(insight.usage)
         answer.insight, answer.insight_source = insight.text, insight.source
         answer.next_questions = insight.next_questions

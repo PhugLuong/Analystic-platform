@@ -12,6 +12,7 @@ from typing import Any
 from viqa import prompts
 from viqa.contracts import AnalysisPlan, ExecutionResult, InsightOutput, SchemaContext, Usage
 from viqa.kinds import column_kind
+from viqa.knowledge.model import KnowledgeItem
 from viqa.llm import LLMClient, LLMError
 
 MAX_FACTS = 8
@@ -156,10 +157,12 @@ class Insight:
     warning: str | None = None
 
 
-def write_insight(llm: LLMClient, question: str, facts: Facts, schema: SchemaContext) -> Insight:
+def write_insight(llm: LLMClient, question: str, facts: Facts, schema: SchemaContext,
+                  methods: list[KnowledgeItem] | None = None) -> Insight:
     fallback = " ".join(facts.lines[:FALLBACK_FACTS])
     numbered = "\n".join(f"{index}. {line}" for index, line in enumerate(facts.lines, start=1))
-    system = prompts.render("insight", facts=numbered, tables=_tables(schema))
+    guide = "\n".join(f"- {item.prompt_line()}" for item in methods or []) or "- (không có)"
+    system = prompts.render("insight", facts=numbered, tables=_tables(schema), methods=guide)
     try:
         output, usage = llm.complete(
             [{"role": "system", "content": system}, {"role": "user", "content": question}], InsightOutput,

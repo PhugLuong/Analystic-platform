@@ -5,6 +5,9 @@ tags:
 - cohort
 - giữ chân
 - retention
+- khách mới
+- tháng mua đầu tiên
+- giữ chân khách
 always_apply: false
 kinds:
 - analyze

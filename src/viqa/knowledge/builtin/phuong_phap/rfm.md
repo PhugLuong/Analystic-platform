@@ -5,6 +5,10 @@ tags:
 - RFM
 - phân khúc
 - khách hàng
+- chi tiêu
+- khách giá trị cao
+- mua gần đây
+- tần suất mua
 always_apply: false
 kinds:
 - analyze

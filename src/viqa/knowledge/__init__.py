@@ -19,9 +19,21 @@ def domain_context(store: KnowledgeStore, question: str, k: int = 4, min_score: 
     return always + retrieved
 
 
-def method_context(store: KnowledgeStore, kind: str) -> list[KnowledgeItem]:
-    """Tier C skills for a question kind ("describe", "analyze", "report"), in stable order."""
-    return [item for item in store.items(tier="method") if kind in item.kinds]
+def method_context(store: KnowledgeStore, kind: str, question: str | None = None, k: int = 2) -> list[KnowledgeItem]:
+    """Tier C skills for a question kind ("describe", "analyze", "report").
+
+    Without a question: every skill of that kind, in stable order. With a question (T26c): the
+    always-apply skills of that kind, then up to `k` more retrieved for the question, so a prompt
+    gets the core writing rules plus the one or two frameworks that fit (period comparison, Pareto...).
+    """
+    pool = [item for item in store.items(tier="method") if kind in item.kinds]
+    if question is None:
+        return pool
+    always = [item for item in pool if item.always_apply]
+    wanted = {item.id for item in pool if not item.always_apply}
+    found = [item for item, _ in store.search(question, tier="method", k=len(wanted), min_score=1.0,
+                                               relative=RELATIVE_CUTOFF) if item.id in wanted]
+    return always + found[:k]
 
 
 __all__ = ["BUILTIN_DIR", "KnowledgeError", "KnowledgeItem", "KnowledgeStore", "domain_context", "method_context"]

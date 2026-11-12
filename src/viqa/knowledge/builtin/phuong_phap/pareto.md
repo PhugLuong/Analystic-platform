@@ -5,6 +5,12 @@ tags:
 - pareto
 - 80/20
 - tập trung
+- tỷ trọng
+- chiếm bao nhiêu
+- đóng góp
+- cơ cấu
+- phần lớn
+- top
 always_apply: false
 kinds:
 - analyze
