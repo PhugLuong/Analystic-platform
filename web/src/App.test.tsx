@@ -63,6 +63,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: /Đã chạy \d+ bước/ }));
     expect(screen.getByText("Sinh SQL và kiểm an toàn")).toBeInTheDocument();
     const calls = fetchMock.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Tùy chỉnh biểu đồ" }));
     fireEvent.click(screen.getByRole("button", { name: "Cột đứng" }));
     expect(fetchMock).toHaveBeenCalledTimes(calls);
   });
