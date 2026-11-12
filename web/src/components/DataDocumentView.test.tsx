@@ -55,6 +55,18 @@ describe("DataDocumentView", () => {
     expect(screen.getAllByText("a, b")).toHaveLength(3);
   });
 
+  it("formats numeric and temporal bounds", () => {
+    render(<DataDocumentView document={doc({ tables: [table("measurements", [
+      column({ name: "amount", kind: "num", min: "10.0", max: "1234.5" }),
+      column({ name: "recorded_at", kind: "time", min: "2017-01-05 10:00:00", max: null }),
+    ])] })} />);
+
+    expect(screen.getByText("10")).toBeInTheDocument();
+    expect(screen.getByText("1.234,50")).toBeInTheDocument();
+    expect(screen.getByText("2017-01-05 10:00")).toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
+  });
+
   it("opens only the first table and toggles on click", () => {
     render(<DataDocumentView document={doc()} />);
     const [first, second] = screen.getAllByRole("button");

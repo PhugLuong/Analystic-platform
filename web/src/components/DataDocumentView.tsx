@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronRight, KeyRound } from "lucide-react";
 
 import type { ColumnProfile, Column, DataDocument, TableProfile } from "../api/types";
-import { formatNumber } from "../format";
+import { displayValue, formatNumber } from "../format";
 import { KindIcon } from "./KindIcon";
 
 function Meaning({ column }: { column: ColumnProfile }) {
@@ -13,6 +13,16 @@ function Meaning({ column }: { column: ColumnProfile }) {
 
 function missing(pct: number): string {
   return pct === 0 ? "0%" : `${pct.toFixed(1).replace(".", ",")}%`;
+}
+
+function bound(column: ColumnProfile, value: string | null): string {
+  if (value === null) return "—";
+  if (column.kind === "num") {
+    const number = Number(value);
+    if (Number.isFinite(number)) return displayValue(number).text;
+  }
+  if (column.kind === "time") return displayValue(value, "time").text;
+  return value;
 }
 
 function TableBlock({ table, initiallyOpen }: { table: TableProfile; initiallyOpen: boolean }) {
@@ -32,8 +42,8 @@ function TableBlock({ table, initiallyOpen }: { table: TableProfile; initiallyOp
           <td className="doc-meaning"><Meaning column={column} /></td>
           <td className="numeric">{missing(column.null_pct)}</td>
           <td className="numeric">{formatNumber(column.distinct_count)}</td>
-          <td>{column.min ?? "—"}</td>
-          <td>{column.max ?? "—"}</td>
+          <td>{bound(column, column.min)}</td>
+          <td>{bound(column, column.max)}</td>
           <td className="numeric">{column.outlier_count === null ? "—" : formatNumber(column.outlier_count)}</td>
           <td>{column.top_values.join(", ")}</td>
         </tr>)}</tbody>
