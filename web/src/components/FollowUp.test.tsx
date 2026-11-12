@@ -1,13 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import type { ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ResultRecord } from "../api/types";
 import { makeStore } from "../store";
 import { bootstrapped, eventReceived, pageLoaded, questionStarted, sessionLoaded, viewResult, workspaceChanged } from "../store/appSlice";
 import { api } from "../api/client";
-import { Assistant } from "./Assistant";
+import { Assistant, SAMPLES } from "./Assistant";
 import { DataFlow } from "./DataFlow";
 import appSource from "../App.tsx?raw";
 
@@ -17,6 +17,8 @@ const result: ResultRecord = {
   ordered: false, sql: "SELECT * FROM products", attempts: [], error: null, plan: null, warnings: [],
   timings_ms: {}, usage: {}, knowledge_used: ["Quy ước sản phẩm"],
 };
+
+afterEach(() => vi.restoreAllMocks());
 
 function assistantStore(results: ResultRecord[] = [result]) {
   const store = makeStore();
@@ -36,9 +38,40 @@ function assistantStore(results: ResultRecord[] = [result]) {
 
 function renderAssistant(store = assistantStore(), props: Partial<ComponentProps<typeof Assistant>> = {}) {
   const values = { onAsk: vi.fn(), onStop: vi.fn(), onRetry: vi.fn(), onResult: vi.fn(), ...props };
-  render(<Provider store={store}><Assistant {...values} /></Provider>);
-  return { store, ...values };
+  const rendered = render(<Provider store={store}><Assistant {...values} /></Provider>);
+  return { store, ...values, ...rendered };
 }
+
+describe("Assistant starter questions", () => {
+  it("loads workspace questions and asks the selected question", async () => {
+    const starters = vi.spyOn(api, "starters").mockResolvedValue({ questions: ["Doanh thu theo quý?", "Sản phẩm nào tăng trưởng?"] , cached: false });
+    const onAsk = vi.fn();
+    renderAssistant(assistantStore([]), { onAsk });
+
+    const question = await screen.findByRole("button", { name: "Doanh thu theo quý?" });
+    expect(starters).toHaveBeenCalledWith("olist", "fake");
+    fireEvent.click(question);
+    expect(onAsk).toHaveBeenCalledWith("Doanh thu theo quý?");
+  });
+
+  it("falls back to Olist samples when starter loading fails", async () => {
+    vi.spyOn(api, "starters").mockRejectedValue(new Error("offline"));
+    renderAssistant(assistantStore([]));
+
+    expect(await screen.findByRole("button", { name: SAMPLES[0] })).toBeInTheDocument();
+    expect(screen.queryByText("offline")).not.toBeInTheDocument();
+  });
+
+  it("loads starters only once for a workspace", async () => {
+    const starters = vi.spyOn(api, "starters").mockResolvedValue({ questions: ["Câu hỏi động?"] , cached: false });
+    const view = renderAssistant(assistantStore([]));
+    expect(await screen.findByRole("button", { name: "Câu hỏi động?" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Mô hình"), { target: { value: "local" } });
+    view.rerender(<Provider store={view.store}><Assistant onAsk={view.onAsk} onStop={view.onStop} onRetry={view.onRetry} onResult={view.onResult} /></Provider>);
+    await waitFor(() => expect(starters).toHaveBeenCalledTimes(1));
+  });
+});
 
 it("sends the selected successful result as parent until the follow-up chip is removed", () => {
   const store = assistantStore();

@@ -1,4 +1,4 @@
-import type { ApplyProposalsBody, CatalogUploadResult, HealthResponse, KnowledgeItem, NotesBody, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, WorkspaceSchema, WorkspaceSummary } from "./types";
+import type { ApplyProposalsBody, CatalogUploadResult, ChartEditResponse, HealthResponse, KnowledgeItem, NotesBody, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, SqlExplanation, StartersResponse, WorkspaceSchema, WorkspaceSummary } from "./types";
 import type { ChartEncoding } from "../chart/chartTypes";
 
 export class ApiError extends Error {
@@ -44,6 +44,13 @@ export const api = {
   saveEncoding: (sid: string, rid: string, encoding: ChartEncoding) => request<{ id: string; encoding: ChartEncoding }>(`/api/sessions/${encodeURIComponent(sid)}/results/${encodeURIComponent(rid)}/encoding`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ encoding }),
   }),
+  editChart: (sid: string, rid: string, instruction: string, encoding: ChartEncoding, modelId?: string) => request<ChartEditResponse>(`/api/sessions/${encodeURIComponent(sid)}/results/${encodeURIComponent(rid)}/chart-edit`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ instruction, encoding, ...(modelId ? { model_id: modelId } : {}) }),
+  }),
+  explainSql: (sid: string, rid: string, modelId?: string) => request<{ id: string; explanation: SqlExplanation; cached: boolean }>(`/api/sessions/${encodeURIComponent(sid)}/results/${encodeURIComponent(rid)}/explain`, {
+    method: "POST", ...(modelId ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model_id: modelId }) } : {}),
+  }),
+  starters: (wid: string, modelId?: string) => request<StartersResponse>(`/api/workspaces/${encodeURIComponent(wid)}/starters${modelId ? `?model_id=${encodeURIComponent(modelId)}` : ""}`),
   saveNotes: (wid: string, body: NotesBody) => request<unknown>(`/api/workspaces/${encodeURIComponent(wid)}/notes`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   }),

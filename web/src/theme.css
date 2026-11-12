@@ -357,6 +357,14 @@ a.composer-icon { border: 1px solid transparent; border-radius: var(--radius-sm)
 .result-load-error { display: flex; align-items: center; gap: var(--space-3); margin: 0; padding: var(--space-6); color: var(--danger); }
 .result-load-error button { display: inline-flex; align-items: center; gap: var(--space-1); }
 .customize-chart { display: inline-flex; align-items: center; gap: 6px; }
+.chart-edit-form { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
+.chart-edit-form input { flex: 1; min-width: 0; }
+.chart-edit-status, .chart-edit-note { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-sm); }
+.sql-explain-button { display: inline-flex; align-items: center; gap: var(--space-1); margin-right: var(--space-2); }
+.sql-explanation { margin-top: var(--space-3); padding: var(--space-3); border-left: 2px solid var(--accent-line); background: var(--accent-soft); color: var(--ink-2); }
+.sql-explanation .section-label { color: var(--accent); }
+.sql-explanation p { margin: var(--space-1) 0; }
+.sql-explanation ol { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
 .analysis-empty { display: flex; min-height: 280px; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); text-align: center; }
 .analysis-empty p { margin: var(--space-3) 0 0; }
 .analysis-pending .skeleton div { height: 32px; background: var(--sand); }
