@@ -32,7 +32,7 @@ describe("chart type catalog", () => {
       },
       ordered: true,
     };
-    expect(switchKind(encoding, "barV", columns)).toEqual({
+    expect(switchKind(encoding, "barV", columns, [["A", "G", 1, 2, "2025-01-01", true]])).toEqual({
       chartKind: "barV",
       channels: {
         y: { field: "amount", aggregate: "mean" },
@@ -40,5 +40,32 @@ describe("chart type catalog", () => {
       },
       ordered: true,
     });
+  });
+
+  it("switchKind uses the default aggregate for channels it fills", () => {
+    const encoding: ChartEncoding = { chartKind: "kpi", channels: {}, ordered: false };
+    const duplicateGroups = [
+      ["A", "G1", 10, 1, "2025-01-01", true],
+      ["A", "G2", 20, 2, "2025-01-02", false],
+    ];
+    expect(switchKind(encoding, "barV", columns, duplicateGroups).channels.y?.aggregate).toBe("sum");
+
+    const uniqueGroups = [
+      ["A", "G1", 10, 1, "2025-01-01", true],
+      ["B", "G2", 20, 2, "2025-01-02", false],
+    ];
+    expect(switchKind(encoding, "barV", columns, uniqueGroups).channels.y?.aggregate).toBe("none");
+  });
+
+  it("switchKind sees every filled dimension, even one declared after the number channel (review T17c)", () => {
+    const encoding: ChartEncoding = { chartKind: "kpi", channels: {}, ordered: false };
+    const duplicateGroups = [
+      ["A", "G1", 10, 1, "2025-01-01", true],
+      ["A", "G2", 20, 2, "2025-01-02", false],
+    ];
+    const barH = switchKind(encoding, "barH", columns, duplicateGroups);
+    expect(barH.channels.y?.field).toBe("category");
+    expect(barH.channels.x).toEqual({ field: "value", aggregate: "sum" });
+    expect(switchKind(encoding, "pie", columns, duplicateGroups).channels.y).toEqual({ field: "value", aggregate: "sum" });
   });
 });

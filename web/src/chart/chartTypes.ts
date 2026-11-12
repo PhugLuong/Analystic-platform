@@ -86,7 +86,18 @@ export function canBuild(kind: ChartKind, columns: Column[]): { ok: true } | { o
   return match(0, new Set()) ? { ok: true } : { ok: false, reason: buildReasons[kind] };
 }
 
-export function switchKind(encoding: ChartEncoding, kind: ChartKind, columns: Column[]): ChartEncoding {
+export function defaultAggregate(kind: ChartKind, channels: ChartEncoding["channels"], channel: Channel, column: Column, columns: Column[], rows: unknown[][]): Aggregate {
+  if (column.kind !== "num" || kind === "histogram") return "none";
+  const dimensions = Object.entries(channels)
+    .filter(([key, assigned]) => key !== channel && columns.find((item) => item.name === assigned?.field)?.kind !== "num")
+    .map(([, assigned]) => columns.findIndex((item) => item.name === assigned?.field))
+    .filter((index) => index >= 0);
+  if (dimensions.length === 0) return "none";
+  const groups = rows.map((row) => JSON.stringify(dimensions.map((index) => row[index])));
+  return new Set(groups).size < groups.length ? "sum" : "none";
+}
+
+export function switchKind(encoding: ChartEncoding, kind: ChartKind, columns: Column[], rows: unknown[][]): ChartEncoding {
   const channels: ChartEncoding["channels"] = {};
   const available = chartChannels(kind);
   for (const [channel, value] of Object.entries(encoding.channels) as Array<[Channel, ChannelField]>) {
@@ -94,13 +105,20 @@ export function switchKind(encoding: ChartEncoding, kind: ChartKind, columns: Co
     if (available.includes(channel) && column && accepts(kind, channel, column)) channels[channel] = value;
   }
   const used = new Set(Object.values(channels).map((value) => value.field));
+  const filled: Array<[Channel, Column]> = [];
   for (const channel of Object.keys(CHART_TYPES[kind].required) as Channel[]) {
     if (channels[channel]) continue;
     const column = columns.find((item) => !used.has(item.name) && accepts(kind, channel, item));
     if (column) {
       channels[channel] = { field: column.name, aggregate: "none" };
+      filled.push([channel, column]);
       used.add(column.name);
     }
+  }
+  // Aggregates are chosen once every channel is placed: a number channel declared before its dimension
+  // (barH x, pie y) must still see that dimension's duplicate groups (review T17c).
+  for (const [channel, column] of filled) {
+    channels[channel] = { field: column.name, aggregate: defaultAggregate(kind, channels, channel, column, columns, rows) };
   }
   return { chartKind: kind, channels, ordered: encoding.ordered };
 }

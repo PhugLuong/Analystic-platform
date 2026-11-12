@@ -7,6 +7,7 @@ import {
   canBuild,
   chartChannels,
   CHART_TYPES,
+  defaultAggregate,
   switchKind,
   type Aggregate,
   type Channel,
@@ -72,16 +73,6 @@ export function EncodingShelf({ sid, rid, columns, rows, encoding, onChange }: {
     return () => document.removeEventListener("keydown", close);
   }, []);
 
-  const defaultAggregate = (column: Column, channel: Channel): Aggregate => {
-    if (column.kind !== "num" || encoding.chartKind === "histogram") return "none";
-    const dimensions = Object.entries(encoding.channels)
-      .filter(([key, assigned]) => key !== channel && columns.find((item) => item.name === assigned?.field)?.kind !== "num")
-      .map(([, assigned]) => columns.findIndex((item) => item.name === assigned?.field))
-      .filter((index) => index >= 0);
-    if (dimensions.length === 0) return "none";
-    const groups = rows.map((row) => JSON.stringify(dimensions.map((index) => row[index])));
-    return new Set(groups).size < groups.length ? "sum" : "none";
-  };
   const assign = (channel: Channel, fieldName: string) => {
     const column = columns.find((item) => item.name === fieldName);
     if (!column || !accepts(encoding.chartKind, channel, column)) {
@@ -90,7 +81,7 @@ export function EncodingShelf({ sid, rid, columns, rows, encoding, onChange }: {
     }
     setError("");
     setMenuField(null);
-    onChange({ ...encoding, channels: { ...encoding.channels, [channel]: { field: column.name, aggregate: defaultAggregate(column, channel) } } });
+    onChange({ ...encoding, channels: { ...encoding.channels, [channel]: { field: column.name, aggregate: defaultAggregate(encoding.chartKind, encoding.channels, channel, column, columns, rows) } } });
   };
   const drop = (event: DragEvent, channel: Channel) => {
     event.preventDefault();
@@ -105,7 +96,7 @@ export function EncodingShelf({ sid, rid, columns, rows, encoding, onChange }: {
     <div className="chart-types">{(Object.entries(CHART_TYPES) as Array<[ChartKind, typeof config]>).map(([kind, item]) => {
       const result = canBuild(kind, columns); const Icon = item.icon;
       return <button type="button" className={encoding.chartKind === kind ? "active icon-button" : "icon-button"} aria-label={item.label}
-        title={result.ok ? item.label : result.reason} disabled={!result.ok} onClick={() => onChange(switchKind(encoding, kind, columns))} key={kind}>
+        title={result.ok ? item.label : result.reason} disabled={!result.ok} onClick={() => onChange(switchKind(encoding, kind, columns, rows))} key={kind}>
         <Icon size={16} strokeWidth={1.75} aria-hidden />
       </button>;
     })}</div>

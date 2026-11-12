@@ -2,7 +2,7 @@ import { compile } from "vega-lite";
 import { describe, expect, it } from "vitest";
 
 import type { Column } from "../api/types";
-import { buildSpec, limitCategories } from "./buildSpec";
+import { buildSpec, limitCategories, lumpColor } from "./buildSpec";
 import type { ChartEncoding, ChartKind, Channel } from "./chartTypes";
 
 const columns: Column[] = [
@@ -67,6 +67,50 @@ describe("buildSpec", () => {
     expect(limited).toHaveLength(8);
     expect(limited.some((row) => row[0] === "Khác")).toBe(true);
     expect(limited.reduce((sum, row) => sum + Number(row[2]), 0)).toBe(55);
+  });
+
+  it("lumps categorical colors to seven plus Khác and preserves totals for each x", () => {
+    const manyRows = Array.from({ length: 10 }, (_, index) => [
+      index % 2 === 0 ? "A" : "B",
+      `G${index}`,
+      index + 1,
+      0,
+      "2025-01-01",
+    ]);
+    const encoding = enc("stackedBar", { x: "category", y: "value", color: "group" });
+    const lumped = lumpColor(manyRows, columns, encoding);
+
+    expect(new Set(lumped.map((row) => row[1]))).toEqual(new Set(["G3", "G4", "G5", "G6", "G7", "G8", "G9", "Khác"]));
+    for (const category of ["A", "B"]) {
+      const total = (source: unknown[][]) => source.filter((row) => row[0] === category).reduce((sum, row) => sum + Number(row[2]), 0);
+      expect(total(lumped)).toBe(total(manyRows));
+      expect(lumped.filter((row) => row[0] === category && row[1] === "Khác")).toHaveLength(1); // merged, not only relabeled
+    }
+  });
+
+  it("only relabels colors for mean aggregation", () => {
+    const manyRows = Array.from({ length: 10 }, (_, index) => ["A", `G${index}`, index + 1, 0, "2025-01-01"]);
+    const encoding = enc("line", { x: "date", y: "value", color: "group" });
+    encoding.channels.y!.aggregate = "mean";
+    const lumped = lumpColor(manyRows, columns, encoding);
+
+    expect(lumped).toHaveLength(manyRows.length);
+    expect(new Set(lumped.map((row) => row[1])).size).toBe(8);
+  });
+
+  it("returns the original rows for at most eight colors and ignores barV", () => {
+    const eightRows = Array.from({ length: 8 }, (_, index) => ["A", `G${index}`, index + 1, 0, "2025-01-01"]);
+    expect(lumpColor(eightRows, columns, enc("area", { x: "date", y: "value", color: "group" }))).toBe(eightRows);
+
+    const tenRows = Array.from({ length: 10 }, (_, index) => ["A", `G${index}`, index + 1, 0, "2025-01-01"]);
+    expect(lumpColor(tenRows, columns, enc("barV", { x: "category", y: "value", color: "group" }))).toBe(tenRows);
+  });
+
+  it.each(["stackedBar", "line"] as const)("builds %s with no more than eight color values", (kind) => {
+    const manyRows = Array.from({ length: 10 }, (_, index) => ["A", `G${index}`, index + 1, 0, "2025-01-01"]);
+    const x = kind === "line" ? "date" : "category";
+    const spec = buildSpec(enc(kind, { x, y: "value", color: "group" }), columns, manyRows)!;
+    expect(new Set(spec.data.values.map((value) => value.group)).size).toBe(8);
   });
 
   it("returns null for table and KPI", () => {
