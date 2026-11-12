@@ -241,6 +241,22 @@ class SessionStore:
                 raise KeyError(result_id)
             return json.loads(row["record"])
 
+    def update_fields(self, session_id: str, result_id: str, fields: dict[str, object]) -> None:
+        """Merge `fields` into a stored record (T17b: the chart encoding). KeyError when absent."""
+        with self._lock, self._connection:
+            self._session_row(session_id)
+            row = self._connection.execute(
+                "SELECT record FROM results WHERE session_id = ? AND id = ?", (session_id, result_id)
+            ).fetchone()
+            if row is None:
+                raise KeyError(result_id)
+            record = json.loads(row["record"])
+            record.update(fields)
+            self._connection.execute(
+                "UPDATE results SET record = ? WHERE session_id = ? AND id = ?",
+                (json.dumps(record, ensure_ascii=False, separators=(",", ":")), session_id, result_id),
+            )
+
     def delete_result(self, session_id: str, result_id: str) -> bool:
         with self._lock, self._connection:
             self._session_row(session_id)

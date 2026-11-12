@@ -40,6 +40,8 @@ class Settings:
     planner: bool = field(default_factory=lambda: _bool_env("PLANNER", "1"))
     shape_check: bool = field(default_factory=lambda: _bool_env("SHAPE_CHECK", "1"))
     knowledge: bool = field(default_factory=lambda: _bool_env("KNOWLEDGE", "1"))
+    # T17b: one extra LLM call per answer for the insight; the benchmark always turns it off.
+    insight: bool = field(default_factory=lambda: _bool_env("INSIGHT", "1"))
     knowledge_root: str = field(default_factory=lambda: _env("KNOWLEDGE_ROOT", "knowledge"))
     knowledge_top_k: int = field(default_factory=lambda: int(_env("KNOWLEDGE_TOP_K", "4")))
     llm_min_interval_s: float = field(default_factory=lambda: float(_env("LLM_MIN_INTERVAL_S", "0")))

@@ -6,7 +6,7 @@ from typing import TypeVar, cast
 
 from pydantic import BaseModel
 
-from viqa.contracts import PlannerOutput, SQLCandidate, Usage
+from viqa.contracts import InsightOutput, PlannerOutput, SQLCandidate, Usage
 from viqa.llm import LLMError, Messages
 
 T = TypeVar("T", bound=BaseModel)
@@ -79,6 +79,12 @@ class ScriptedLLM:
                 intent="" if outside else "Lập kế hoạch cho câu hỏi mẫu",
                 tables=[], metrics=[], dimensions=[], filters=[], answer_shape="other",
                 suggestions=["Số đơn theo trạng thái"] if outside else [],
+            )
+            return cast(T, value), Usage(calls=1)
+        if schema is InsightOutput:
+            # Empty insight: the pipeline then shows the computed facts, so the dev mode never invents numbers.
+            value = InsightOutput(
+                insight="", next_questions=["Số đơn theo trạng thái", "Số đơn hàng theo từng tháng năm 2018"],
             )
             return cast(T, value), Usage(calls=1)
         if schema is not SQLCandidate:

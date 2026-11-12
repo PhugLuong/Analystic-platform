@@ -5,11 +5,13 @@ import time
 from collections.abc import Iterator
 
 from viqa.catalog import Catalog
+from viqa.chart import is_ordered, recommend_chart
 from viqa.config import Settings
-from viqa.contracts import Answer, Attempt, Event, FollowUp
+from viqa.contracts import Answer, Attempt, Event, FollowUp, SchemaContext
 from viqa.describe import describe_data, document_result
 from viqa.executor import execute
 from viqa.followup import FollowUpCompositionError, compose_followup
+from viqa.insight import compute_facts, write_insight
 from viqa.knowledge import KnowledgeStore, domain_context
 from viqa.knowledge.fields import FieldDictionary, fill_general
 from viqa.llm import LLMClient, LLMError
@@ -153,6 +155,8 @@ class Pipeline:
                 if shape_error is not None:
                     answer.warnings.append(shape_error)
                 yield Event(type="result", payload=result.model_dump(mode="json"))
+                answer.chart_spec = recommend_chart(result, answer.plan, question, is_ordered(composed_sql))
+                yield from self._insight(answer, model_schema)
                 return
             answer.attempts.append(Attempt(sql=sql, stage=stage, error=result.error))
             if attempt_no == self.settings.max_repairs:
@@ -163,6 +167,25 @@ class Pipeline:
             answer.usage.add(usage)
             previous_error = result.error
             sql, stage = candidate.sql, "repair"
+
+    def _insight(self, answer: Answer, schema: SchemaContext) -> Iterator[Event]:
+        """T17b: facts from the rows, then one LLM call to word them; a failed call never fails the answer."""
+        if not self.settings.insight or answer.result is None or not answer.result.rows:
+            return
+        facts = compute_facts(answer.result, answer.plan)
+        if not facts.lines:
+            return
+        answer.facts = facts.lines
+        yield Event(type="stats", payload={"facts": facts.lines})
+        insight = write_insight(self.llm, answer.question, facts, schema)
+        answer.usage.add(insight.usage)
+        answer.insight, answer.insight_source = insight.text, insight.source
+        answer.next_questions = insight.next_questions
+        if insight.warning:
+            answer.warnings.append(insight.warning)
+        yield Event(type="insight", payload={
+            "text": insight.text, "source": insight.source, "next_questions": insight.next_questions,
+        })
 
     def _shape_error(self, answer: Answer, row_count: int) -> str | None:
         if not (self.settings.planner and self.settings.shape_check and answer.plan):

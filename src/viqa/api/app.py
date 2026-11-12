@@ -15,8 +15,6 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Path, Query, Respo
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlglot import exp, parse_one
-from sqlglot.errors import SqlglotError
 
 from viqa.api.devfake import ScriptedLLM
 from viqa.api.models import ModelRegistry
@@ -24,6 +22,7 @@ from viqa.api.serialize import column_kind, computed_columns, jsonable
 from viqa.api.store import SessionStore
 from viqa.bench.linking import extract_schema_refs
 from viqa.catalog import Catalog
+from viqa.chart import is_ordered as _is_ordered
 from viqa.config import Settings
 from viqa.contracts import Answer, ColumnRef, Event, FollowUp
 from viqa.executor import execute
@@ -112,6 +111,19 @@ class PageCard(BaseModel):
         elif self.session_id is None or self.result_id is None or self.text is not None:
             raise ValueError("thẻ kết quả cần session_id và result_id")
         return self
+
+
+class EncodingRequest(BaseModel):
+    """Chart encoding of one result, kept on the server so a reload keeps the user's chart (T17b)."""
+    model_config = ConfigDict(extra="forbid")
+    encoding: dict[str, object]
+
+    @field_validator("encoding")
+    @classmethod
+    def small_encoding(cls, value: dict[str, object]) -> dict[str, object]:
+        if len(json.dumps(value, ensure_ascii=False)) > MAX_ENCODING_JSON:
+            raise ValueError("encoding quá lớn")
+        return value
 
 
 class PageRequest(BaseModel):
@@ -240,14 +252,6 @@ def _sample_specs(path: str) -> list[SampleSpec]:
     return samples
 
 
-def _is_ordered(sql: str) -> bool:
-    try:
-        tree = parse_one(sql, read="duckdb")
-    except (SqlglotError, ValueError):
-        return False
-    return isinstance(tree, (exp.Select, exp.SetOperation)) and tree.args.get("order") is not None
-
-
 def _sse(event: str, data: dict[str, object]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, separators=(',', ':'))}\n\n"
 
@@ -308,6 +312,12 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
         "question_type": answer.plan.question_type if answer.plan is not None else "analyze",
         "document": answer.document.model_dump(mode="json") if answer.document is not None else None,
         "warnings": list(answer.warnings),
+        "chart_spec": answer.chart_spec,
+        "insight": answer.insight,
+        "insight_source": answer.insight_source,
+        "next_questions": list(answer.next_questions),
+        "facts": list(answer.facts),
+        "encoding": None,
         "knowledge_used": list(answer.knowledge_used),
         "knowledge_refs": [{"id": item_id, "title": title}
                            for item_id, title in zip(answer.knowledge_ids, answer.knowledge_used, strict=False)],
@@ -832,6 +842,14 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Không tìm thấy kết quả") from exc
 
+    @app.put("/api/sessions/{sid}/results/{rid}/encoding")
+    def save_encoding(sid: str, rid: str, request: EncodingRequest) -> dict[str, object]:
+        try:
+            store.update_fields(sid, rid, {"encoding": request.encoding})
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Không tìm thấy kết quả") from exc
+        return {"id": rid, "encoding": request.encoding}
+
     @app.post("/api/sessions/{sid}/ask")
     def ask(sid: str, request: AskRequest) -> StreamingResponse:
         if not store.has_session(sid):
@@ -909,6 +927,10 @@ def _event_payload(event: Event) -> dict[str, object] | None:
             key: event.payload.get(key)
             for key in ("in_scope", "question_type", "scope_reason", "intent", "answer_shape", "tables", "suggestions")
         }
+    if event.type == "stats":
+        return {"facts": event.payload.get("facts", [])}
+    if event.type == "insight":
+        return {key: event.payload.get(key) for key in ("text", "source", "next_questions")}
     if event.type == "document":
         return {"tables": event.payload.get("tables", []), "issues": event.payload.get("issues", 0)}
     if event.type == "sql":

@@ -2,10 +2,16 @@
 Not tied to the thesis dataset; replace or extend once the real dataset is chosen."""
 from __future__ import annotations
 
+import os
+
 import duckdb
 import pytest
 
 from viqa.catalog import Catalog
+
+# T17b: the insight adds an LLM call per answer. Set before any test module builds a module-level Settings();
+# tests that need the insight pass insight=True.
+os.environ["VIQA_INSIGHT"] = "0"
 
 _DDL = """
 CREATE TABLE departments (department_id INTEGER PRIMARY KEY, department VARCHAR);

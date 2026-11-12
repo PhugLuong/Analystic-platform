@@ -184,7 +184,8 @@ def main(argv: list[str] | None = None) -> int:
                     load_dotenv(Path.cwd() / ".env", override=False)
                 except ImportError:
                     pass
-            settings = Settings(db_path=args.db)
+            # The benchmark scores SQL only: the insight call (T17b) would cost a call per case and change nothing.
+            settings = dataclasses.replace(Settings(db_path=args.db), insight=False)
             if args.command == "check-gold":
                 issues = check_gold(cases, catalog, settings)
                 if issues:

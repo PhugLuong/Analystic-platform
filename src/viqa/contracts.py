@@ -110,6 +110,11 @@ class PlannerOutput(BaseModel):
     suggestions: list[str]
 
 
+class InsightOutput(BaseModel):
+    insight: str
+    next_questions: list[str]
+
+
 class SQLCandidate(BaseModel):
     sql: str
     rationale: str = ""
@@ -214,6 +219,9 @@ class Answer(BaseModel):
     attempts: list[Attempt] = Field(default_factory=list)
     stats: dict[str, Any] = Field(default_factory=dict)
     insight: str = ""
+    insight_source: str = ""  # "llm" (numbers checked against the facts) or "facts" (T17b)
+    next_questions: list[str] = Field(default_factory=list)
+    facts: list[str] = Field(default_factory=list)
     chart_spec: dict[str, Any] | None = None
     rag_answer: str | None = None
     document: DataDocument | None = None
