@@ -78,10 +78,59 @@ export function limitCategories(rows: unknown[][], columns: Column[], category: 
   return [...kept, other];
 }
 
+export function lumpColor(rows: unknown[][], columns: Column[], encoding: ChartEncoding): unknown[][] {
+  if (!["stackedBar", "groupedBar", "line", "area"].includes(encoding.chartKind)) return rows;
+  const { x, y, color } = encoding.channels;
+  const colorIndex = columns.findIndex((column) => column.name === color?.field && (column.kind === "str" || column.kind === "bool"));
+  const yIndex = columns.findIndex((column) => column.name === y?.field && column.kind === "num");
+  const xIndex = columns.findIndex((column) => column.name === x?.field);
+  if (!color || !y || colorIndex < 0 || yIndex < 0 || xIndex < 0) return rows;
+
+  const totals = new Map<unknown, number>();
+  for (const row of rows) {
+    const key = row[colorIndex];
+    totals.set(key, (totals.get(key) ?? 0) + (Number(row[yIndex]) || 0));
+  }
+  if (totals.size <= 8) return rows;
+
+  const kept = new Set([...totals.entries()]
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, 7)
+    .map(([key]) => key));
+  if (y.aggregate !== "none" && y.aggregate !== "sum") {
+    return rows.map((row) => {
+      if (kept.has(row[colorIndex])) return row;
+      const relabeled = [...row];
+      relabeled[colorIndex] = "Khác";
+      return relabeled;
+    });
+  }
+
+  const result: unknown[][] = [];
+  const otherByX = new Map<unknown, unknown[]>();
+  for (const row of rows) {
+    if (kept.has(row[colorIndex]) && row[colorIndex] !== "Khác") {
+      result.push(row);
+      continue;
+    }
+    const key = row[xIndex];
+    const grouped = otherByX.get(key);
+    if (grouped) {
+      grouped[yIndex] = (Number(grouped[yIndex]) || 0) + (Number(row[yIndex]) || 0);
+    } else {
+      const other = [...row];
+      other[colorIndex] = "Khác";
+      otherByX.set(key, other);
+      result.push(other);
+    }
+  }
+  return result;
+}
+
 export function buildSpec(encoding: ChartEncoding, columns: Column[], rows: unknown[][]): VegaLiteSpec | null {
   if (encoding.chartKind === "table" || encoding.chartKind === "kpi") return null;
   const { x, y, color, size } = encoding.channels;
-  let sourceRows = rows;
+  let sourceRows = lumpColor(rows, columns, encoding);
   if (encoding.chartKind === "pie" && color && y) sourceRows = limitCategories(rows, columns, color.field, y.field);
   const values = sourceRows.map((row) => Object.fromEntries(columns.map((column, index) => [column.name, row[index]])));
   const used = [...new Map(Object.values(encoding.channels).map((value) => [value.field, value])).values()];
