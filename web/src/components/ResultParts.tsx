@@ -10,8 +10,7 @@ import { DataDocumentView } from "./DataDocumentView";
 import { EncodingShelf } from "./EncodingShelf";
 import { KindIcon } from "./KindIcon";
 
-export function ResultBody({ sid, record, encoding, onEncoding, showEncoding, onShowEncoding, onView }: {
-  sid: string;
+export function ResultBody({ record, encoding, onEncoding, showEncoding, onShowEncoding, onView }: {
   record: import("../api/types").ResultRecord;
   encoding: ChartEncoding;
   onEncoding: (value: ChartEncoding) => void;
@@ -25,7 +24,7 @@ export function ResultBody({ sid, record, encoding, onEncoding, showEncoding, on
   if (record.document) return <DataDocumentView document={record.document} />;
   return <>
     {record.warnings.map((warning) => <p className="notice warning" key={warning}>{warning}</p>)}
-    {showEncoding ? <EncodingShelf sid={sid} rid={record.id} columns={record.columns} rows={rows} encoding={encoding} onChange={onEncoding} />
+    {showEncoding ? <EncodingShelf columns={record.columns} rows={rows} encoding={encoding} onChange={onEncoding} />
       : <button className="customize-chart" type="button" onClick={onShowEncoding}><SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden />Tùy chỉnh biểu đồ</button>}
     {encoding.chartKind === "kpi" ? <div className="kpi"><span>{encoding.channels.y?.field}</span>{displayValue(rows[0]?.[record.columns.findIndex((column) => column.name === encoding.channels.y?.field)]).text}</div> : spec ? <ChartView id={record.id} spec={spec} onView={onView} /> : null}
     <section className="data-box"><header><strong>{record.id}</strong><span> · {record.row_count} dòng × {record.columns.length} cột</span><nav><button className={tab === "table" ? "active" : ""} onClick={() => setTab("table")}>Bảng</button><button className={tab === "sql" ? "active" : ""} onClick={() => setTab("sql")}>SQL</button></nav></header>

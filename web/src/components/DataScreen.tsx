@@ -3,8 +3,10 @@ import type { View } from "vega";
 import { Check, Download, ImageDown, Loader2, MessageSquare, NotebookText, PanelLeft, Plus, RotateCcw, SquarePlus, Table2, X } from "lucide-react";
 
 import type { ResultRecord, WorkspaceSchema } from "../api/types";
+import { api } from "../api/client";
 import { buildSpec } from "../chart/buildSpec";
 import { defaultEncoding } from "../chart/defaultEncoding";
+import { initialEncoding } from "../chart/initialEncoding";
 import { downloadCsv } from "../csv";
 import { formatNumber } from "../format";
 import { useAppDispatch, useAppSelector } from "../store";
@@ -31,6 +33,20 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
   const { ask, encodings, session, view, workspace } = useAppSelector((state) => state.app);
   const pageActions = useAddToPage(wid, onResult);
   const [requestedResults] = useState(() => new Set<string>());
+  const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => () => {
+    for (const timer of saveTimers.current.values()) clearTimeout(timer);
+    saveTimers.current.clear();
+  }, []);
+  const changeEncoding = useCallback((id: string, encoding: ReturnType<typeof defaultEncoding>) => {
+    dispatch(encodingChanged({ id, encoding }));
+    const previous = saveTimers.current.get(id);
+    if (previous) clearTimeout(previous);
+    saveTimers.current.set(id, setTimeout(() => {
+      saveTimers.current.delete(id);
+      if (session.sid) void api.saveEncoding(session.sid, id, encoding).catch(() => undefined);
+    }, 800));
+  }, [dispatch, session.sid]);
   const viewKey = view.kind === "result" ? `result:${view.id}` : `source:${view.table}`; const running = ask.status === "running";
   const [tabState, setTabState] = useState<TabState>(() => ({ tab: running || view.kind === "result" ? "analysis" : "data", viewKey, running }));
   if (tabState.viewKey !== viewKey) setTabState({ tab: view.kind === "result" ? "analysis" : "data", viewKey, running });
@@ -68,11 +84,11 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
           {pageActions.error && <div className="notice error">{pageActions.error}<button className="icon-button" type="button" aria-label="Đóng" title="Đóng" onClick={pageActions.clearError}><X size={14} strokeWidth={1.75} /></button></div>}
           {session.results.map((summary) => {
             const record = session.records[summary.id] ?? summary;
-            return <AnalysisBlock key={summary.id} sid={session.sid} record={record}
-              selected={view.kind === "result" && view.id === record.id} encoding={encodings[record.id] ?? defaultEncoding(record.columns, record.rows ?? [], record.ordered)}
+            return <AnalysisBlock key={summary.id} record={record}
+              selected={view.kind === "result" && view.id === record.id} encoding={encodings[record.id] ?? initialEncoding(record)}
               requested={requestedResults} onResult={onResult} onSelect={(id) => dispatch(viewResult(id))}
               pageReady={pageActions.ready} added={pageActions.added(session.sid, record.id)} onAdd={pageActions.add}
-              onEncoding={(id, encoding) => dispatch(encodingChanged({ id, encoding }))} />;
+              onEncoding={changeEncoding} />;
           })}
           {ask.status === "running" && <article className="analysis-block analysis-pending"><p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{ask.question}</p><Card title={ask.question}><div className="skeleton" aria-label="Đang xử lý"><div /><div /><div /></div></Card></article>}
           {!session.results.length && ask.status !== "running" && <div className="analysis-empty"><NotebookText size={32} strokeWidth={1.75} aria-hidden /><p>Chưa có câu hỏi nào. Đặt câu hỏi ở khung trợ lý bên phải.</p></div>}
@@ -82,8 +98,7 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
   </div>;
 }
 
-function AnalysisBlock({ sid, record, selected, encoding, requested, pageReady, added, onResult, onSelect, onEncoding, onAdd }: {
-  sid: string;
+function AnalysisBlock({ record, selected, encoding, requested, pageReady, added, onResult, onSelect, onEncoding, onAdd }: {
   record: ResultRecord;
   selected: boolean;
   encoding: ReturnType<typeof defaultEncoding>;
@@ -131,7 +146,7 @@ function AnalysisBlock({ sid, record, selected, encoding, requested, pageReady, 
     <p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{record.question}</p>
     <Card title={title} subtitle={subtitle} actions={actions} selected={selected} onSelect={() => onSelect(record.id)}>
       {record.status !== "ok" || record.rows !== undefined
-        ? <ResultBody sid={sid} record={record} encoding={encoding} onEncoding={(value) => onEncoding(record.id, value)} showEncoding={selected || customizing} onShowEncoding={() => setCustomizing(true)} onView={onView} />
+        ? <ResultBody record={record} encoding={encoding} onEncoding={(value) => onEncoding(record.id, value)} showEncoding={selected || customizing} onShowEncoding={() => setCustomizing(true)} onView={onView} />
         : loadFailed ? <p className="result-load-error">Không tải được kết quả.<button type="button" onClick={retry}><RotateCcw size={14} strokeWidth={1.75} aria-hidden />Thử lại</button></p>
           : <p className="result-loading"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải kết quả…</p>}
     </Card>

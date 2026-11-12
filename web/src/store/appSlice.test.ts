@@ -65,6 +65,19 @@ describe("ask reducer", () => {
     expect(state.session.results[0].id).toBe("kq_1");
   });
 
+  it("uses chart_spec for the answer encoding", () => {
+    const answer = record("ok");
+    answer.columns = [
+      { name: "nhóm", duckdb_type: "VARCHAR", kind: "str" },
+      { name: "giá trị", duckdb_type: "DOUBLE", kind: "num" },
+    ];
+    answer.rows = [["A", 2]];
+    answer.chart_spec = { chartKind: "barV", channels: { x: { field: "nhóm", aggregate: "none" }, y: { field: "giá trị", aggregate: "none" } }, ordered: true, reason: "comparison" };
+    const state = appReducer(undefined, eventReceived({ event: "answer", data: answer }));
+
+    expect(state.encodings.kq_1).toEqual({ chartKind: "barV", channels: answer.chart_spec.channels, ordered: true });
+  });
+
   it("adds a knowledge step with the number of matched items", () => {
     let state = appReducer(undefined, questionStarted("Doanh thu?"));
     state = appReducer(state, eventReceived({ event: "schema", data: { tables: ["orders"] } }));

@@ -1,5 +1,7 @@
 import type { ChartEncoding } from "../chart/chartTypes";
 
+export type ChartSpec = ChartEncoding & { reason?: string };
+
 export type ColumnKind = "num" | "str" | "time" | "bool";
 
 export interface Column {
@@ -133,6 +135,12 @@ export interface ResultRecord {
   warnings: string[];
   timings_ms: Record<string, number>;
   usage: Record<string, number>;
+  chart_spec?: ChartSpec | null;
+  encoding?: ChartEncoding | null;
+  insight?: string;
+  insight_source?: "llm" | "facts" | "";
+  next_questions?: string[];
+  facts?: string[];
 }
 
 export interface PreviewResponse {
@@ -149,7 +157,7 @@ export interface HealthResponse {
   fake_llm: boolean;
 }
 
-export type SSEEventName = "schema" | "knowledge" | "plan" | "document" | "sql" | "repair" | "result" | "error" | "answer" | "end" | (string & {});
+export type SSEEventName = "schema" | "knowledge" | "plan" | "document" | "sql" | "repair" | "result" | "stats" | "insight" | "error" | "answer" | "end" | (string & {});
 export interface SSEMessage<T = Record<string, unknown>> { event: SSEEventName; data: T }
 
 export interface Proposals {

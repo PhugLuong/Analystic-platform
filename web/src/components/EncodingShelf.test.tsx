@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Column } from "../api/types";
 import type { ChartEncoding } from "../chart/chartTypes";
@@ -19,13 +19,11 @@ const dataTransfer = () => {
   return { setData: vi.fn((_type: string, next: string) => { value = next; }), getData: vi.fn(() => value), effectAllowed: "move", dropEffect: "move" };
 };
 const renderShelf = (encoding = initial, onChange = vi.fn()) => {
-  render(<EncodingShelf sid="s1" rid="r1" columns={columns} rows={[["A", 2]]} encoding={encoding} onChange={onChange} />);
+  render(<EncodingShelf columns={columns} rows={[["A", 2]]} encoding={encoding} onChange={onChange} />);
   return onChange;
 };
 
 describe("EncodingShelf", () => {
-  beforeEach(() => localStorage.clear());
-
   it("assigns a valid drop", () => {
     const onChange = renderShelf({ chartKind: "barV", channels: { y: initial.channels.y }, ordered: false });
     const transfer = dataTransfer();
@@ -70,9 +68,8 @@ describe("EncodingShelf", () => {
     expect(scatter).toHaveAttribute("title", "Cần ít nhất 2 cột số");
   });
 
-  it("restores a valid encoding from localStorage", () => {
-    localStorage.setItem("viqa.enc.s1.r1", JSON.stringify({ chartKind: "kpi", channels: { y: { field: "value", aggregate: "mean" } }, ordered: true }));
+  it("does not emit a change while initializing", () => {
     const onChange = renderShelf();
-    expect(onChange).toHaveBeenCalledWith({ chartKind: "kpi", channels: { y: { field: "value", aggregate: "mean" } }, ordered: true });
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

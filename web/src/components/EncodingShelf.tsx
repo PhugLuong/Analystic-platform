@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 import { X } from "lucide-react";
 
 import type { Column } from "../api/types";
@@ -19,22 +19,7 @@ import { KindIcon } from "./KindIcon";
 const channelLabels: Record<Channel, string> = { x: "x", y: "y", color: "màu", size: "kích thước" };
 const aggregateLabels: Array<[Aggregate, string]> = [["none", "Không gộp"], ["sum", "Tổng"], ["mean", "Trung bình"], ["count", "Đếm"], ["min", "Nhỏ nhất"], ["max", "Lớn nhất"]];
 
-function validStoredEncoding(value: unknown, columns: Column[]): value is ChartEncoding {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as ChartEncoding;
-  if (!(candidate.chartKind in CHART_TYPES) || typeof candidate.ordered !== "boolean" || !candidate.channels || canBuild(candidate.chartKind, columns).ok === false) return false;
-  const available = chartChannels(candidate.chartKind);
-  for (const [channel, assigned] of Object.entries(candidate.channels)) {
-    const column = columns.find((item) => item.name === assigned?.field);
-    if (!available.includes(channel as Channel) || !column || !assigned || !aggregateLabels.some(([value]) => value === assigned.aggregate)
-      || !accepts(candidate.chartKind, channel as Channel, column)) return false;
-  }
-  return Object.keys(CHART_TYPES[candidate.chartKind].required).every((channel) => candidate.channels[channel as Channel]);
-}
-
-export function EncodingShelf({ sid, rid, columns, rows, encoding, onChange }: {
-  sid: string;
-  rid: string;
+export function EncodingShelf({ columns, rows, encoding, onChange }: {
   columns: Column[];
   rows: unknown[][];
   encoding: ChartEncoding;
@@ -44,28 +29,7 @@ export function EncodingShelf({ sid, rid, columns, rows, encoding, onChange }: {
   const [over, setOver] = useState<Channel | null>(null);
   const [error, setError] = useState("");
   const [menuField, setMenuField] = useState<string | null>(null);
-  const skipPersist = useRef(false);
-  const onChangeRef = useRef(onChange);
-  const storageKey = `viqa.enc.${sid}.${rid}`;
   const config = CHART_TYPES[encoding.chartKind];
-
-  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      const parsed: unknown = saved ? JSON.parse(saved) : null;
-      if (validStoredEncoding(parsed, columns)) {
-        skipPersist.current = true;
-        onChangeRef.current(parsed);
-      }
-    } catch { /* Storage can be unavailable or contain malformed JSON. */ }
-  }, [columns, storageKey]);
-
-  useEffect(() => {
-    if (skipPersist.current) { skipPersist.current = false; return; }
-    try { localStorage.setItem(storageKey, JSON.stringify(encoding)); } catch { /* Storage can be unavailable. */ }
-  }, [encoding, storageKey]);
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") setMenuField(null); };

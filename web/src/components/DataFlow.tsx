@@ -3,7 +3,7 @@ import { viewResult, viewSource } from "../store/appSlice";
 import { displayValue, formatNumber } from "../format";
 import { useEffect, useState } from "react";
 
-import { defaultEncoding } from "../chart/defaultEncoding";
+import { initialEncoding } from "../chart/initialEncoding";
 import { thumbnailCache } from "../chart/thumbnailCache";
 import { Plus, Table2, Trash2 } from "lucide-react";
 
@@ -30,7 +30,7 @@ export function DataFlow({ wid, onSchemaReload, onSource, onResult }: { wid?: st
   const { schema, session, view, encodings, workspace } = useAppSelector((state) => state.app);
   const [dataError, setDataError] = useState("");
   const encodingFor = (result: import("../api/types").ResultRecord) => encodings[result.id]
-    ?? defaultEncoding(result.columns, result.rows ?? [], result.ordered);
+    ?? initialEncoding(result);
   const [, setRevision] = useState(0);
   useEffect(() => thumbnailCache.subscribe(() => setRevision((value) => value + 1)), []);
   return <aside className="data-flow">

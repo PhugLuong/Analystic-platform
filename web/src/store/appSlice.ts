@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import type { ChartEncoding } from "../chart/defaultEncoding";
-import { defaultEncoding } from "../chart/defaultEncoding";
+import { initialEncoding } from "../chart/initialEncoding";
 import type { HealthResponse, ModelInfo, PageView, PreviewResponse, ResultRecord, SchemaResponse, SessionSummary, SSEEventName, WorkspaceIdentity } from "../api/types";
 
 export interface AskStep { id: string; label: string; detail: string; status: "running" | "done" | "error" | "warning" }
@@ -122,7 +122,7 @@ const slice = createSlice({
           const summary = state.session.sessions.find((session) => session.id === state.session.sid);
           if (summary) summary.result_count += 1;
           state.view = { kind: "result", id: record.id };
-          if (record.status === "ok") state.encodings[record.id] = defaultEncoding(record.columns, record.rows ?? [], record.ordered);
+          if (record.status === "ok") state.encodings[record.id] = initialEncoding(record);
           break;
         }
         case "end": state.ask.status = state.ask.error ? "failed" : "done"; break;

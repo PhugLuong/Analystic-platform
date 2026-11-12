@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ResultRecord, WorkspaceSchema } from "../api/types";
 import { makeStore } from "../store";
@@ -38,6 +38,7 @@ function setup(origin: "upload" | "sample" = "upload") {
 }
 
 describe("DataScreen", () => {
+  afterEach(() => vi.useRealTimers());
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ name: "orders", row_count: 120, columns, rows: [] }), { headers: { "Content-Type": "application/json" } }));
@@ -100,6 +101,39 @@ describe("DataScreen", () => {
 
     fireEvent.click(within(articles[1]).getByRole("button", { name: "Tùy chỉnh biểu đồ" }));
     expect(articles[1].querySelector(".encoding")).toBeInTheDocument();
+  });
+
+  it("debounces three user encoding changes and saves only the last one", async () => {
+    vi.useFakeTimers();
+    const saveEncoding = vi.spyOn(api, "saveEncoding").mockResolvedValue({ id: "kq_1", encoding: { chartKind: "table", channels: {}, ordered: true } });
+    const { store } = setup();
+    act(() => {
+      store.dispatch(sessionLoaded({ sid: "s1", results: [result({
+        columns: [{ name: "nhóm", duckdb_type: "VARCHAR", kind: "str" }, { name: "giá trị", duckdb_type: "DOUBLE", kind: "num" }],
+        rows: [["A", 1], ["B", 2]],
+      })] }));
+      store.dispatch(viewResult("kq_1"));
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cột ngang" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cột đứng" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chỉ bảng" }));
+    expect(saveEncoding).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    expect(saveEncoding).toHaveBeenCalledTimes(1);
+    expect(saveEncoding).toHaveBeenCalledWith("s1", "kq_1", { chartKind: "table", channels: {}, ordered: true });
+  });
+
+  it("does not save an encoding that was only initialized", () => {
+    vi.useFakeTimers();
+    const saveEncoding = vi.spyOn(api, "saveEncoding");
+    const { store } = setup();
+    act(() => {
+      store.dispatch(sessionLoaded({ sid: "s1", results: [result()] }));
+      store.dispatch(viewResult("kq_1"));
+    });
+    act(() => { vi.advanceTimersByTime(800); });
+    expect(saveEncoding).not.toHaveBeenCalled();
   });
 
   it("renders failed results with the shared status card", async () => {
