@@ -66,6 +66,13 @@ class SessionStore:
                     items TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS starters (
+                    workspace_id TEXT PRIMARY KEY,
+                    schema_sha TEXT NOT NULL,
+                    model_id TEXT NOT NULL,
+                    questions TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
                 PRAGMA user_version = 1;
                 """
             )
@@ -139,8 +146,25 @@ class SessionStore:
     def drop_workspace(self, workspace_id: str) -> int:
         with self._lock, self._connection:
             self._connection.execute("DELETE FROM pages WHERE workspace_id = ?", (workspace_id,))
+            self._connection.execute("DELETE FROM starters WHERE workspace_id = ?", (workspace_id,))
             cursor = self._connection.execute("DELETE FROM sessions WHERE workspace_id = ?", (workspace_id,))
             return cursor.rowcount
+
+    def get_starters(self, workspace_id: str, schema_sha: str) -> list[str] | None:
+        """Cached starter questions (T17d), only while the schema prompt is unchanged."""
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT questions FROM starters WHERE workspace_id = ? AND schema_sha = ?", (workspace_id, schema_sha)
+            ).fetchone()
+            return None if row is None else list(json.loads(row["questions"]))
+
+    def save_starters(self, workspace_id: str, schema_sha: str, model_id: str, questions: list[str]) -> None:
+        with self._lock, self._connection:
+            self._connection.execute(
+                "INSERT OR REPLACE INTO starters(workspace_id, schema_sha, model_id, questions, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (workspace_id, schema_sha, model_id, json.dumps(questions, ensure_ascii=False), _now()),
+            )
 
     def get_page(self, workspace_id: str) -> dict[str, object] | None:
         """The workspace's Page View (T25a): title, subtitle, ordered cards; None when never saved."""

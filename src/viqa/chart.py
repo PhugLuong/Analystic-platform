@@ -15,8 +15,56 @@ from viqa.contracts import AnalysisPlan, ExecutionResult
 from viqa.kinds import column_kind
 
 MAX_COLORS = 8
+# Mirror of CHART_TYPES in web/src/chart/chartTypes.ts (T17d); tests/test_t17d.py reads that file to keep both equal.
+CHART_RULES: dict[str, tuple[dict[str, set[str]], dict[str, set[str]]]] = {
+    "barV": ({"x": {"str", "time", "bool"}, "y": {"num"}}, {"color": {"str", "bool"}}),
+    "barH": ({"x": {"num"}, "y": {"str", "bool"}}, {"color": {"str", "bool"}}),
+    "stackedBar": ({"x": {"str", "time"}, "y": {"num"}, "color": {"str", "bool"}}, {}),
+    "groupedBar": ({"x": {"str", "time"}, "y": {"num"}, "color": {"str", "bool"}}, {}),
+    "line": ({"x": {"time", "num", "str"}, "y": {"num"}}, {"color": {"str", "bool"}}),
+    "area": ({"x": {"time", "num"}, "y": {"num"}}, {"color": {"str", "bool"}}),
+    "scatter": ({"x": {"num"}, "y": {"num"}}, {"color": {"str", "bool"}, "size": {"num"}}),
+    "pie": ({"y": {"num"}, "color": {"str", "bool"}}, {}),
+    "heatmap": ({"x": {"str", "time"}, "y": {"str"}, "color": {"num"}}, {}),
+    "histogram": ({"x": {"num"}}, {}),
+    "boxplot": ({"y": {"num"}}, {"x": {"str", "bool"}}),
+    "kpi": ({"y": {"num"}}, {}),
+    "table": ({}, {}),
+}
+AGGREGATES = ("none", "sum", "mean", "count", "min", "max")
+CHART_LABELS = {
+    "barV": "cột đứng", "barH": "cột ngang", "stackedBar": "cột chồng", "groupedBar": "cột nhóm", "line": "đường",
+    "area": "miền", "scatter": "phân tán", "pie": "tròn", "heatmap": "nhiệt", "histogram": "phân bố",
+    "boxplot": "hộp", "kpi": "chỉ số", "table": "chỉ bảng",
+}
 _DATE = re.compile(r"^\d{4}(-\d{2}){0,2}$|^\d{4}-Q[1-4]$")
 _SHARE = re.compile(r"tỷ trọng|tỉ trọng|cơ cấu|phần trăm|tỷ lệ .*tổng|chiếm bao nhiêu")
+
+
+def validate_encoding(kind: str, channels: dict[str, dict[str, str]], columns: dict[str, str]) -> str | None:
+    """Why an encoding cannot be drawn, in Vietnamese, or None. `columns` maps a column name to its kind."""
+    if kind not in CHART_RULES:
+        return f"Loại biểu đồ không hợp lệ: {kind}"
+    required, optional = CHART_RULES[kind]
+    allowed = {**required, **optional}
+    fields: list[str] = []
+    for channel, value in channels.items():
+        if channel not in allowed:
+            return f"Biểu đồ {CHART_LABELS[kind]} không có kênh {channel}"
+        field, aggregate = value.get("field", ""), value.get("aggregate", "none")
+        if field not in columns:
+            return f"Không có cột {field}"
+        if columns[field] not in allowed[channel]:
+            return f"Kênh {channel} của biểu đồ {CHART_LABELS[kind]} không nhận cột {field} ({columns[field]})"
+        if aggregate not in AGGREGATES:
+            return f"Phép gộp không hợp lệ: {aggregate}"
+        fields.append(field)
+    missing = [channel for channel in required if channel not in channels]
+    if missing:
+        return f"Biểu đồ {CHART_LABELS[kind]} cần kênh {', '.join(missing)}"
+    if len(set(fields)) < len(fields):
+        return "Mỗi cột chỉ dùng cho một kênh"
+    return None
 
 
 def is_ordered(sql: str) -> bool:

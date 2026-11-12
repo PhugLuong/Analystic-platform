@@ -23,14 +23,17 @@ from viqa.api.store import SessionStore
 from viqa.bench.linking import extract_schema_refs
 from viqa.catalog import Catalog
 from viqa.chart import is_ordered as _is_ordered
+from viqa.chartedit import ChartEditError, edit_chart
 from viqa.config import Settings
 from viqa.contracts import Answer, ColumnRef, Event, FollowUp
 from viqa.executor import execute
+from viqa.explain import explain_sql
 from viqa.knowledge import BUILTIN_DIR, KnowledgeError, KnowledgeItem, KnowledgeStore
 from viqa.knowledge.fields import FieldDictionary, has_meaning
 from viqa.llm import LiteLLMClient, LLMClient, LLMError
 from viqa.manifest import load_manifest
 from viqa.pipeline import Pipeline
+from viqa.starters import schema_sha, suggest_starters
 from viqa.workspaces import (
     ImportLimits,
     SampleSpec,
@@ -124,6 +127,18 @@ class EncodingRequest(BaseModel):
         if len(json.dumps(value, ensure_ascii=False)) > MAX_ENCODING_JSON:
             raise ValueError("encoding quá lớn")
         return value
+
+
+class ChartEditRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    instruction: str = Field(min_length=1, max_length=500)
+    encoding: dict[str, object] | None = None
+    model_id: str | None = None
+
+
+class ModelChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    model_id: str | None = None
 
 
 class PageRequest(BaseModel):
@@ -849,6 +864,92 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Không tìm thấy kết quả") from exc
         return {"id": rid, "encoding": request.encoding}
+
+    def model_client(model_id: str | None) -> tuple[LLMClient, str]:
+        """T17d: the model for an on-demand call, checked like `ask`."""
+        chosen = model_id or registry.default
+        try:
+            available = registry.available(chosen)
+        except KeyError as exc:
+            raise HTTPException(status_code=400, detail="Mô hình không hợp lệ") from exc
+        if not fake_llm and not available:
+            raise HTTPException(status_code=409, detail="Mô hình chưa sẵn sàng")
+        llm = llm_factory(chosen) if llm_factory else LiteLLMClient(registry.settings_for(chosen, current))
+        return llm, chosen
+
+    def model_failure(error: LLMError, model_id: str, what: str) -> HTTPException:
+        message = str(error)
+        for value in registry.sensitive_values(model_id, current):
+            message = message.replace(value, "[đã ẩn]")
+        return HTTPException(status_code=502, detail=f"Mô hình không {what}: {message[:200]}")
+
+    def stored_result(sid: str, rid: str) -> dict[str, object]:
+        try:
+            return store.get(sid, rid)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Không tìm thấy kết quả") from exc
+
+    @app.post("/api/sessions/{sid}/results/{rid}/chart-edit")
+    def chart_edit(sid: str, rid: str, request: ChartEditRequest) -> dict[str, object]:
+        record = stored_result(sid, rid)
+        columns = record.get("columns")
+        if record.get("status") != "ok" or record.get("document") or not isinstance(columns, list) or not columns:
+            raise HTTPException(status_code=400, detail="Kết quả này không có dữ liệu để vẽ biểu đồ")
+        kinds = {str(column["name"]): str(column["kind"]) for column in columns if isinstance(column, dict)}
+        base = request.encoding or record.get("encoding") or record.get("chart_spec")
+        llm, model_id = model_client(request.model_id)
+        try:
+            encoding, explanation, _ = edit_chart(
+                llm, request.instruction, kinds, base if isinstance(base, dict) else None, bool(record.get("ordered")),
+            )
+        except ChartEditError as error:
+            raise HTTPException(status_code=422, detail=f"Không áp dụng được yêu cầu: {error}") from error
+        except LLMError as error:
+            raise model_failure(error, model_id, "sửa được biểu đồ") from error
+        store.update_fields(sid, rid, {"encoding": encoding})
+        return {"id": rid, "encoding": encoding, "explanation": explanation}
+
+    @app.post("/api/sessions/{sid}/results/{rid}/explain")
+    def explain(sid: str, rid: str, request: Annotated[ModelChoice | None, Body()] = None) -> dict[str, object]:
+        record = stored_result(sid, rid)
+        if isinstance(record.get("explanation"), dict):
+            return {"id": rid, "explanation": record["explanation"], "cached": True}
+        sql = record.get("sql")
+        if not isinstance(sql, str) or not sql.strip():
+            raise HTTPException(status_code=400, detail="Kết quả này không có SQL để giải thích")
+        try:
+            schema = workspaces.catalog(str(record.get("workspace_id") or store.workspace_of(sid))).schema_context()
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Không tìm thấy dữ liệu của kết quả") from exc
+        llm, model_id = model_client(request.model_id if request is not None else None)
+        tables = record.get("tables_used")
+        try:
+            output, _ = explain_sql(llm, str(record.get("question", "")), sql, schema,
+                                    [str(name) for name in tables] if isinstance(tables, list) else [])
+        except LLMError as error:
+            raise model_failure(error, model_id, "giải thích được SQL") from error
+        explanation = output.model_dump()
+        store.update_fields(sid, rid, {"explanation": explanation})
+        return {"id": rid, "explanation": explanation, "cached": False}
+
+    @app.get("/api/workspaces/{wid}/starters")
+    def starters(wid: str, model_id: str | None = None) -> dict[str, object]:
+        try:
+            workspaces.get(wid)
+            schema = workspaces.catalog(wid).schema_context()
+        except KeyError as exc:
+            raise workspace_error(exc) from exc
+        sha = schema_sha(schema)
+        cached = store.get_starters(wid, sha)
+        if cached is not None:
+            return {"questions": cached, "cached": True}
+        llm, chosen = model_client(model_id)
+        try:
+            questions, _ = suggest_starters(llm, schema)
+        except LLMError as error:
+            raise model_failure(error, chosen, "gợi ý được câu hỏi") from error
+        store.save_starters(wid, sha, chosen, questions)
+        return {"questions": questions, "cached": False}
 
     @app.post("/api/sessions/{sid}/ask")
     def ask(sid: str, request: AskRequest) -> StreamingResponse:

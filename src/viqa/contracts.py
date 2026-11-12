@@ -115,6 +115,34 @@ class InsightOutput(BaseModel):
     next_questions: list[str]
 
 
+ChartKind = Literal[
+    "barV", "barH", "stackedBar", "groupedBar", "line", "area", "scatter", "pie", "heatmap", "histogram", "boxplot",
+    "kpi", "table",
+]
+
+
+class ChartChannelOut(BaseModel):
+    channel: Literal["x", "y", "color", "size"]
+    field: str
+    aggregate: Literal["none", "sum", "mean", "count", "min", "max"]
+
+
+class ChartEditOutput(BaseModel):
+    """Chart edited by an instruction (T17d). Channels are a list so strict JSON schemas work on every provider."""
+    chart_kind: ChartKind
+    channels: list[ChartChannelOut]
+    explanation: str
+
+
+class ExplainOutput(BaseModel):
+    summary: str
+    steps: list[str]
+
+
+class StartersOutput(BaseModel):
+    questions: list[str]
+
+
 class SQLCandidate(BaseModel):
     sql: str
     rationale: str = ""

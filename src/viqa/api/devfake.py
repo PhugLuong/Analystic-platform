@@ -6,7 +6,15 @@ from typing import TypeVar, cast
 
 from pydantic import BaseModel
 
-from viqa.contracts import InsightOutput, PlannerOutput, SQLCandidate, Usage
+from viqa.contracts import (
+    ChartEditOutput,
+    ExplainOutput,
+    InsightOutput,
+    PlannerOutput,
+    SQLCandidate,
+    StartersOutput,
+    Usage,
+)
 from viqa.llm import LLMError, Messages
 
 T = TypeVar("T", bound=BaseModel)
@@ -81,6 +89,20 @@ class ScriptedLLM:
                 suggestions=["Số đơn theo trạng thái"] if outside else [],
             )
             return cast(T, value), Usage(calls=1)
+        if schema is ChartEditOutput:
+            # "bảng" gives a table (always drawable); anything else lacks required channels, so 422 is testable.
+            if "bảng" in content:
+                value = ChartEditOutput(chart_kind="table", channels=[], explanation="Chuyển sang chỉ bảng")
+            else:
+                value = ChartEditOutput(chart_kind="barV", channels=[], explanation="Chế độ giả lập không hiểu yêu cầu")
+            return cast(T, value), Usage(calls=1)
+        if schema is ExplainOutput:
+            value = ExplainOutput(summary="Chế độ giả lập: truy vấn đọc dữ liệu từ các bảng đã chọn.",
+                                  steps=["Lấy dữ liệu từ bảng", "Gom nhóm và tính chỉ số", "Sắp xếp kết quả"])
+            return cast(T, value), Usage(calls=1)
+        if schema is StartersOutput:
+            starters = [question for question, script in DEFAULT_SCRIPTS.items() if script][:4]
+            return cast(T, StartersOutput(questions=starters)), Usage(calls=1)
         if schema is InsightOutput:
             # Empty insight: the pipeline then shows the computed facts, so the dev mode never invents numbers.
             value = InsightOutput(
