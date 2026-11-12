@@ -37,7 +37,7 @@ function assistantStore(results: ResultRecord[] = [result]) {
 }
 
 function renderAssistant(store = assistantStore(), props: Partial<ComponentProps<typeof Assistant>> = {}) {
-  const values = { onAsk: vi.fn(), onStop: vi.fn(), onRetry: vi.fn(), onResult: vi.fn(), ...props };
+  const values = { onAsk: vi.fn(), onStop: vi.fn(), onRetry: vi.fn(), onResult: vi.fn(), onOpen: vi.fn(), ...props };
   const rendered = render(<Provider store={store}><Assistant {...values} /></Provider>);
   return { store, ...values, ...rendered };
 }
@@ -68,7 +68,7 @@ describe("Assistant starter questions", () => {
     expect(await screen.findByRole("button", { name: "Câu hỏi động?" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Mô hình"), { target: { value: "local" } });
-    view.rerender(<Provider store={view.store}><Assistant onAsk={view.onAsk} onStop={view.onStop} onRetry={view.onRetry} onResult={view.onResult} /></Provider>);
+    view.rerender(<Provider store={view.store}><Assistant onAsk={view.onAsk} onStop={view.onStop} onRetry={view.onRetry} onResult={view.onResult} onOpen={view.onOpen} /></Provider>);
     await waitFor(() => expect(starters).toHaveBeenCalledTimes(1));
   });
 });
@@ -143,16 +143,19 @@ describe("Assistant conversation", () => {
 
   it("edits, asks again with parent_id, and opens a result", () => {
     const store = assistantStore([result, child]);
-    const onAsk = vi.fn(); const onResult = vi.fn();
-    renderAssistant(store, { onAsk, onResult });
+    const onAsk = vi.fn(); const onOpen = vi.fn();
+    renderAssistant(store, { onAsk, onOpen });
 
     fireEvent.click(screen.getAllByRole("button", { name: "Sửa câu hỏi" })[0]);
     expect(screen.getByPlaceholderText("Hỏi về dữ liệu…")).toHaveValue(result.question);
     fireEvent.click(screen.getAllByRole("button", { name: "Hỏi lại" })[1]);
     expect(onAsk).toHaveBeenCalledWith(child.question, "kq_1");
     fireEvent.click(screen.getAllByRole("button", { name: "Xem kết quả" })[0]);
-    expect(onResult).toHaveBeenCalledWith("kq_1");
-    expect(store.getState().app.view).toEqual({ kind: "result", id: "kq_1" });
+    expect(onOpen).toHaveBeenCalledWith("kq_1");
+
+    fireEvent.click(screen.getAllByTestId("question-bubble")[1]);
+    expect(onOpen).toHaveBeenCalledWith("kq_2");
+    expect(screen.getAllByText("Ngữ cảnh đã dùng")).toHaveLength(2);
   });
 
   it("shows live steps expanded, inserts a table mention, and selects a model", () => {

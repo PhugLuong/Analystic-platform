@@ -16,7 +16,7 @@ import { TopBar } from "./components/TopBar";
 import { WorkspaceList } from "./components/WorkspaceList";
 import { parseRoute, routeHref, type Route, type Screen } from "./routing";
 import { useAppDispatch, useAppSelector } from "./store";
-import { bootstrapped, eventReceived, modelSelected, pageLoaded, previewLoaded, questionFailed, questionStarted, questionStopped, resultLoaded, sessionLoaded, viewSource, workspaceChanged } from "./store/appSlice";
+import { bootstrapped, eventReceived, modelSelected, pageLoaded, previewLoaded, questionFailed, questionStarted, questionStopped, resultLoaded, sessionLoaded, viewResult, viewSource, workspaceChanged } from "./store/appSlice";
 
 function storageGet(storage: Storage, key: string): string { try { return storage.getItem(key) ?? ""; } catch { return ""; } }
 function storageSet(storage: Storage, key: string, value: string): void { try { storage.setItem(key, value); } catch { /* private mode */ } }
@@ -104,6 +104,11 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
     dispatch(viewSource(name)); void loadPreview(name);
     window.location.hash = routeHref(sid ? { kind: "session", wid, sid, screen: "data" } : { kind: "workspace", wid, screen: "data" });
   };
+  const openResult = (id: string) => {
+    dispatch(viewResult(id));
+    void loadResult(id);
+    if (screen !== "data") window.location.hash = routeHref(sid ? { kind: "session", wid, sid, screen: "data" } : { kind: "workspace", wid, screen: "data" });
+  };
   const screenContent = screen === "data" ? <DataScreen wid={wid} workspaceSchema={workspaceSchema} flowOpen={flowOpen}
     onFlowOpenChange={(open) => { setFlowOpen(open); storageSet(localStorage, "viqa.flow-open", open ? "1" : ""); }}
     onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={loadResult} />
@@ -114,7 +119,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   return <div className={assistantVisible ? "app-shell" : "app-shell assistant-hidden"}>
     <Rail wid={wid} sid={sid} screen={screen} />
     <section className="workspace-center"><TopBar wid={wid} screen={screen} assistantHidden={assistantHidden} onAssistantHiddenChange={setAssistantHidden} onPresent={() => setPresenting(true)} /><div className="screen-scroll">{screenContent}</div></section>
-    {assistantVisible && <div className="assistant-column"><Assistant onAsk={(question, parentId) => void ask(question, parentId)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={() => void ask(lastQuestion.current)} onResult={loadResult} /></div>}
+    {assistantVisible && <div className="assistant-column"><Assistant onAsk={(question, parentId) => void ask(question, parentId)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={() => void ask(lastQuestion.current)} onResult={loadResult} onOpen={openResult} /></div>}
   </div>;
 }
 

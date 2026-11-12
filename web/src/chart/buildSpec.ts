@@ -21,6 +21,11 @@ export interface VegaLiteSpec {
   data: { values: Array<Record<string, unknown>> };
   mark: { type: string; tooltip: boolean; cornerRadiusEnd?: number; strokeWidth?: number; point?: boolean };
   encoding: { x?: VegaField; y?: VegaField; theta?: VegaField; color?: VegaField; size?: VegaField; xOffset?: VegaField; tooltip: VegaField[] };
+  config?: { axis: { title: null }; legend: { disable: true } };
+}
+
+export function compactSpec(spec: VegaLiteSpec): VegaLiteSpec {
+  return { ...spec, height: 140, config: { axis: { title: null }, legend: { disable: true } } };
 }
 
 function field(value: ChannelField, columns: Column[], extra: Partial<VegaField> = {}): VegaField {
