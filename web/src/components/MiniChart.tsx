@@ -6,6 +6,9 @@ import type { ChartEncoding } from "../chart/chartTypes";
 import { displayValue } from "../format";
 import { ChartView } from "./ChartView";
 
+// Stable identity: ChartView re-embeds the chart whenever `onView` changes.
+const ignoreView = () => undefined;
+
 export function MiniChart({ record, encoding, selected, onOpen, onResult }: {
   record: ResultRecord;
   encoding: ChartEncoding;
@@ -50,6 +53,6 @@ export function MiniChart({ record, encoding, selected, onOpen, onResult }: {
     aria-label={`Mở kết quả ${record.id}`} onClick={() => onOpen(record.id)}>
     {pending ? <span className="skeleton" aria-label="Đang tải biểu đồ" />
       : encoding.chartKind === "kpi" ? <span className="mini-chart-kpi"><small>{kpiField}</small><strong>{displayValue(rows[0]?.[kpiIndex]).text}</strong></span>
-        : spec ? <ChartView id={record.id} spec={spec} onView={() => undefined} /> : null}
+        : spec ? <ChartView id={record.id} spec={spec} onView={ignoreView} /> : null}
   </button>;
 }

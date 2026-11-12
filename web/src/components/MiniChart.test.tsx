@@ -5,7 +5,8 @@ import type { ResultRecord } from "../api/types";
 import { initialEncoding } from "../chart/initialEncoding";
 import { MiniChart } from "./MiniChart";
 
-vi.mock("./ChartView", () => ({ ChartView: ({ id }: { id: string }) => <div>chart-{id}</div> }));
+const seenOnView = vi.hoisted(() => [] as unknown[]);
+vi.mock("./ChartView", () => ({ ChartView: ({ id, onView }: { id: string; onView: unknown }) => { seenOnView.push(onView); return <div>chart-{id}</div>; } }));
 
 const record = (overrides: Partial<ResultRecord> = {}): ResultRecord => ({
   id: "kq_1", parent_id: null, question: "Doanh thu theo nhóm", model_id: "fake", created_at: "", status: "ok",
@@ -45,6 +46,15 @@ describe("MiniChart", () => {
     rendered.rerender(<MiniChart record={value} encoding={initialEncoding(value)} selected={false} onOpen={vi.fn()} onResult={onResult} />);
     expect(onResult).toHaveBeenCalledTimes(1);
     expect(document.querySelector(".mini-chart .skeleton")).toBeInTheDocument();
+  });
+
+  it("keeps the same onView across re-renders so the chart is not embedded again", () => {
+    seenOnView.length = 0;
+    const value = record();
+    const rendered = view(value);
+    rendered.rerender(<MiniChart record={value} encoding={initialEncoding(value)} selected={false} onOpen={vi.fn()} onResult={vi.fn()} />);
+    expect(seenOnView.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(seenOnView).size).toBe(1);
   });
 
   it("formats KPI values with their field name", () => {
