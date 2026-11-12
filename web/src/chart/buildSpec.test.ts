@@ -84,6 +84,7 @@ describe("buildSpec", () => {
     for (const category of ["A", "B"]) {
       const total = (source: unknown[][]) => source.filter((row) => row[0] === category).reduce((sum, row) => sum + Number(row[2]), 0);
       expect(total(lumped)).toBe(total(manyRows));
+      expect(lumped.filter((row) => row[0] === category && row[1] === "Khác")).toHaveLength(1); // merged, not only relabeled
     }
   });
 
