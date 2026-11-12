@@ -44,7 +44,8 @@ class Settings:
     insight: bool = field(default_factory=lambda: _bool_env("INSIGHT", "1"))
     knowledge_root: str = field(default_factory=lambda: _env("KNOWLEDGE_ROOT", "knowledge"))
     knowledge_top_k: int = field(default_factory=lambda: int(_env("KNOWLEDGE_TOP_K", "4")))
-    # T26d (D18): general knowledge retrieval. bm25 | vector | hybrid; vector modes need a local embedding model.
+    # T26d (D18): general knowledge retrieval. bm25 | vector | hybrid | all (every item, T26e baseline);
+    # vector modes need a local embedding model.
     retrieval: str = field(default_factory=lambda: _env("RETRIEVAL", "hybrid"))
     embed_model: str = field(default_factory=lambda: _env("EMBED_MODEL", "bge-m3"))
     embed_dir: str = field(default_factory=lambda: _env("EMBED_DIR", "models"))
@@ -63,7 +64,7 @@ class Settings:
     cors_origins: tuple[str, ...] = field(default_factory=_origins)
 
     def __post_init__(self) -> None:
-        if self.retrieval not in {"bm25", "vector", "hybrid"}:
+        if self.retrieval not in {"bm25", "vector", "hybrid", "all"}:
             raise ValueError(f"VIQA_RETRIEVAL không hợp lệ: {self.retrieval}")
         if not self.vectors_path:
             object.__setattr__(self, "vectors_path", str(Path(self.knowledge_root) / "vectors.duckdb"))

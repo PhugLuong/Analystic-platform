@@ -18,8 +18,8 @@ from viqa.knowledge.search import BM25Index, tokenize
 if TYPE_CHECKING:
     from viqa.knowledge.vectors import VectorStore
 
-Mode = Literal["bm25", "vector", "hybrid"]
-MODES = ("bm25", "vector", "hybrid")
+Mode = Literal["bm25", "vector", "hybrid", "all"]
+MODES = ("bm25", "vector", "hybrid", "all")
 RRF_K = 60  # reciprocal rank fusion constant (Cormack et al., 2009)
 CANDIDATES = 20  # how many items each side contributes before fusion
 
@@ -108,9 +108,12 @@ class KnowledgeStore:
         - hybrid: reciprocal rank fusion of both rankings; an item is kept only when its cosine
           reaches `min_sim` or its BM25 score reaches `hybrid_bm25` (a stricter floor than
           `min_score`), so an unrelated question pulls in nothing.
-        Without an attached vector store every mode falls back to bm25.
+        - all (T26e baseline): every item of the tier, ignoring `k` and every threshold.
+        Without an attached vector store, vector and hybrid fall back to bm25.
         """
         mode = mode or self.mode
+        if mode == "all":
+            return [(item, 1.0) for item in self.items(tier=tier) if include_always or not item.always_apply]
         if k <= 0:
             return []
         if self._vectors is None or mode == "bm25":
