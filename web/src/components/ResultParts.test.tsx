@@ -18,7 +18,7 @@ const base: ResultRecord = {
   columns: [{ name: "n", duckdb_type: "BIGINT", kind: "num" }], rows: [[1]], row_count: 1, truncated: false, ordered: false,
   sql: null, attempts: [], error: null, plan: null, warnings: [], timings_ms: {}, usage: {},
 };
-const props = { encoding: { chartKind: "table" as const, channels: {}, ordered: false }, onEncoding: vi.fn(), showEncoding: false, onShowEncoding: vi.fn(), onView: vi.fn() };
+const props = { encoding: { chartKind: "table", channels: {}, ordered: false } as ChartEncoding, onEncoding: vi.fn(), showEncoding: false, onShowEncoding: vi.fn(), onView: vi.fn() };
 
 function renderResult(record: ResultRecord, overrides: Partial<typeof props> = {}) {
   const store = makeStore();

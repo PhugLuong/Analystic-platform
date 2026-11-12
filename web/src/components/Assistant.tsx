@@ -20,7 +20,7 @@ export const SAMPLES = [
 ];
 
 type Step = PastStep | AskStep;
-type StarterState = { status: "loading" | "done" | "failed"; questions: string[] };
+type StarterState = { status: "done" | "failed"; questions: string[] };
 type Props = {
   onAsk: (question: string, parentId?: string) => void;
   onStop: () => void;
@@ -126,6 +126,7 @@ export function Assistant({ onAsk, onStop, onRetry, onResult }: Props) {
   const [dismissedParent, setDismissedParent] = useState("");
   const [mentionOpen, setMentionOpen] = useState(false);
   const [startersByWorkspace, setStartersByWorkspace] = useState<Record<string, StarterState>>({});
+  const requestedStarterWorkspaces = useRef(new Set<string>());
   const textarea = useRef<HTMLTextAreaElement>(null);
   const scrollArea = useRef<HTMLDivElement>(null);
   const parent = viewed?.status === "ok" && dismissedParent !== viewed.id ? viewed : undefined;
@@ -133,15 +134,15 @@ export function Assistant({ onAsk, onStop, onRetry, onResult }: Props) {
   const empty = session.results.length === 0 && !running;
 
   useEffect(() => {
-    if (!empty || !workspace || startersByWorkspace[workspace.id]) return;
+    if (!empty || !workspace || requestedStarterWorkspaces.current.has(workspace.id)) return;
     const workspaceId = workspace.id;
-    setStartersByWorkspace((current) => current[workspaceId] ? current : { ...current, [workspaceId]: { status: "loading", questions: [] } });
+    requestedStarterWorkspaces.current.add(workspaceId);
     void api.starters(workspaceId, selectedModel || undefined).then((response) => {
       setStartersByWorkspace((current) => ({ ...current, [workspaceId]: { status: "done", questions: response.questions } }));
     }).catch(() => {
       setStartersByWorkspace((current) => ({ ...current, [workspaceId]: { status: "failed", questions: [] } }));
     });
-  }, [empty, selectedModel, startersByWorkspace, workspace]);
+  }, [empty, selectedModel, workspace]);
 
   useEffect(() => {
     const node = scrollArea.current;
@@ -173,7 +174,7 @@ export function Assistant({ onAsk, onStop, onRetry, onResult }: Props) {
   const starterState = workspace ? startersByWorkspace[workspace.id] : undefined;
   const starterQuestions = starterState?.status === "done" && starterState.questions.length > 0
     ? starterState.questions
-    : starterState && starterState.status !== "loading" && workspace?.id === "olist" ? SAMPLES : [];
+    : starterState && workspace?.id === "olist" ? SAMPLES : [];
   return <aside className="assistant">
     <div className="assistant-scroll" ref={scrollArea}>
       <h2>Trợ lý</h2>
@@ -184,7 +185,7 @@ export function Assistant({ onAsk, onStop, onRetry, onResult }: Props) {
         {ask.stopped && <div className="notice">Đã dừng</div>}
         {ask.error && !ask.stopped && <div className="notice error"><CircleAlert size={16} strokeWidth={1.75} aria-hidden />{ask.error}{ask.retryable && <button type="button" onClick={onRetry}><RotateCcw size={14} strokeWidth={1.75} aria-hidden />Thử lại</button>}</div>}
         {empty && <div className="assistant-empty"><p>Hỏi bất cứ điều gì về dữ liệu của bạn.</p>
-          {starterState?.status === "loading" && <p>Đang gợi ý câu hỏi…</p>}
+          {!starterState && workspace && <p>Đang gợi ý câu hỏi…</p>}
           {starterQuestions.length > 0 && <><span className="section-label">Gợi ý câu hỏi</span><div className="sample-chips suggestion-chips">{starterQuestions.map((sample) => <button type="button" key={sample} disabled={running} onClick={() => onAsk(sample)}>{sample}</button>)}</div></>}
         </div>}
         {pageActions.error && <div className="notice error">{pageActions.error}<button className="icon-button" type="button" aria-label="Đóng" title="Đóng" onClick={pageActions.clearError}><X size={14} strokeWidth={1.75} /></button></div>}
