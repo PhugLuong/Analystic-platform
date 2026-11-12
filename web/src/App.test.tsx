@@ -45,7 +45,7 @@ function mockApi(ask: () => Response = stream) {
 
 function renderApp(hash = "#/w/olist") { window.history.replaceState(null, "", hash); return render(<Provider store={makeStore()}><App /></Provider>); }
 function resultBody(record: ResultRecord) {
-  return <ResultBody key={record.id} sid="sid" record={record} encoding={defaultEncoding(record.columns, record.rows ?? [], record.ordered)}
+  return <ResultBody key={record.id} record={record} encoding={defaultEncoding(record.columns, record.rows ?? [], record.ordered)}
     onEncoding={() => undefined} showEncoding onView={() => undefined} />;
 }
 

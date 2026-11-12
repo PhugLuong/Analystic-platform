@@ -7,7 +7,7 @@ import {
 import { ApiError, api } from "../api/client";
 import type { PageCard, PageView } from "../api/types";
 import { buildSpec } from "../chart/buildSpec";
-import { defaultEncoding } from "../chart/defaultEncoding";
+import { initialEncoding } from "../chart/initialEncoding";
 import { displayValue } from "../format";
 import { move, noteCard, remove, resize, toInput } from "../page/pageOps";
 import { useAppDispatch, useAppSelector } from "../store";
@@ -119,7 +119,7 @@ function PageCardView({ card, index, count, sessionName, presenting, menuOpen, e
 }) {
   const record = card.result;
   const rows = useMemo(() => record?.rows ?? [], [record?.rows]);
-  const encoding = record ? card.encoding ?? defaultEncoding(record.columns, rows, record.ordered) : undefined;
+  const encoding = record ? card.encoding ?? initialEncoding({ ...record, rows }) : undefined;
   const spec = record && encoding ? buildSpec(encoding, record.columns, rows) : null;
   const title = card.missing ? "Kết quả đã bị xóa" : card.kind === "note" ? "Ghi chú" : card.kind === "kpi"
     ? encoding?.channels.y?.field ?? record?.columns.find((column) => column.kind === "num")?.name ?? "Chỉ số"

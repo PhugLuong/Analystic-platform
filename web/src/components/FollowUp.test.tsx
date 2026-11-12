@@ -153,6 +153,17 @@ describe("Assistant conversation", () => {
     expect(screen.getByRole("button", { name: "Số đơn theo tháng?" })).toBeDisabled();
   });
 
+  it("shows a labelled insight and asks a next question without a parent id", () => {
+    const enriched = { ...result, insight: "Nhóm A có 42 đơn.", insight_source: "llm" as const, next_questions: ["So sánh với nhóm B?"] };
+    const onAsk = vi.fn();
+    renderAssistant(assistantStore([enriched]), { onAsk });
+    expect(document.querySelector(".insight-text")).toHaveTextContent("Nhận xét");
+    expect(document.querySelector(".insight-text")).toHaveTextContent("Nhóm A có 42 đơn.");
+    fireEvent.click(screen.getByRole("button", { name: "So sánh với nhóm B?" }));
+    expect(onAsk).toHaveBeenCalledWith("So sánh với nhóm B?");
+    expect(onAsk.mock.calls[0]).toHaveLength(1);
+  });
+
   it("hides Add to Page View for describe records", () => {
     const described = { ...result, id: "kq_d", question_type: "describe" as const, document: { summary: [], issues: [], relations: [], conventions: [], tables: [] } };
     renderAssistant(assistantStore([described]));

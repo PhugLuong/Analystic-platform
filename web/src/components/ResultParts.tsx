@@ -10,8 +10,7 @@ import { DataDocumentView } from "./DataDocumentView";
 import { EncodingShelf } from "./EncodingShelf";
 import { KindIcon } from "./KindIcon";
 
-export function ResultBody({ sid, record, encoding, onEncoding, showEncoding, onShowEncoding, onView }: {
-  sid: string;
+export function ResultBody({ record, encoding, onEncoding, showEncoding, onShowEncoding, onView }: {
   record: import("../api/types").ResultRecord;
   encoding: ChartEncoding;
   onEncoding: (value: ChartEncoding) => void;
@@ -25,13 +24,18 @@ export function ResultBody({ sid, record, encoding, onEncoding, showEncoding, on
   if (record.document) return <DataDocumentView document={record.document} />;
   return <>
     {record.warnings.map((warning) => <p className="notice warning" key={warning}>{warning}</p>)}
-    {showEncoding ? <EncodingShelf sid={sid} rid={record.id} columns={record.columns} rows={rows} encoding={encoding} onChange={onEncoding} />
+    {record.insight && <InsightText text={record.insight} source={record.insight_source} />}
+    {showEncoding ? <EncodingShelf columns={record.columns} rows={rows} encoding={encoding} onChange={onEncoding} />
       : <button className="customize-chart" type="button" onClick={onShowEncoding}><SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden />Tùy chỉnh biểu đồ</button>}
     {encoding.chartKind === "kpi" ? <div className="kpi"><span>{encoding.channels.y?.field}</span>{displayValue(rows[0]?.[record.columns.findIndex((column) => column.name === encoding.channels.y?.field)]).text}</div> : spec ? <ChartView id={record.id} spec={spec} onView={onView} /> : null}
     <section className="data-box"><header><strong>{record.id}</strong><span> · {record.row_count} dòng × {record.columns.length} cột</span><nav><button className={tab === "table" ? "active" : ""} onClick={() => setTab("table")}>Bảng</button><button className={tab === "sql" ? "active" : ""} onClick={() => setTab("sql")}>SQL</button></nav></header>
       {tab === "table" ? <><DataTable columns={record.columns} rows={rows.slice(page * 100, page * 100 + 100)} computed startIndex={page * 100} />{rows.length > 100 && <div className="pagination"><button disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft size={14} strokeWidth={1.75} aria-hidden />Trước</button><span>Trang {page + 1}</span><button disabled={(page + 1) * 100 >= rows.length} onClick={() => setPage(page + 1)}>Sau<ChevronRight size={14} strokeWidth={1.75} aria-hidden /></button></div>}{record.truncated && <p className="muted">Chỉ hiện 1.000 dòng đầu</p>}<p className="legend">cột tính toán · # số · Aa chữ · ◷ thời gian · chỉ xem</p></> : <SqlView record={record} />}
     </section>
   </>;
+}
+
+export function InsightText({ text, source }: { text: string; source?: import("../api/types").ResultRecord["insight_source"] }) {
+  return <div className="insight-text"><span className="section-label">{source === "facts" ? "Số liệu chính" : "Nhận xét"}</span><p>{text}</p></div>;
 }
 
 export function DataTable({ columns, rows, computed, startIndex = 0 }: { columns: import("../api/types").Column[]; rows: unknown[][]; computed: boolean; startIndex?: number }) {

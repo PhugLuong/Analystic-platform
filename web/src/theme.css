@@ -509,3 +509,6 @@ button.knowledge-chip { cursor: pointer; }
 .suggestion-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2); }
 .suggestion-chips button { display: inline-flex; align-items: center; height: auto; min-height: 24px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--text-sm); text-align: left; }
 .suggestion-chips button:disabled { color: var(--muted); }
+.insight-text { margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); border-left: 2px solid var(--accent-line); background: var(--accent-soft); color: var(--ink-2); font-size: var(--text-md); line-height: 1.5; }
+.insight-text .section-label { margin-bottom: var(--space-1); color: var(--accent); font-size: var(--text-xs); }
+.insight-text p { margin: 0; }

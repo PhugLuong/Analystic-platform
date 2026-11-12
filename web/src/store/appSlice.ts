@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import type { ChartEncoding } from "../chart/defaultEncoding";
-import { defaultEncoding } from "../chart/defaultEncoding";
+import { initialEncoding } from "../chart/initialEncoding";
 import type { HealthResponse, ModelInfo, PageView, PreviewResponse, ResultRecord, SchemaResponse, SessionSummary, SSEEventName, WorkspaceIdentity } from "../api/types";
 
 export interface AskStep { id: string; label: string; detail: string; status: "running" | "done" | "error" | "warning" }
@@ -110,6 +110,14 @@ const slice = createSlice({
           doneRunning(state.ask.steps);
           state.ask.steps.push({ id: "result", label: "Thực thi", detail: `${String(data.row_count ?? 0)} dòng · ${Math.round(Number(data.elapsed_ms ?? 0))} ms`, status: "done" });
           break;
+        case "stats":
+          doneRunning(state.ask.steps);
+          state.ask.steps.push({ id: "stats", label: "Tính số liệu chính", detail: `${(data.facts as unknown[] | undefined)?.length ?? 0} dữ kiện`, status: "done" });
+          break;
+        case "insight":
+          doneRunning(state.ask.steps);
+          state.ask.steps.push({ id: "insight", label: "Viết nhận xét", detail: data.source === "llm" ? "đã kiểm số liệu" : "dùng số liệu chính", status: "done" });
+          break;
         case "error": {
           const current = [...state.ask.steps].reverse().find((step) => step.status === "running"); if (current) current.status = "error";
           if (current?.id.startsWith("sql-")) current.detail = data.safety ? "Bị chặn" : "Đã kiểm an toàn";
@@ -122,7 +130,7 @@ const slice = createSlice({
           const summary = state.session.sessions.find((session) => session.id === state.session.sid);
           if (summary) summary.result_count += 1;
           state.view = { kind: "result", id: record.id };
-          if (record.status === "ok") state.encodings[record.id] = defaultEncoding(record.columns, record.rows ?? [], record.ordered);
+          if (record.status === "ok") state.encodings[record.id] = initialEncoding(record);
           break;
         }
         case "end": state.ask.status = state.ask.error ? "failed" : "done"; break;

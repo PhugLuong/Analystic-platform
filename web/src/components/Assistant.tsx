@@ -10,6 +10,7 @@ import { answerText, pastSteps, type PastStep } from "../chat/steps";
 import { useAddToPage } from "../page/useAddToPage";
 import { useAppDispatch, useAppSelector } from "../store";
 import { modelSelected, viewResult, viewSource, type AskStep } from "../store/appSlice";
+import { InsightText } from "./ResultParts";
 
 export const SAMPLES = [
   "10 danh mục sản phẩm có doanh thu cao nhất năm 2017",
@@ -93,6 +94,10 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
     </button>
     {open && <StepList steps={steps} />}
     <button type="button" className={`answer-text${dangerous ? " error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>
+    {record.insight && <InsightText text={record.insight} source={record.insight_source} />}
+    {record.next_questions?.length ? <div className="suggestion-chips">
+      {record.next_questions.map((text) => <button type="button" key={text} disabled={running} onClick={() => onAsk(text)}>{text}</button>)}
+    </div> : null}
     {record.status === "out_of_scope" && record.plan?.suggestions?.length ? <div className="suggestion-chips">
       {record.plan.suggestions.map((text) => <button type="button" key={text} disabled={running} onClick={() => onAsk(text)}>{text}</button>)}
     </div> : null}

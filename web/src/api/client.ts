@@ -1,4 +1,5 @@
 import type { ApplyProposalsBody, CatalogUploadResult, HealthResponse, KnowledgeItem, NotesBody, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, WorkspaceSchema, WorkspaceSummary } from "./types";
+import type { ChartEncoding } from "../chart/chartTypes";
 
 export class ApiError extends Error {
   constructor(public status: number, public detail: string) { super(detail); }
@@ -40,6 +41,9 @@ export const api = {
   deleteSession: (sid: string) => request<void>(`/api/sessions/${encodeURIComponent(sid)}`, { method: "DELETE" }),
   results: (sid: string) => request<ResultRecord[]>(`/api/sessions/${encodeURIComponent(sid)}/results`),
   result: (sid: string, rid: string) => request<ResultRecord>(`/api/sessions/${encodeURIComponent(sid)}/results/${encodeURIComponent(rid)}`),
+  saveEncoding: (sid: string, rid: string, encoding: ChartEncoding) => request<{ id: string; encoding: ChartEncoding }>(`/api/sessions/${encodeURIComponent(sid)}/results/${encodeURIComponent(rid)}/encoding`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ encoding }),
+  }),
   saveNotes: (wid: string, body: NotesBody) => request<unknown>(`/api/workspaces/${encodeURIComponent(wid)}/notes`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   }),

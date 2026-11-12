@@ -28,6 +28,10 @@ export function pastSteps(record: ResultRecord): PastStep[] {
     steps.push({ label: "Lập tài liệu mô tả", detail: `${record.document.tables.length} bảng · ${record.document.issues.length} vấn đề`, status: "done" });
   } else if (record.status === "ok" || record.status === "empty") {
     steps.push({ label: "Thực thi", detail: `${record.row_count} dòng`, status: "done" });
+    if (record.facts?.length) {
+      steps.push({ label: "Tính số liệu chính", detail: `${record.facts.length} dữ kiện`, status: "done" });
+      steps.push({ label: "Viết nhận xét", detail: record.insight_source === "llm" ? "đã kiểm số liệu" : "dùng số liệu chính", status: "done" });
+    }
   }
   return steps;
 }
