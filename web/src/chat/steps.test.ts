@@ -38,6 +38,15 @@ describe("pastSteps", () => {
   it("does not add execution for a blocked result", () => {
     expect(pastSteps(record({ status: "blocked" })).map((step) => step.label)).not.toContain("Thực thi");
   });
+
+  it("adds stats and insight after execution when facts are present", () => {
+    const steps = pastSteps(record({ facts: ["42 đơn", "Tăng 5%"], insight_source: "facts" }));
+    expect(steps.slice(-3)).toEqual([
+      { label: "Thực thi", detail: "1 dòng", status: "done" },
+      { label: "Tính số liệu chính", detail: "2 dữ kiện", status: "done" },
+      { label: "Viết nhận xét", detail: "dùng số liệu chính", status: "done" },
+    ]);
+  });
 });
 
 const documentOf = (issues: string[]) => ({

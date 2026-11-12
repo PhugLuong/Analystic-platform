@@ -110,6 +110,14 @@ const slice = createSlice({
           doneRunning(state.ask.steps);
           state.ask.steps.push({ id: "result", label: "Thực thi", detail: `${String(data.row_count ?? 0)} dòng · ${Math.round(Number(data.elapsed_ms ?? 0))} ms`, status: "done" });
           break;
+        case "stats":
+          doneRunning(state.ask.steps);
+          state.ask.steps.push({ id: "stats", label: "Tính số liệu chính", detail: `${(data.facts as unknown[] | undefined)?.length ?? 0} dữ kiện`, status: "done" });
+          break;
+        case "insight":
+          doneRunning(state.ask.steps);
+          state.ask.steps.push({ id: "insight", label: "Viết nhận xét", detail: data.source === "llm" ? "đã kiểm số liệu" : "dùng số liệu chính", status: "done" });
+          break;
         case "error": {
           const current = [...state.ask.steps].reverse().find((step) => step.status === "running"); if (current) current.status = "error";
           if (current?.id.startsWith("sql-")) current.detail = data.safety ? "Bị chặn" : "Đã kiểm an toàn";

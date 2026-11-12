@@ -78,6 +78,16 @@ describe("ask reducer", () => {
     expect(state.encodings.kq_1).toEqual({ chartKind: "barV", channels: answer.chart_spec.channels, ordered: true });
   });
 
+  it("records stats and insight steps from SSE", () => {
+    let state = appReducer(undefined, questionStarted("So sánh?"));
+    state = appReducer(state, eventReceived({ event: "stats", data: { facts: ["A = 2", "B = 3"] } }));
+    state = appReducer(state, eventReceived({ event: "insight", data: { text: "B lớn hơn A", source: "llm", next_questions: [] } }));
+    expect(state.ask.steps).toEqual([
+      { id: "stats", label: "Tính số liệu chính", detail: "2 dữ kiện", status: "done" },
+      { id: "insight", label: "Viết nhận xét", detail: "đã kiểm số liệu", status: "done" },
+    ]);
+  });
+
   it("adds a knowledge step with the number of matched items", () => {
     let state = appReducer(undefined, questionStarted("Doanh thu?"));
     state = appReducer(state, eventReceived({ event: "schema", data: { tables: ["orders"] } }));

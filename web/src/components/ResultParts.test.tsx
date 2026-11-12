@@ -13,7 +13,7 @@ const base: ResultRecord = {
   columns: [{ name: "n", duckdb_type: "BIGINT", kind: "num" }], rows: [[1]], row_count: 1, truncated: false, ordered: false,
   sql: null, attempts: [], error: null, plan: null, warnings: [], timings_ms: {}, usage: {},
 };
-const props = { sid: "s", encoding: { chartKind: "table" as const, channels: {}, ordered: false }, onEncoding: vi.fn(), showEncoding: false, onShowEncoding: vi.fn(), onView: vi.fn() };
+const props = { encoding: { chartKind: "table" as const, channels: {}, ordered: false }, onEncoding: vi.fn(), showEncoding: false, onShowEncoding: vi.fn(), onView: vi.fn() };
 
 describe("ResultBody", () => {
   it("shows only the data document, without chart customization or SQL tab, for describe records", () => {
@@ -26,6 +26,15 @@ describe("ResultBody", () => {
   it("keeps chart customization for ordinary analysis records", () => {
     render(<ResultBody {...props} record={base} />);
     expect(screen.getByText("Tùy chỉnh biểu đồ")).toBeInTheDocument();
+  });
+
+  it("shows a facts insight above the chart for an ordinary successful record", () => {
+    const { container } = render(<ResultBody {...props} record={{ ...base, insight: "Doanh thu đạt 42 triệu.", insight_source: "facts" }} />);
+    const insight = container.querySelector(".insight-text");
+    expect(insight).not.toBeNull();
+    expect(insight).toHaveTextContent("Số liệu chính");
+    expect(insight).toHaveTextContent("Doanh thu đạt 42 triệu.");
+    expect(insight!.compareDocumentPosition(screen.getByText("Tùy chỉnh biểu đồ")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
