@@ -21,6 +21,9 @@ dependencies = [
     "uvicorn>=0.30",
     "openpyxl>=3.1",
     "python-multipart>=0.0.9",
+    "onnxruntime>=1.17",  # T26d: local embedding model for knowledge retrieval
+    "tokenizers>=0.15",
+    "huggingface_hub>=0.20",
 ]
 
 [project.optional-dependencies]

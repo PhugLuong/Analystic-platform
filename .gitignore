@@ -26,6 +26,7 @@ web/dist/
 bench/runs/
 /workspaces/
 data/samples/
+/models/
 
 # OS / editor
 .DS_Store

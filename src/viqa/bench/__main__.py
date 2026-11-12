@@ -21,6 +21,7 @@ from viqa.catalog import Catalog
 from viqa.config import Settings
 from viqa.contracts import SchemaContext
 from viqa.knowledge import BUILTIN_DIR, KnowledgeStore
+from viqa.knowledge.vectors import connect_vectors
 from viqa.llm import LiteLLMClient
 from viqa.manifest import load_manifest
 
@@ -214,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
             knowledge = (
                 KnowledgeStore(BUILTIN_DIR, Path(settings.knowledge_root)) if settings.knowledge else None
             )
+            retrieval = connect_vectors(knowledge, settings) if knowledge is not None else None
             if args.min_interval is not None:
                 settings = dataclasses.replace(settings, llm_min_interval_s=args.min_interval)
             safe_model = re.sub(r"[^A-Za-z0-9._-]+", "-", settings.model).strip("-")
@@ -225,6 +227,8 @@ def main(argv: list[str] | None = None) -> int:
             meta = _build_meta(args, settings, selected, run_id, model_schema)
             meta["knowledge"] = settings.knowledge
             meta["knowledge_sha256"] = knowledge.version() if knowledge is not None else None
+            meta["retrieval"] = retrieval
+            meta["embed_model"] = settings.embed_model if retrieval in {"vector", "hybrid"} else None
             if args.llm == "oracle":
                 def factory(case: Any) -> OracleLLM:
                     return OracleLLM(case)
