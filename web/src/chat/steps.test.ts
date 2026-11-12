@@ -47,6 +47,12 @@ describe("pastSteps", () => {
       { label: "Viết nhận xét", detail: "dùng số liệu chính", status: "done" },
     ]);
   });
+
+  it("adds no insight steps for the empty facts every T17b record carries (review T17e)", () => {
+    const steps = pastSteps(record({ facts: [], insight: "", insight_source: "" }));
+    expect(steps.map((step) => step.label)).not.toContain("Tính số liệu chính");
+    expect(steps.map((step) => step.label)).not.toContain("Viết nhận xét");
+  });
 });
 
 const documentOf = (issues: string[]) => ({

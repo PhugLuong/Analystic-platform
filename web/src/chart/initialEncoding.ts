@@ -1,6 +1,8 @@
 import type { ResultRecord } from "../api/types";
 import { defaultEncoding } from "./defaultEncoding";
-import { accepts, CHART_TYPES, type Channel, type ChartEncoding, type ChartKind } from "./chartTypes";
+import { accepts, CHART_TYPES, type Aggregate, type Channel, type ChartEncoding, type ChartKind } from "./chartTypes";
+
+const AGGREGATES = new Set<Aggregate>(["none", "sum", "mean", "count", "min", "max"]);
 
 function validEncoding(value: unknown, record: ResultRecord): value is ChartEncoding {
   if (!value || typeof value !== "object") return false;
@@ -13,7 +15,8 @@ function validEncoding(value: unknown, record: ResultRecord): value is ChartEnco
   for (const [channelName, assigned] of Object.entries(candidate.channels)) {
     const channel = channelName as Channel;
     const column = record.columns.find((item) => item.name === assigned?.field);
-    if (!column || !accepts(kind, channel, column)) return false;
+    // A saved encoding comes back as the user sent it; an unknown aggregate would break the Vega-Lite spec.
+    if (!column || !accepts(kind, channel, column) || !AGGREGATES.has(assigned?.aggregate as Aggregate)) return false;
   }
   return Object.keys(CHART_TYPES[kind].required)
     .every((channel) => Boolean(candidate.channels?.[channel as Channel]));

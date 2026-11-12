@@ -45,6 +45,13 @@ describe("initialEncoding", () => {
     expect(initialEncoding(value)).toEqual(defaultEncoding(value.columns, value.rows ?? [], value.ordered));
   });
 
+  it("ignores a saved encoding with an unknown aggregate (review T17e)", () => {
+    const value = record({
+      encoding: { chartKind: "line", channels: { x: { field: "month", aggregate: "none" }, y: { field: "revenue", aggregate: "median" as never } }, ordered: true },
+    });
+    expect(initialEncoding(value)).toEqual(defaultEncoding(value.columns, value.rows ?? [], value.ordered));
+  });
+
   it("supports legacy records without insight and encoding fields", () => {
     const legacy = record();
     expect(initialEncoding(legacy)).toEqual(defaultEncoding(legacy.columns, legacy.rows ?? [], legacy.ordered));
