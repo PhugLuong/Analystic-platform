@@ -359,6 +359,8 @@ a.composer-icon { border: 1px solid transparent; border-radius: var(--radius-sm)
 .table-description { margin: 0 0 var(--space-4); color: var(--muted); }
 .data-empty { color: var(--muted); text-align: center; }
 .analysis-block + .analysis-block { margin-top: var(--space-5); }
+.result-navigation { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); margin-bottom: var(--space-2); color: var(--muted); font-size: var(--text-sm); }
+.result-navigation span { margin-right: var(--space-1); }
 .block-question { display: flex; align-items: center; gap: 6px; margin: 0 0 var(--space-2); color: var(--muted); font-size: var(--text-sm); }
 .analysis-block .card-title { font-family: var(--font-serif); }
 .analysis-block .card-subtitle { display: flex; align-items: baseline; gap: 3px; }

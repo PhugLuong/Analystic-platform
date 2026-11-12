@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "vega";
-import { Check, Download, ImageDown, Loader2, MessageSquare, NotebookText, PanelLeft, Plus, RotateCcw, SquarePlus, Table2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, ImageDown, Loader2, MessageSquare, NotebookText, PanelLeft, Plus, RotateCcw, SquarePlus, Table2, X } from "lucide-react";
 
 import type { ResultRecord, WorkspaceSchema } from "../api/types";
 import { api } from "../api/client";
@@ -53,13 +53,13 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
   else if (!tabState.running && running) setTabState({ tab: "analysis", viewKey, running });
   else if (tabState.running !== running) setTabState({ ...tabState, running });
   const tab = tabState.tab;
-  useEffect(() => {
-    if (view.kind === "result") document.getElementById(`block-${view.id}`)?.scrollIntoView?.({ block: "start", behavior: "smooth" });
-  }, [view]);
-
   const selectedName = view.kind === "source" ? view.table : workspaceSchema.tables[0]?.name;
   const selectedTable = workspaceSchema.tables.find((table) => table.name === selectedName) ?? workspaceSchema.tables[0];
   const selectTable = (name: string) => { dispatch(viewSource(name)); onSource(name); };
+  const viewedIndex = view.kind === "result" ? session.results.findIndex((record) => record.id === view.id) : -1;
+  const resultIndex = viewedIndex >= 0 ? viewedIndex : session.results.length - 1;
+  const summary = session.results[resultIndex];
+  const visibleRecord = summary ? session.records[summary.id] ?? summary : undefined;
   return <div className="data-screen">
     <div className="screen-toolbar">
       <button className="icon-button" type="button" aria-label={flowOpen ? "Đóng luồng dữ liệu" : "Mở luồng dữ liệu"} title={flowOpen ? "Đóng luồng dữ liệu" : "Mở luồng dữ liệu"} onClick={() => onFlowOpenChange(!flowOpen)}><PanelLeft size={18} strokeWidth={1.75} /></button>
@@ -82,15 +82,19 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
           </Card> : <p className="data-empty">Workspace chưa có bảng.</p>}
         </div> : <div className="analysis-tab">
           {pageActions.error && <div className="notice error">{pageActions.error}<button className="icon-button" type="button" aria-label="Đóng" title="Đóng" onClick={pageActions.clearError}><X size={14} strokeWidth={1.75} /></button></div>}
-          {session.results.map((summary) => {
-            const record = session.records[summary.id] ?? summary;
-            return <AnalysisBlock key={summary.id} record={record}
-              selected={view.kind === "result" && view.id === record.id} encoding={encodings[record.id] ?? initialEncoding(record)}
-              requested={requestedResults} onResult={onResult} onSelect={(id) => dispatch(viewResult(id))}
-              pageReady={pageActions.ready} added={pageActions.added(session.sid, record.id)} onAdd={pageActions.add}
-              onEncoding={changeEncoding} />;
-          })}
-          {ask.status === "running" && <article className="analysis-block analysis-pending"><p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{ask.question}</p><Card title={ask.question}><div className="skeleton" aria-label="Đang xử lý"><div /><div /><div /></div></Card></article>}
+          {ask.status === "running" ? <article className="analysis-block analysis-pending"><p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{ask.question}</p><Card title={ask.question}><div className="skeleton" aria-label="Đang xử lý"><div /><div /><div /></div></Card></article>
+            : visibleRecord && <>
+              <nav className="result-navigation" aria-label="Điều hướng kết quả">
+                <span>Câu {resultIndex + 1} / {session.results.length}</span>
+                <button className="icon-button" type="button" aria-label="Câu trước" title="Câu trước" disabled={resultIndex === 0} onClick={() => dispatch(viewResult(session.results[resultIndex - 1].id))}><ChevronLeft size={16} strokeWidth={1.75} /></button>
+                <button className="icon-button" type="button" aria-label="Câu sau" title="Câu sau" disabled={resultIndex === session.results.length - 1} onClick={() => dispatch(viewResult(session.results[resultIndex + 1].id))}><ChevronRight size={16} strokeWidth={1.75} /></button>
+              </nav>
+              <AnalysisBlock key={visibleRecord.id} record={visibleRecord}
+                selected={view.kind === "result" && view.id === visibleRecord.id} encoding={encodings[visibleRecord.id] ?? initialEncoding(visibleRecord)}
+                requested={requestedResults} onResult={onResult} onSelect={(id) => dispatch(viewResult(id))}
+                pageReady={pageActions.ready} added={pageActions.added(session.sid, visibleRecord.id)} onAdd={pageActions.add}
+                onEncoding={changeEncoding} />
+            </>}
           {!session.results.length && ask.status !== "running" && <div className="analysis-empty"><NotebookText size={32} strokeWidth={1.75} aria-hidden /><p>Chưa có câu hỏi nào. Đặt câu hỏi ở khung trợ lý bên phải.</p></div>}
         </div>}
       </main>
@@ -110,7 +114,7 @@ function AnalysisBlock({ record, selected, encoding, requested, pageReady, added
   added: boolean;
   onAdd: (record: ResultRecord, encoding: ReturnType<typeof defaultEncoding>) => Promise<void>;
 }) {
-  const articleRef = useRef<HTMLElement | null>(null); const [customizing, setCustomizing] = useState(false); const [vegaView, setVegaView] = useState<View | null>(null);
+  const [customizing, setCustomizing] = useState(false); const [vegaView, setVegaView] = useState<View | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const rows = useMemo(() => record.rows ?? [], [record.rows]);
   const spec = useMemo(() => buildSpec(encoding, record.columns, rows), [encoding, record.columns, rows]);
@@ -124,10 +128,7 @@ function AnalysisBlock({ record, selected, encoding, requested, pageReady, added
   }, [onResult, record.id, requested]);
   useEffect(() => {
     if (record.status !== "ok" || record.rows !== undefined || requested.has(record.id)) return;
-    if (typeof IntersectionObserver === "undefined") { loadResult(); return; }
-    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) { loadResult(); observer.disconnect(); } }, { rootMargin: "200px" });
-    if (articleRef.current) observer.observe(articleRef.current);
-    return () => observer.disconnect();
+    loadResult();
   }, [loadResult, record.status, record.id, record.rows, requested]);
   const retry = () => { requested.delete(record.id); setLoadFailed(false); loadResult(); };
   const onView = useCallback((value: View) => setVegaView(value), []);
@@ -142,11 +143,11 @@ function AnalysisBlock({ record, selected, encoding, requested, pageReady, added
     <button className="icon-button" type="button" aria-label="Tải CSV" title="Tải CSV" onClick={() => downloadCsv(record.id, record.columns.map((column) => column.name), rows)}><Download size={15} strokeWidth={1.75} /></button>
     {record.status === "ok" && !record.document && <button className="icon-button" type="button" aria-label={added ? "Đã có trên Page View" : "Thêm vào Page View"} title={added ? "Đã có trên Page View" : pageReady ? "Thêm vào Page View" : "Đang tải Page View…"} disabled={added || !pageReady} onClick={() => void onAdd(record, encoding)}>{added ? <Check size={15} strokeWidth={1.75} /> : <SquarePlus size={15} strokeWidth={1.75} />}</button>}
   </>;
-  return <article className="analysis-block" id={`block-${record.id}`} ref={articleRef}>
+  return <article className="analysis-block" id={`block-${record.id}`}>
     <p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{record.question}</p>
     <Card title={title} subtitle={subtitle} actions={actions} selected={selected} onSelect={() => onSelect(record.id)}>
       {record.status !== "ok" || record.rows !== undefined
-        ? <ResultBody record={record} encoding={encoding} onEncoding={(value) => onEncoding(record.id, value)} showEncoding={selected || customizing} onShowEncoding={() => setCustomizing(true)} onView={onView} />
+        ? <ResultBody record={record} encoding={encoding} onEncoding={(value) => onEncoding(record.id, value)} showEncoding={customizing} onShowEncoding={() => setCustomizing(true)} onView={onView} />
         : loadFailed ? <p className="result-load-error">Không tải được kết quả.<button type="button" onClick={retry}><RotateCcw size={14} strokeWidth={1.75} aria-hidden />Thử lại</button></p>
           : <p className="result-loading"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải kết quả…</p>}
     </Card>

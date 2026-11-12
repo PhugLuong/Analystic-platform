@@ -82,25 +82,38 @@ describe("DataScreen", () => {
     expect(screen.queryByRole("link", { name: "Thêm dữ liệu" })).not.toBeInTheDocument();
   });
 
-  it("renders results in order and expands encoding only for the selected card", async () => {
-    const first = result();
+  it("shows one selected result with question navigation and closes customization on change", async () => {
+    const first = result({ id: "kq_1" });
     const second = result({ id: "kq_2", question: "Doanh thu theo tháng" });
+    const third = result({ id: "kq_3", question: "Doanh thu theo quý" });
     const { store, container } = setup();
-    store.dispatch(sessionLoaded({ sid: "s1", results: [first, second] }));
-    store.dispatch(viewResult("kq_1"));
+    store.dispatch(sessionLoaded({ sid: "s1", results: [first, second, third] }));
+    store.dispatch(viewResult("kq_2"));
 
     const articles = await waitFor(() => {
       const values = Array.from(container.querySelectorAll<HTMLElement>(".analysis-block"));
-      expect(values).toHaveLength(2);
+      expect(values).toHaveLength(1);
       return values;
     });
-    expect(articles.map((article) => article.id)).toEqual(["block-kq_1", "block-kq_2"]);
-    expect(within(articles[0]).getByRole("button", { name: /Số đơn theo trạng thái/ }).closest(".card")).toHaveClass("selected");
-    expect(articles[0].querySelector(".encoding")).toBeInTheDocument();
-    expect(articles[1].querySelector(".encoding")).not.toBeInTheDocument();
+    expect(articles[0]).toHaveAttribute("id", "block-kq_2");
+    expect(screen.getByText("Câu 2 / 3")).toBeInTheDocument();
+    expect(articles[0].querySelector(".encoding")).not.toBeInTheDocument();
 
-    fireEvent.click(within(articles[1]).getByRole("button", { name: "Tùy chỉnh biểu đồ" }));
-    expect(articles[1].querySelector(".encoding")).toBeInTheDocument();
+    fireEvent.click(within(articles[0]).getByRole("button", { name: "Tùy chỉnh biểu đồ" }));
+    expect(articles[0].querySelector(".encoding")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Câu sau" }));
+    await waitFor(() => expect(container.querySelector(".analysis-block")).toHaveAttribute("id", "block-kq_3"));
+    expect(store.getState().app.view).toEqual({ kind: "result", id: "kq_3" });
+    expect(screen.getByText("Câu 3 / 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Câu sau" })).toBeDisabled();
+    expect(container.querySelector(".encoding")).not.toBeInTheDocument();
+  });
+
+  it("shows the newest result when no result view is selected", async () => {
+    const { store, container } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [result({ id: "kq_1" }), result({ id: "kq_2" }), result({ id: "kq_3" })] }));
+    fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
+    await waitFor(() => expect(container.querySelector(".analysis-block")).toHaveAttribute("id", "block-kq_3"));
   });
 
   it("debounces three user encoding changes and saves only the last one", async () => {
@@ -115,6 +128,7 @@ describe("DataScreen", () => {
       store.dispatch(viewResult("kq_1"));
     });
     fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tùy chỉnh biểu đồ" }));
     fireEvent.click(screen.getByRole("button", { name: "Cột ngang" }));
     fireEvent.click(screen.getByRole("button", { name: "Cột đứng" }));
     fireEvent.click(screen.getByRole("button", { name: "Chỉ bảng" }));
@@ -171,13 +185,13 @@ describe("DataScreen", () => {
     expect(screen.getByText("Lần thử 2 · repair")).toBeInTheDocument();
   });
 
-  it("loads every missing result once when IntersectionObserver is unavailable", async () => {
+  it("loads only the visible missing result once", async () => {
     const loaded = result();
     const missing = result({ id: "kq_2", question: "Kết quả chưa nạp", rows: undefined });
     const { store, onResult, rerender } = setup();
     onResult.mockResolvedValue(result({ id: "kq_2", question: "Kết quả chưa nạp" }));
     store.dispatch(sessionLoaded({ sid: "s1", results: [loaded, missing] }));
-    store.dispatch(viewResult("kq_1"));
+    store.dispatch(viewResult("kq_2"));
 
     await waitFor(() => expect(onResult).toHaveBeenCalledTimes(1));
     expect(onResult).toHaveBeenCalledWith("kq_2");
@@ -188,9 +202,11 @@ describe("DataScreen", () => {
 
   it("shows a pending question block while running and guidance for an empty session", async () => {
     const running = setup();
+    running.store.dispatch(sessionLoaded({ sid: "s1", results: [result()] }));
     running.store.dispatch(questionStarted("Doanh thu tháng này là bao nhiêu?"));
     expect(await screen.findAllByText("Doanh thu tháng này là bao nhiêu?")).toHaveLength(2);
     expect(running.container.querySelector(".analysis-pending .skeleton")).toBeInTheDocument();
+    expect(running.container.querySelector("#block-kq_1")).not.toBeInTheDocument();
     running.unmount();
 
     setup();
