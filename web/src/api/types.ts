@@ -111,6 +111,22 @@ export interface AnalysisPlan {
   tables: string[];
 }
 
+export interface SqlExplanation {
+  summary: string;
+  steps: string[];
+}
+
+export interface ChartEditResponse {
+  id: string;
+  encoding: ChartEncoding;
+  explanation: string;
+}
+
+export interface StartersResponse {
+  questions: string[];
+  cached: boolean;
+}
+
 export interface ResultRecord {
   question_type?: QuestionType;
   document?: DataDocument | null;
@@ -141,6 +157,7 @@ export interface ResultRecord {
   insight_source?: "llm" | "facts" | "";
   next_questions?: string[];
   facts?: string[];
+  explanation?: SqlExplanation;
 }
 
 export interface PreviewResponse {
