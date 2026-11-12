@@ -30,6 +30,7 @@ from viqa.executor import execute
 from viqa.explain import explain_sql
 from viqa.knowledge import BUILTIN_DIR, KnowledgeError, KnowledgeItem, KnowledgeStore
 from viqa.knowledge.fields import FieldDictionary, has_meaning
+from viqa.knowledge.vectors import connect_vectors
 from viqa.llm import LiteLLMClient, LLMClient, LLMError
 from viqa.manifest import load_manifest
 from viqa.pipeline import Pipeline
@@ -375,6 +376,7 @@ def create_app(
         )
     if knowledge is None:
         knowledge = KnowledgeStore(BUILTIN_DIR, FilePath(current.knowledge_root))
+        connect_vectors(knowledge, current)  # T26d: embeddings when available, else BM25
     store = SessionStore(
         sessions_db if sessions_db is not None else current.sessions_db,
         max_results=session_max_results,

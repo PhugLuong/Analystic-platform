@@ -12,6 +12,7 @@ from viqa.catalog import Catalog
 # T17b: the insight adds an LLM call per answer. Set before any test module builds a module-level Settings();
 # tests that need the insight pass insight=True.
 os.environ["VIQA_INSIGHT"] = "0"
+os.environ["VIQA_RETRIEVAL"] = "bm25"  # T26d: tests never load a local embedding model
 
 _DDL = """
 CREATE TABLE departments (department_id INTEGER PRIMARY KEY, department VARCHAR);

@@ -10,10 +10,18 @@ import hashlib
 import os
 import threading
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from viqa.knowledge.model import SLUG, KnowledgeError, KnowledgeItem, parse_markdown
 from viqa.knowledge.search import BM25Index, tokenize
+
+if TYPE_CHECKING:
+    from viqa.knowledge.vectors import VectorStore
+
+Mode = Literal["bm25", "vector", "hybrid"]
+MODES = ("bm25", "vector", "hybrid")
+RRF_K = 60  # reciprocal rank fusion constant (Cormack et al., 2009)
+CANDIDATES = 20  # how many items each side contributes before fusion
 
 BUILTIN_DIR = Path(__file__).parent / "builtin"
 TITLE_WEIGHT, TAG_WEIGHT = 3, 2
@@ -30,7 +38,23 @@ class KnowledgeStore:
         self._lock = threading.Lock()
         self._items: dict[str, KnowledgeItem] = {}
         self._index: dict[str, tuple[list[KnowledgeItem], BM25Index]] = {}
+        self._vectors: VectorStore | None = None
+        self.mode: Mode = "bm25"
+        self.min_sim = 0.0
+        self.hybrid_bm25 = 1.0
         self._load()
+
+    def attach_vectors(self, vectors: VectorStore, mode: Mode, min_sim: float, hybrid_bm25: float = 1.0) -> int:
+        """Use embeddings for `search` (T26d). Syncs the vector store now; returns how many items were embedded."""
+        if mode not in MODES:
+            raise ValueError(f"Chế độ truy xuất không hợp lệ: {mode}")
+        embedded = vectors.sync(self.items())
+        self._vectors, self.mode, self.min_sim, self.hybrid_bm25 = vectors, mode, min_sim, hybrid_bm25
+        return embedded
+
+    def _resync(self) -> None:
+        if self._vectors is not None:
+            self._vectors.sync(self.items())
 
     # ---- loading -------------------------------------------------------------------------
     def _read_dir(self, root: Path, source: str) -> dict[str, KnowledgeItem]:
@@ -75,10 +99,42 @@ class KnowledgeStore:
         return digest.hexdigest()
 
     def search(self, query: str, tier: str = "domain", k: int = 4, min_score: float = 1.0,
-               include_always: bool = False, relative: float = 0.0) -> list[tuple[KnowledgeItem, float]]:
-        """Top-k items by BM25. `relative` drops items scoring below that share of the best score."""
+               include_always: bool = False, relative: float = 0.0, mode: Mode | None = None,
+               ) -> list[tuple[KnowledgeItem, float]]:
+        """Top-k items for `query`.
+
+        - bm25: BM25 score; `min_score` and `relative` (share of the best score) cut weak matches.
+        - vector: cosine similarity from the vector store; items below `min_sim` are dropped.
+        - hybrid: reciprocal rank fusion of both rankings; an item is kept only when its cosine
+          reaches `min_sim` or its BM25 score reaches `hybrid_bm25` (a stricter floor than
+          `min_score`), so an unrelated question pulls in nothing.
+        Without an attached vector store every mode falls back to bm25.
+        """
+        mode = mode or self.mode
+        if k <= 0:
+            return []
+        if self._vectors is None or mode == "bm25":
+            return self._bm25(query, tier, min_score, include_always, relative)[:k]
+        dense = [(self.get(item_id), sim) for item_id, sim in self._vectors.search(query, tier, CANDIDATES)
+                 if item_id in self._items and (include_always or not self._items[item_id].always_apply)]
+        if mode == "vector":
+            return [(item, sim) for item, sim in dense if sim >= self.min_sim][:k]
+        lexical = self._bm25(query, tier, 0.0, include_always, 0.0)[:CANDIDATES]
+        passed = {item.id for item, _ in self._bm25(query, tier, max(min_score, self.hybrid_bm25), include_always,
+                                                    relative)}
+        passed |= {item.id for item, sim in dense if sim >= self.min_sim}
+        fused: dict[str, float] = {}
+        for ranking in (lexical, dense):
+            for rank, (item, _) in enumerate(ranking, start=1):
+                fused[item.id] = fused.get(item.id, 0.0) + 1.0 / (RRF_K + rank)
+        ranked = sorted(((self.get(item_id), score) for item_id, score in fused.items() if item_id in passed),
+                        key=lambda pair: (-pair[1], pair[0].id))
+        return ranked[:k]
+
+    def _bm25(self, query: str, tier: str, min_score: float, include_always: bool,
+              relative: float) -> list[tuple[KnowledgeItem, float]]:
         terms = tokenize(query)
-        if not terms or k <= 0:
+        if not terms:
             return []
         with self._lock:
             if tier not in self._index:
@@ -87,13 +143,13 @@ class KnowledgeStore:
             pool, index = self._index[tier]
         ranked = sorted(
             ((item, score) for item, score in zip(pool, index.scores(terms), strict=True)
-             if score >= min_score and (include_always or not item.always_apply)),
+             if score > 0 and score >= min_score and (include_always or not item.always_apply)),
             key=lambda pair: (-pair[1], pair[0].id),
         )
         if ranked and relative > 0:
             floor = ranked[0][1] * relative
             ranked = [pair for pair in ranked if pair[1] >= floor]
-        return ranked[:k]
+        return ranked
 
     # ---- custom items --------------------------------------------------------------------
     def _path(self, pack: str, slug: str) -> Path:
@@ -122,7 +178,8 @@ class KnowledgeStore:
             self._write(item, slug)
             self._items[item_id] = item
             self._index = {}
-            return item
+        self._resync()
+        return item
 
     def update(self, item_id: str, data: dict[str, Any]) -> KnowledgeItem:
         with self._lock:
@@ -137,7 +194,8 @@ class KnowledgeStore:
             self._write(item, item_id.split("/", 1)[1])
             self._items[item_id] = item
             self._index = {}
-            return item
+        self._resync()
+        return item
 
     def delete(self, item_id: str) -> None:
         with self._lock:
@@ -147,3 +205,4 @@ class KnowledgeStore:
             self._path(current.pack, item_id.split("/", 1)[1]).unlink(missing_ok=True)
             del self._items[item_id]
             self._index = {}
+        self._resync()

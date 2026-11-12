@@ -1,0 +1,66 @@
+# T26d: retrieval test set for general (tier A) knowledge. Written fresh by Opus for this task:
+# no question is taken from the Olist or BIRD benchmark sets. `relevant` lists the item ids a good
+# retriever should return in its top 4 (always-apply items are excluded: they are always in the prompt).
+# Styles: name = names the metric; para = paraphrase with other words; nodiac = typed without diacritics;
+# mixed = Vietnamese mixed with English terms; none = nothing in the general knowledge applies.
+questions:
+  - {id: r01, split: dev, style: name, q: "Doanh thu theo từng tháng năm ngoái", relevant: [ban_le/doanh_thu, ban_le/moc_thoi_gian_don]}
+  - {id: r02, split: test, style: para, q: "Mỗi tháng cửa hàng thu về được bao nhiêu tiền bán hàng?", relevant: [ban_le/doanh_thu, ban_le/moc_thoi_gian_don]}
+  - {id: r03, split: dev, style: name, q: "Giá trị đơn hàng trung bình của khách ở Hà Nội", relevant: [ban_le/gia_tri_don_trung_binh]}
+  - {id: r04, split: test, style: mixed, q: "AOV của từng kênh bán là bao nhiêu?", relevant: [ban_le/gia_tri_don_trung_binh]}
+  - {id: r05, split: dev, style: para, q: "Trung bình mỗi lần mua khách chi bao nhiêu cho hàng hóa?", relevant: [ban_le/gia_tri_don_trung_binh]}
+  - {id: r06, split: test, style: nodiac, q: "gia tri trung binh moi don hang theo quy", relevant: [ban_le/gia_tri_don_trung_binh]}
+  - {id: r07, split: dev, style: name, q: "Tỷ lệ khách hàng quay lại mua lần hai", relevant: [ban_le/khach_quay_lai]}
+  - {id: r08, split: test, style: para, q: "Bao nhiêu phần trăm người mua đã đặt hàng nhiều hơn một lần?", relevant: [ban_le/khach_quay_lai]}
+  - {id: r09, split: dev, style: mixed, q: "Retention rate của khách năm 2023", relevant: [ban_le/khach_quay_lai]}
+  - {id: r10, split: test, style: nodiac, q: "co bao nhieu khach mua lai", relevant: [ban_le/khach_quay_lai]}
+  - {id: r11, split: dev, style: name, q: "Tỷ lệ hủy đơn theo phương thức thanh toán", relevant: [ban_le/ty_le_huy, ban_le/thanh_toan]}
+  - {id: r12, split: test, style: para, q: "Có bao nhiêu phần trăm đơn bị khách bỏ ngang không nhận?", relevant: [ban_le/ty_le_huy]}
+  - {id: r13, split: dev, style: mixed, q: "Cancel rate tháng này so với tháng trước", relevant: [ban_le/ty_le_huy, kinh_doanh_chung/tang_truong]}
+  - {id: r14, split: test, style: name, q: "Lợi nhuận gộp của từng ngành hàng", relevant: [ban_le/loi_nhuan, ban_le/san_pham_ban_chay]}
+  - {id: r15, split: dev, style: para, q: "Bán mặt hàng nào thì lãi nhiều nhất?", relevant: [ban_le/loi_nhuan, kinh_doanh_chung/xep_hang]}
+  - {id: r16, split: test, style: mixed, q: "Profit margin trung bình theo khu vực", relevant: [ban_le/loi_nhuan, ban_le/khu_vuc]}
+  - {id: r17, split: dev, style: nodiac, q: "bien loi nhuan cua tung san pham", relevant: [ban_le/loi_nhuan]}
+  - {id: r18, split: test, style: name, q: "Top 5 sản phẩm bán chạy nhất", relevant: [ban_le/san_pham_ban_chay, kinh_doanh_chung/xep_hang]}
+  - {id: r19, split: dev, style: para, q: "Món hàng nào được mua với số lượng lớn nhất?", relevant: [ban_le/san_pham_ban_chay, ban_le/so_luong_ban]}
+  - {id: r20, split: test, style: mixed, q: "Best seller của từng category", relevant: [ban_le/san_pham_ban_chay]}
+  - {id: r21, split: dev, style: name, q: "Số lượng sản phẩm bán ra trong quý 2", relevant: [ban_le/so_luong_ban]}
+  - {id: r22, split: test, style: para, q: "Tổng cộng đã xuất bán bao nhiêu đơn vị hàng?", relevant: [ban_le/so_luong_ban]}
+  - {id: r23, split: dev, style: name, q: "Số đơn hàng mỗi ngày trong tuần", relevant: [ban_le/so_don_hang]}
+  - {id: r24, split: test, style: nodiac, q: "tong so don hang nam 2022", relevant: [ban_le/so_don_hang]}
+  - {id: r25, split: dev, style: name, q: "Thời gian giao hàng trung bình theo tỉnh", relevant: [ban_le/giao_hang, ban_le/khu_vuc]}
+  - {id: r26, split: test, style: para, q: "Hàng tới tay người mua mất mấy ngày?", relevant: [ban_le/giao_hang]}
+  - {id: r27, split: dev, style: mixed, q: "Tỷ lệ late delivery của từng hãng vận chuyển", relevant: [ban_le/giao_hang]}
+  - {id: r28, split: test, style: name, q: "Điểm đánh giá trung bình của người bán", relevant: [ban_le/danh_gia, ban_le/nguoi_ban]}
+  - {id: r29, split: dev, style: para, q: "Khách có hài lòng với sản phẩm không, chấm mấy sao?", relevant: [ban_le/danh_gia]}
+  - {id: r30, split: test, style: nodiac, q: "ty le danh gia 1 sao", relevant: [ban_le/danh_gia]}
+  - {id: r31, split: dev, style: name, q: "Doanh thu thuần sau khi trừ chiết khấu", relevant: [ban_le/doanh_thu_thuan]}
+  - {id: r32, split: test, style: mixed, q: "Net revenue theo tháng", relevant: [ban_le/doanh_thu_thuan, ban_le/moc_thoi_gian_don]}
+  - {id: r33, split: dev, style: name, q: "Tỷ lệ đơn có dùng mã khuyến mãi", relevant: [ban_le/giam_gia]}
+  - {id: r34, split: test, style: para, q: "Tổng số tiền đã bớt cho khách qua các chương trình ưu đãi", relevant: [ban_le/giam_gia]}
+  - {id: r35, split: dev, style: mixed, q: "Voucher nào được dùng nhiều nhất?", relevant: [ban_le/giam_gia, kinh_doanh_chung/xep_hang]}
+  - {id: r36, split: test, style: name, q: "Vòng quay hàng tồn kho của từng kho", relevant: [ban_le/ton_kho]}
+  - {id: r37, split: dev, style: para, q: "Còn bao nhiêu hàng nằm trong kho cuối tháng?", relevant: [ban_le/ton_kho]}
+  - {id: r38, split: test, style: mixed, q: "Inventory turnover năm 2024", relevant: [ban_le/ton_kho]}
+  - {id: r39, split: dev, style: name, q: "Phương thức thanh toán phổ biến nhất", relevant: [ban_le/thanh_toan]}
+  - {id: r40, split: test, style: para, q: "Khách thường trả tiền bằng thẻ hay chuyển khoản?", relevant: [ban_le/thanh_toan]}
+  - {id: r41, split: dev, style: name, q: "Doanh thu của từng chi nhánh", relevant: [ban_le/nguoi_ban, ban_le/doanh_thu]}
+  - {id: r42, split: test, style: para, q: "Shop nào ở Đà Nẵng bán được nhiều tiền nhất?", relevant: [ban_le/nguoi_ban, ban_le/khu_vuc]}
+  - {id: r43, split: dev, style: name, q: "Số khách hàng mới trong từng tháng", relevant: [ban_le/khach_hang]}
+  - {id: r44, split: test, style: para, q: "Có bao nhiêu người đã từng mua hàng?", relevant: [ban_le/khach_hang]}
+  - {id: r45, split: dev, style: name, q: "Tăng trưởng doanh thu so với cùng kỳ năm trước", relevant: [kinh_doanh_chung/tang_truong, ban_le/doanh_thu]}
+  - {id: r46, split: test, style: mixed, q: "Doanh số MoM có tăng không?", relevant: [kinh_doanh_chung/tang_truong]}
+  - {id: r47, split: dev, style: name, q: "Tỷ trọng doanh thu của từng danh mục", relevant: [kinh_doanh_chung/ty_trong]}
+  - {id: r48, split: test, style: para, q: "Mỗi vùng chiếm bao nhiêu phần trong tổng doanh số?", relevant: [kinh_doanh_chung/ty_trong, ban_le/khu_vuc]}
+  - {id: r49, split: dev, style: name, q: "Trung vị giá trị đơn hàng", relevant: [kinh_doanh_chung/trung_binh, ban_le/gia_tri_don_trung_binh]}
+  - {id: r50, split: test, style: name, q: "Giá bán trung bình của mỗi sản phẩm", relevant: [ban_le/gia_ban_trung_binh]}
+  - {id: r51, split: dev, style: name, q: "Số đơn đã giao thành công trong tháng 3", relevant: [ban_le/trang_thai_don, ban_le/so_don_hang]}
+  - {id: r52, split: test, style: nodiac, q: "doanh thu tu ngay 1 den ngay 15 thang 6", relevant: [kinh_doanh_chung/khoang_thoi_gian, ban_le/doanh_thu]}
+  - {id: r53, split: dev, style: none, q: "Thời tiết Hà Nội hôm nay thế nào?", relevant: []}
+  - {id: r54, split: test, style: none, q: "Viết giúp tôi một bài thơ về mùa thu", relevant: []}
+  - {id: r55, split: dev, style: none, q: "Ai là tổng thống Mỹ năm 2020?", relevant: []}
+  - {id: r56, split: test, style: none, q: "Dịch câu good morning sang tiếng Việt", relevant: []}
+  - {id: r57, split: dev, style: none, q: "Công thức nấu phở bò", relevant: []}
+  - {id: r58, split: test, style: none, q: "Giải phương trình bậc hai x^2 - 5x + 6 = 0", relevant: []}
+  - {id: r59, split: dev, style: none, q: "Kể một câu chuyện cười", relevant: []}
+  - {id: r60, split: test, style: none, q: "Hướng dẫn cài Python trên Windows", relevant: []}

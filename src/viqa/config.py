@@ -44,6 +44,12 @@ class Settings:
     insight: bool = field(default_factory=lambda: _bool_env("INSIGHT", "1"))
     knowledge_root: str = field(default_factory=lambda: _env("KNOWLEDGE_ROOT", "knowledge"))
     knowledge_top_k: int = field(default_factory=lambda: int(_env("KNOWLEDGE_TOP_K", "4")))
+    # T26d (D18): general knowledge retrieval. bm25 | vector | hybrid; vector modes need a local embedding model.
+    retrieval: str = field(default_factory=lambda: _env("RETRIEVAL", "hybrid"))
+    embed_model: str = field(default_factory=lambda: _env("EMBED_MODEL", "bge-m3"))
+    embed_dir: str = field(default_factory=lambda: _env("EMBED_DIR", "models"))
+    embed_min_sim: str = field(default_factory=lambda: _env("EMBED_MIN_SIM", ""))  # empty: the model's calibrated value
+    vectors_path: str = field(default_factory=lambda: _env("VECTORS_PATH", ""))
     llm_min_interval_s: float = field(default_factory=lambda: float(_env("LLM_MIN_INTERVAL_S", "0")))
     db_path: str = field(default_factory=lambda: _env("DB_PATH", ""))
     manifest_path: str = field(default_factory=lambda: _env("MANIFEST_PATH", "bench/retail/manifest.yaml"))
@@ -57,6 +63,10 @@ class Settings:
     cors_origins: tuple[str, ...] = field(default_factory=_origins)
 
     def __post_init__(self) -> None:
+        if self.retrieval not in {"bm25", "vector", "hybrid"}:
+            raise ValueError(f"VIQA_RETRIEVAL không hợp lệ: {self.retrieval}")
+        if not self.vectors_path:
+            object.__setattr__(self, "vectors_path", str(Path(self.knowledge_root) / "vectors.duckdb"))
         if not self.sessions_db:
             object.__setattr__(self, "sessions_db", str(Path(self.workspace_root) / "sessions.sqlite"))
         if self.json_mode not in {"json_schema", "json_object", "prompt"}:
