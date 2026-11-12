@@ -93,8 +93,9 @@ def connect_vectors(store: KnowledgeStore, settings: Settings) -> str:
     Any problem (unknown model, files not pulled, onnxruntime missing) falls back to bm25 with a
     warning, so the app keeps answering questions.
     """
-    if settings.retrieval == "bm25":
-        return "bm25"
+    if settings.retrieval in {"bm25", "all"}:
+        store.mode = settings.retrieval  # type: ignore[assignment]
+        return settings.retrieval
     try:
         embedder = OnnxEmbedder(settings.embed_model, settings.embed_dir)
         spec = MODELS[settings.embed_model]

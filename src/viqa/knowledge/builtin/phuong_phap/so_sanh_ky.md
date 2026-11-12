@@ -6,6 +6,14 @@ tags:
 - MoM
 - cùng kỳ
 - kỳ trước
+- theo tháng
+- theo quý
+- theo năm
+- xu hướng
+- biến động
+- so với tháng trước
+- so với năm trước
+- tăng trưởng
 always_apply: false
 kinds:
 - analyze

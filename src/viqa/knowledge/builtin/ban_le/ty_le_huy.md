@@ -10,4 +10,4 @@ tags:
 always_apply: false
 ---
 
-Tỷ lệ hủy (%) = số đơn hủy / tổng số đơn × 100, đếm đơn không trùng. Tỷ lệ trả hàng tính tương tự với đơn hoặc dòng hàng bị trả.
+Tỷ lệ hủy (%) = số đơn hủy / tổng số đơn × 100, đếm đơn không trùng. Đơn hủy khác đơn trả hàng (xem mục Tỷ lệ trả hàng).

@@ -64,3 +64,24 @@ questions:
   - {id: r58, split: test, style: none, q: "Giải phương trình bậc hai x^2 - 5x + 6 = 0", relevant: []}
   - {id: r59, split: dev, style: none, q: "Kể một câu chuyện cười", relevant: []}
   - {id: r60, split: test, style: none, q: "Hướng dẫn cài Python trên Windows", relevant: []}
+  # T26c (12/11): more questions typed without diacritics and questions for the seven new KPI items.
+  - {id: r61, split: dev, style: nodiac, q: "ty le huy don theo thang", relevant: [ban_le/ty_le_huy]}
+  - {id: r62, split: test, style: nodiac, q: "doanh thu thuan sau giam gia", relevant: [ban_le/doanh_thu_thuan]}
+  - {id: r63, split: dev, style: nodiac, q: "thoi gian giao hang trung binh", relevant: [ban_le/giao_hang]}
+  - {id: r64, split: test, style: nodiac, q: "phuong thuc thanh toan pho bien", relevant: [ban_le/thanh_toan]}
+  - {id: r65, split: dev, style: nodiac, q: "san pham ban chay nhat thang nay", relevant: [ban_le/san_pham_ban_chay]}
+  - {id: r66, split: test, style: nodiac, q: "so khach hang moi moi thang", relevant: [ban_le/khach_hang]}
+  - {id: r67, split: dev, style: nodiac, q: "vong quay hang ton kho", relevant: [ban_le/ton_kho]}
+  - {id: r68, split: test, style: nodiac, q: "ty trong doanh thu theo vung", relevant: [kinh_doanh_chung/ty_trong, ban_le/khu_vuc]}
+  - {id: r69, split: dev, style: name, q: "Số món trung bình trong mỗi đơn hàng", relevant: [ban_le/so_mon_moi_don]}
+  - {id: r70, split: test, style: mixed, q: "UPT của từng cửa hàng", relevant: [ban_le/so_mon_moi_don, ban_le/nguoi_ban]}
+  - {id: r71, split: dev, style: name, q: "Tỷ lệ trả hàng theo danh mục", relevant: [ban_le/ty_le_tra_hang]}
+  - {id: r72, split: test, style: para, q: "Bao nhiêu phần trăm món hàng bị khách gửi trả lại?", relevant: [ban_le/ty_le_tra_hang]}
+  - {id: r73, split: dev, style: mixed, q: "CLV trung bình của khách hàng", relevant: [ban_le/gia_tri_vong_doi]}
+  - {id: r74, split: test, style: para, q: "Một khách mang lại bao nhiêu tiền trong suốt thời gian mua hàng?", relevant: [ban_le/gia_tri_vong_doi]}
+  - {id: r75, split: dev, style: para, q: "Bao nhiêu khách đã ngừng mua hàng trong quý này?", relevant: [ban_le/ty_le_roi_bo]}
+  - {id: r76, split: test, style: mixed, q: "Churn rate theo tháng", relevant: [ban_le/ty_le_roi_bo]}
+  - {id: r77, split: dev, style: mixed, q: "Sell-through của hàng nhập tháng 9", relevant: [ban_le/ty_le_ban_het]}
+  - {id: r78, split: test, style: para, q: "Hàng nhập về đã bán được bao nhiêu phần trăm?", relevant: [ban_le/ty_le_ban_het]}
+  - {id: r79, split: dev, style: para, q: "Hàng nằm trong kho trung bình bao nhiêu ngày mới bán được?", relevant: [ban_le/so_ngay_ton_kho]}
+  - {id: r80, split: test, style: mixed, q: "GMROI của từng nhóm hàng", relevant: [ban_le/gmroi]}

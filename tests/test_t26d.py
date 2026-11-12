@@ -179,3 +179,11 @@ def test_evaluate_reports_recall_mrr_precision_and_empty_rate(store: KnowledgeSt
     assert result["empty_ok"] == 1.0
     assert 0 < result["precision"] <= 1.0  # type: ignore[operator]
     assert result["recall_by_style"] == {"name": 1.0}
+
+
+def test_all_mode_returns_every_domain_item_once(store: KnowledgeStore) -> None:
+    assert connect_vectors(store, Settings(retrieval="all")) == "all"
+    items = domain_context(store, "câu hỏi bất kỳ", k=4)
+    domain = store.items(tier="domain")
+    assert sorted(item.id for item in items) == sorted(item.id for item in domain)
+    assert len(items) == len(domain)  # always-apply items are not repeated

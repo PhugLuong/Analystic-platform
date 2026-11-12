@@ -4,7 +4,7 @@ tier: method
 tags:
 - nhận xét
 - insight
-always_apply: false
+always_apply: true
 kinds:
 - analyze
 ---
