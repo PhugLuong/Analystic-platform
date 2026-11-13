@@ -15,6 +15,7 @@ import { useAddToPage } from "../page/useAddToPage";
 import { Card } from "./Card";
 import { DataFlow } from "./DataFlow";
 import { ResultBody } from "./ResultParts";
+import { ReportView } from "./ReportView";
 import { TableView } from "./TableView";
 
 type Tab = "data" | "analysis";
@@ -89,11 +90,11 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
                 <button className="icon-button" type="button" aria-label="Câu trước" title="Câu trước" disabled={resultIndex === 0} onClick={() => dispatch(viewResult(session.results[resultIndex - 1].id))}><ChevronLeft size={16} strokeWidth={1.75} /></button>
                 <button className="icon-button" type="button" aria-label="Câu sau" title="Câu sau" disabled={resultIndex === session.results.length - 1} onClick={() => dispatch(viewResult(session.results[resultIndex + 1].id))}><ChevronRight size={16} strokeWidth={1.75} /></button>
               </nav>
-              <AnalysisBlock key={visibleRecord.id} record={visibleRecord}
+              {visibleRecord.question_type === "report" ? <ReportView key={visibleRecord.id} record={visibleRecord} sid={session.sid} /> : <AnalysisBlock key={visibleRecord.id} record={visibleRecord}
                 selected={view.kind === "result" && view.id === visibleRecord.id} encoding={encodings[visibleRecord.id] ?? initialEncoding(visibleRecord)}
                 requested={requestedResults} onResult={onResult} onSelect={(id) => dispatch(viewResult(id))}
                 pageReady={pageActions.ready} added={pageActions.added(session.sid, visibleRecord.id)} onAdd={pageActions.add}
-                onEncoding={changeEncoding} />
+                onEncoding={changeEncoding} />}
             </>}
           {!session.results.length && ask.status !== "running" && <div className="analysis-empty"><NotebookText size={32} strokeWidth={1.75} aria-hidden /><p>Chưa có câu hỏi nào. Đặt câu hỏi ở khung trợ lý bên phải.</p></div>}
         </div>}

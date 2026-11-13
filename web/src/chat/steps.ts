@@ -7,6 +7,18 @@ export interface PastStep {
 }
 
 export function pastSteps(record: ResultRecord): PastStep[] {
+  if (record.question_type === "report") {
+    const steps: PastStep[] = [];
+    if (record.plan) steps.push({ label: "Lập kế hoạch", detail: record.plan.intent, status: "done" });
+    for (const step of record.report_steps ?? []) {
+      steps.push({
+        label: step.question, detail: step.result_id,
+        status: step.status === "ok" ? "done" : step.status === "empty" ? "warning" : "error",
+      });
+    }
+    if (record.report) steps.push({ label: "Viết báo cáo", detail: `${record.report.sections.length} mục`, status: "done" });
+    return steps;
+  }
   const steps: PastStep[] = [{
     label: "Ngữ cảnh lược đồ",
     detail: `${record.tables_used.length} bảng`,
@@ -39,6 +51,7 @@ export function pastSteps(record: ResultRecord): PastStep[] {
 export function answerText(record: ResultRecord): string {
   switch (record.status) {
     case "ok":
+      if (record.question_type === "report" && record.report) return `Báo cáo "${record.report.title}": ${record.report.sections.length} mục.`;
       if (record.question_type === "describe" && record.document) {
         const issues = record.document.issues.length;
         return `Tài liệu mô tả ${record.document.tables.length} bảng: ${issues ? `${issues} vấn đề chất lượng` : "không phát hiện vấn đề chất lượng"}.`;

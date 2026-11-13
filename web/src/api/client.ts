@@ -1,4 +1,4 @@
-import type { ApplyProposalsBody, CatalogUploadResult, ChartEditResponse, HealthResponse, KnowledgeItem, NotesBody, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, SqlExplanation, StartersResponse, WorkspaceSchema, WorkspaceSummary } from "./types";
+import type { ApplyProposalsBody, CatalogUploadResult, ChartEditResponse, HealthResponse, KnowledgeItem, NotesBody, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ReportSaveBody, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, SqlExplanation, StartersResponse, WorkspaceSchema, WorkspaceSummary } from "./types";
 import type { ChartEncoding } from "../chart/chartTypes";
 
 export class ApiError extends Error {
@@ -41,6 +41,9 @@ export const api = {
   deleteSession: (sid: string) => request<void>(`/api/sessions/${encodeURIComponent(sid)}`, { method: "DELETE" }),
   results: (sid: string) => request<ResultRecord[]>(`/api/sessions/${encodeURIComponent(sid)}/results`),
   result: (sid: string, rid: string) => request<ResultRecord>(`/api/sessions/${encodeURIComponent(sid)}/results/${encodeURIComponent(rid)}`),
+  saveReport: (sid: string, rid: string, body: ReportSaveBody) => request<ResultRecord>(`/api/sessions/${encodeURIComponent(sid)}/results/${encodeURIComponent(rid)}/report`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }),
   saveEncoding: (sid: string, rid: string, encoding: ChartEncoding) => request<{ id: string; encoding: ChartEncoding }>(`/api/sessions/${encodeURIComponent(sid)}/results/${encodeURIComponent(rid)}/encoding`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ encoding }),
   }),

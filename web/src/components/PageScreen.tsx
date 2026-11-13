@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import {
-  ArrowDown, ArrowUp, Columns2, Loader2, MoreHorizontal, RectangleHorizontal,
+  ArrowDown, ArrowUp, Columns2, FileText, Loader2, MoreHorizontal, RectangleHorizontal,
   StickyNote, Trash2, X,
 } from "lucide-react";
 
 import { ApiError, api } from "../api/client";
-import type { PageCard, PageView } from "../api/types";
+import type { PageCard, PageView, ReportRequestBody } from "../api/types";
 import { buildSpec } from "../chart/buildSpec";
 import { initialEncoding } from "../chart/initialEncoding";
 import { displayValue } from "../format";
@@ -22,17 +22,22 @@ type Props = {
   onExitPresenting: () => void;
   loadError: string;
   onRetry: () => void;
+  onReport: (body: ReportRequestBody) => Promise<void> | void;
 };
 
 const clipped = (value: string, limit: number) => value.length > limit ? `${value.slice(0, limit - 1)}…` : value;
 
-export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRetry }: Props) {
+export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRetry, onReport }: Props) {
   const dispatch = useAppDispatch();
   const { page, session } = useAppSelector((state) => state.app);
   const [error, setError] = useState("");
   const [menu, setMenu] = useState("");
   const [editing, setEditing] = useState<"title" | "subtitle" | string>("");
   const [draft, setDraft] = useState("");
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportFocus, setReportFocus] = useState("");
+  const [reportExtra, setReportExtra] = useState(0);
+  const [reportCards, setReportCards] = useState<Set<string>>(new Set());
   const chartReady = useCallback(() => undefined, []);
   const shownPage = page ?? (loadError ? { title: "Page View", subtitle: "", items: [], updated_at: null } : null);
 
@@ -42,14 +47,15 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
     };
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (editing) setEditing("");
+      if (reportOpen) setReportOpen(false);
+      else if (editing) setEditing("");
       else if (menu) setMenu("");
       else if (presenting) onExitPresenting();
     };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", escape);
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", escape); };
-  }, [editing, menu, onExitPresenting, presenting]);
+  }, [editing, menu, onExitPresenting, presenting, reportOpen]);
 
   const persist = async (next: PageView) => {
     if (!page) return;
@@ -64,6 +70,20 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
   };
 
   if (!shownPage) return <main className="page-screen loading-page"><Loader2 className="spin" size={16} strokeWidth={1.75} aria-hidden />Đang tải Page View…</main>;
+
+  const eligibleCards = shownPage.items.filter((card) => card.kind !== "note" && !card.missing && card.result?.status === "ok" && card.result.question_type !== "report" && card.session_id && card.result_id);
+  const openReport = () => {
+    setReportCards(new Set(eligibleCards.map((card) => card.id)));
+    setReportFocus(""); setReportExtra(0); setReportOpen(true);
+  };
+  const submitReport = async () => {
+    if (!reportCards.size || reportCards.size > 12) return;
+    await onReport({
+      cards: eligibleCards.filter((card) => reportCards.has(card.id)).map((card) => ({ session_id: card.session_id!, result_id: card.result_id! })),
+      extra: reportExtra, focus: reportFocus.trim(),
+    });
+    setReportOpen(false);
+  };
 
   const begin = (target: "title" | "subtitle" | string, value: string) => { setEditing(target); setDraft(value); setMenu(""); };
   const finishHeading = (target: "title" | "subtitle") => {
@@ -92,8 +112,9 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
     {(loadError || error) && <div className="notice error page-error">{error || loadError}{loadError && <button type="button" onClick={onRetry}>Thử lại</button>}</div>}
     <div className="page-grid">
       <section className="page-title-card">
-        {editing === "title" ? <input autoFocus aria-label="Tiêu đề Page View" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => headingKey(event, "title")} onBlur={() => finishHeading("title")} />
+        <div className="page-title-row">{editing === "title" ? <input autoFocus aria-label="Tiêu đề Page View" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => headingKey(event, "title")} onBlur={() => finishHeading("title")} />
           : <h1 onClick={() => begin("title", shownPage.title)}>{shownPage.title}</h1>}
+          {!presenting && eligibleCards.length > 0 && <button type="button" onClick={openReport}><FileText size={16} strokeWidth={1.75} aria-hidden />Viết báo cáo</button>}</div>
         {editing === "subtitle" ? <textarea autoFocus aria-label="Mô tả Page View" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setEditing(""); }} onBlur={() => finishHeading("subtitle")} />
           : <p onClick={() => begin("subtitle", shownPage.subtitle)}>{shownPage.subtitle || "Thêm mô tả"}</p>}
       </section>
@@ -109,6 +130,14 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
       {!shownPage.items.length && <div className="page-empty"><p>Chưa có biểu đồ nào. Thêm biểu đồ từ tab Phân tích bằng nút ⊕.</p></div>}
       {!presenting && <button className="add-note" type="button" onClick={addNote}><StickyNote size={16} strokeWidth={1.75} aria-hidden />Thêm ghi chú</button>}
     </div>
+    {reportOpen && <div className="dialog-backdrop"><section className="report-dialog" role="dialog" aria-modal="true" aria-label="Viết báo cáo">
+      <div className="dialog-head"><h2>Viết báo cáo</h2><button type="button" className="icon-button" aria-label="Đóng" title="Đóng" onClick={() => setReportOpen(false)}><X size={16} strokeWidth={1.75} /></button></div>
+      <label>Trọng tâm báo cáo (tùy chọn)<textarea maxLength={500} value={reportFocus} onChange={(event) => setReportFocus(event.target.value)} /></label>
+      <fieldset><legend>Chọn kết quả</legend>{eligibleCards.map((card) => <label key={card.id} className="report-card-choice"><input type="checkbox" checked={reportCards.has(card.id)} onChange={() => setReportCards((current) => { const next = new Set(current); if (next.has(card.id)) next.delete(card.id); else next.add(card.id); return next; })} />{card.result?.question ?? card.result_id}</label>)}</fieldset>
+      {reportCards.size > 12 && <p className="field-error">Chọn tối đa 12 kết quả</p>}
+      <label>Cho trợ lý phân tích thêm<select value={reportExtra} onChange={(event) => setReportExtra(Number(event.target.value))}>{[0, 1, 2, 3].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+      <div className="dialog-actions"><button type="button" onClick={() => setReportOpen(false)}>Đóng</button><button type="button" className="primary-button" disabled={!reportCards.size || reportCards.size > 12} onClick={() => void submitReport()}><FileText size={15} strokeWidth={1.75} aria-hidden />Viết báo cáo</button></div>
+    </section></div>}
   </main>;
 }
 

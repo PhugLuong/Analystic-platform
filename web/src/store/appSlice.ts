@@ -12,7 +12,7 @@ export interface AppState {
   selectedModel: string;
   workspace: WorkspaceIdentity | null;
   session: { sid: string; sessions: SessionSummary[]; results: ResultRecord[]; records: Record<string, ResultRecord> };
-  ask: { status: "idle" | "running" | "done" | "failed"; question: string; steps: AskStep[]; error: string; stopped: boolean; retryable: boolean };
+  ask: { status: "idle" | "running" | "done" | "failed"; question: string; steps: AskStep[]; error: string; stopped: boolean; retryable: boolean; reportTotal: number };
   view: { kind: "source"; table: string } | { kind: "result"; id: string };
   preview: PreviewResponse | null;
   encodings: Record<string, ChartEncoding>;
@@ -22,7 +22,7 @@ export interface AppState {
 const initialState: AppState = {
   health: null, schema: null, models: [], selectedModel: "", workspace: null,
   session: { sid: "", sessions: [], results: [], records: {} },
-  ask: { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false },
+  ask: { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false, reportTotal: 0 },
   view: { kind: "source", table: "orders" }, preview: null, encodings: {}, page: null,
 };
 
@@ -51,7 +51,7 @@ const slice = createSlice({
     workspaceChanged(state, action: PayloadAction<WorkspaceIdentity>) {
       state.workspace = action.payload;
       state.session = { sid: "", sessions: [], results: [], records: {} };
-      state.ask = { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false };
+      state.ask = { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false, reportTotal: 0 };
       state.preview = null;
       state.encodings = {};
       state.page = null;
@@ -62,12 +62,21 @@ const slice = createSlice({
     },
     previewLoaded(state, action: PayloadAction<PreviewResponse>) { state.preview = action.payload; },
     resultLoaded(state, action: PayloadAction<ResultRecord>) { state.session.records[action.payload.id] = action.payload; },
+    resultsMerged(state, action: PayloadAction<ResultRecord[]>) {
+      state.session.results = action.payload;
+      for (const record of action.payload) {
+        const existing = state.session.records[record.id];
+        if (!existing || existing.rows === undefined) state.session.records[record.id] = record;
+      }
+      const summary = state.session.sessions.find((session) => session.id === state.session.sid);
+      if (summary) summary.result_count = action.payload.length;
+    },
     viewSource(state, action: PayloadAction<string>) { state.view = { kind: "source", table: action.payload }; },
     viewResult(state, action: PayloadAction<string>) { state.view = { kind: "result", id: action.payload }; },
     encodingChanged(state, action: PayloadAction<{ id: string; encoding: ChartEncoding }>) { state.encodings[action.payload.id] = action.payload.encoding; },
     pageLoaded(state, action: PayloadAction<PageView>) { state.page = action.payload; },
     questionStarted(state, action: PayloadAction<string>) {
-      state.ask = { status: "running", question: action.payload, steps: [], error: "", stopped: false, retryable: false };
+      state.ask = { status: "running", question: action.payload, steps: [], error: "", stopped: false, retryable: false, reportTotal: 0 };
     },
     questionStopped(state) { state.ask.status = "idle"; state.ask.stopped = true; state.ask.error = "Đã dừng"; state.ask.retryable = false; doneRunning(state.ask.steps); },
     questionFailed(state, action: PayloadAction<string>) { state.ask.status = "failed"; state.ask.error = action.payload; state.ask.retryable = true; doneRunning(state.ask.steps); },
@@ -95,6 +104,37 @@ const slice = createSlice({
         case "document":
           doneRunning(state.ask.steps);
           state.ask.steps.push({ id: "document", label: "Lập tài liệu mô tả", detail: `${(data.tables as unknown[] | undefined)?.length ?? 0} bảng · ${String(data.issues ?? 0)} vấn đề`, status: "done" });
+          break;
+        case "report_plan": {
+          doneRunning(state.ask.steps);
+          const questions = data.questions as unknown[] | undefined;
+          state.ask.reportTotal = questions?.length ?? 0;
+          const chosen = Number(data.chosen ?? 0);
+          state.ask.steps.push({
+            id: "report-plan", label: "Lập kế hoạch báo cáo",
+            detail: `${state.ask.reportTotal} phân tích${chosen > 0 ? ` · ${chosen} kết quả có sẵn` : ""}`,
+            status: "done",
+          });
+          break;
+        }
+        case "report_step": {
+          const index = Number(data.index ?? 0);
+          const id = `report-step-${index}`;
+          if (data.status === "running") {
+            doneRunning(state.ask.steps);
+            state.ask.steps.push({ id, label: `Phân tích ${index + 1}/${state.ask.reportTotal}: ${String(data.question ?? "").slice(0, 120)}`, detail: "", status: "running" });
+          } else {
+            const step = state.ask.steps.find((item) => item.id === id);
+            if (step) {
+              step.status = data.status === "ok" ? "done" : data.status === "empty" ? "warning" : "error";
+              step.detail = String(data.result_id ?? "");
+            }
+          }
+          break;
+        }
+        case "report":
+          doneRunning(state.ask.steps);
+          state.ask.steps.push({ id: "report", label: "Viết báo cáo", detail: `${String(data.sections ?? 0)} mục`, status: "done" });
           break;
         case "sql":
           doneRunning(state.ask.steps);
@@ -130,7 +170,7 @@ const slice = createSlice({
           const summary = state.session.sessions.find((session) => session.id === state.session.sid);
           if (summary) summary.result_count += 1;
           state.view = { kind: "result", id: record.id };
-          if (record.status === "ok") state.encodings[record.id] = initialEncoding(record);
+          if (record.status === "ok" && record.question_type !== "report") state.encodings[record.id] = initialEncoding(record);
           break;
         }
         case "end": state.ask.status = state.ask.error ? "failed" : "done"; break;
@@ -139,5 +179,5 @@ const slice = createSlice({
   },
 });
 
-export const { bootstrapped, modelSelected, workspaceChanged, sessionLoaded, previewLoaded, resultLoaded, viewSource, viewResult, encodingChanged, pageLoaded, questionStarted, questionStopped, questionFailed, eventReceived } = slice.actions;
+export const { bootstrapped, modelSelected, workspaceChanged, sessionLoaded, previewLoaded, resultLoaded, resultsMerged, viewSource, viewResult, encodingChanged, pageLoaded, questionStarted, questionStopped, questionFailed, eventReceived } = slice.actions;
 export const appReducer = slice.reducer;

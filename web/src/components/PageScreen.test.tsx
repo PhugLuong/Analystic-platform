@@ -26,12 +26,12 @@ const page: PageView = { title: "Báo cáo", subtitle: "Tổng quan", updated_at
   { id: "gone", kind: "table", width: 3, session_id: "s1", result_id: "kq_gone", missing: true, result: null },
 ] };
 
-function setup(value = page, presenting = false, onExitPresenting = vi.fn()) {
+function setup(value = page, presenting = false, onExitPresenting = vi.fn(), onReport = vi.fn(async () => undefined)) {
   const store = makeStore();
   store.dispatch(sessionLoaded({ sid: "s1", results: [kpi, chart], sessions: [{ id: "s1", workspace_id: "ws", title: "Phiên sáng", created_at: "", updated_at: "", result_count: 2 }] }));
   store.dispatch(pageLoaded(value));
-  const view = render(<Provider store={store}><PageScreen wid="ws" presenting={presenting} onExitPresenting={onExitPresenting} loadError="" onRetry={vi.fn()} /></Provider>);
-  return { store, onExitPresenting, ...view };
+  const view = render(<Provider store={store}><PageScreen wid="ws" presenting={presenting} onExitPresenting={onExitPresenting} loadError="" onRetry={vi.fn()} onReport={onReport} /></Provider>);
+  return { store, onExitPresenting, onReport, ...view };
 }
 
 describe("PageScreen", () => {
@@ -93,5 +93,23 @@ describe("PageScreen", () => {
     expect(screen.queryByRole("button", { name: "Thêm ghi chú" })).not.toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows report action only for result cards and submits selected cards", async () => {
+    const onReport = vi.fn(async () => undefined);
+    setup(page, false, vi.fn(), onReport);
+    fireEvent.click(screen.getByRole("button", { name: "Viết báo cáo" }));
+    const dialog = screen.getByRole("dialog", { name: "Viết báo cáo" });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Tổng doanh thu/ }));
+    fireEvent.change(within(dialog).getByLabelText("Cho trợ lý phân tích thêm"), { target: { value: "2" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Viết báo cáo" }));
+    await waitFor(() => expect(onReport).toHaveBeenCalledWith({
+      cards: [{ session_id: "s1", result_id: "kq_chart" }], extra: 2, focus: "",
+    }));
+  });
+
+  it("hides report action when the page has no usable result card", () => {
+    setup({ ...page, items: page.items.filter((item) => item.kind === "note") });
+    expect(screen.queryByRole("button", { name: "Viết báo cáo" })).not.toBeInTheDocument();
   });
 });
