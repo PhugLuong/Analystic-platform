@@ -92,3 +92,32 @@ describe("answerText", () => {
     expect(answerText(value)).toBe(expected);
   });
 });
+
+describe("report records", () => {
+  const report = record({
+    question_type: "report", rows: [], columns: [], row_count: 0, chart_spec: null,
+    report: {
+      title: "Tổng quan đơn hàng", context: "Bối cảnh", summary: ["Tăng trưởng"], summary_source: "facts",
+      sections: [{ heading: "Xu hướng", text: "Tăng", source: "facts", question: "Xu hướng?", session_id: "s1", result_id: "kq_2" }],
+      checks: [], recommendations: [], limitations: [], source: "facts", edited: false,
+    },
+    report_steps: [
+      { question: "Xu hướng?", status: "ok", result_id: "kq_2" },
+      { question: "Bất thường?", status: "error", result_id: "kq_3" },
+    ],
+  });
+
+  it("rebuilds report steps and summarizes a successful report", () => {
+    expect(pastSteps(report)).toEqual([
+      { label: "Lập kế hoạch", detail: "Tính doanh thu", status: "done" },
+      { label: "Xu hướng?", detail: "kq_2", status: "done" },
+      { label: "Bất thường?", detail: "kq_3", status: "error" },
+      { label: "Viết báo cáo", detail: "1 mục", status: "done" },
+    ]);
+    expect(answerText(report)).toBe('Báo cáo "Tổng quan đơn hàng": 1 mục.');
+  });
+
+  it("uses the stored error for a failed report", () => {
+    expect(answerText({ ...report, status: "error", error: "Không có mục nào", report: null })).toBe("Không có mục nào");
+  });
+});

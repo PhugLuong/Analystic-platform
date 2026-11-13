@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
-  ArrowUp, AtSign, Check, ChevronRight, CircleAlert, Copy, Eye, ListChecks, Loader2,
+  ArrowUp, AtSign, Check, ChevronRight, CircleAlert, Copy, Eye, FileText, ListChecks, Loader2,
   Pencil, RotateCcw, Square, SquarePlus, Table2, TableProperties as TablePlus, TriangleAlert, X,
 } from "lucide-react";
 
@@ -93,6 +93,21 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
   const [open, setOpen] = useState(false);
   const steps = pastSteps(record);
   const dangerous = record.status !== "ok" && record.status !== "empty";
+  if (record.question_type === "report") {
+    const reportSteps = record.report_steps ?? [];
+    return <article className={`chat-message report-message${selected ? " selected" : ""}`}>
+      <button type="button" className="question-bubble" data-testid="question-bubble" onClick={() => onOpen(record.id)}>{record.question}</button>
+      <button type="button" className="steps-toggle" aria-label={`Đã chạy ${reportSteps.length} phân tích`} aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <ListChecks size={14} strokeWidth={1.75} aria-hidden />Đã chạy {reportSteps.length} phân tích<ChevronRight className={open ? "open" : ""} size={14} strokeWidth={1.75} aria-hidden />
+      </button>
+      {open && <ol className="step-list report-step-list">{reportSteps.map((step) => <li key={step.result_id} className={step.status === "ok" ? "done" : step.status === "empty" ? "warning" : "error"}>
+        <button type="button" onClick={() => onOpen(step.result_id)}><span className="step-icon" aria-hidden><StepIcon status={step.status === "ok" ? "done" : step.status === "empty" ? "warning" : "error"} /></span><span><strong>{step.question}</strong><small>{step.result_id}</small></span></button>
+      </li>)}</ol>}
+      <button type="button" className={`answer-text${dangerous ? " error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>
+      {record.report?.summary.length ? <ul className="report-summary">{record.report.summary.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul> : null}
+      <div className="message-actions report-actions"><button type="button" className="open-report" onClick={() => onOpen(record.id)}><FileText size={14} strokeWidth={1.75} aria-hidden />Mở báo cáo</button></div>
+    </article>;
+  }
   return <article className={`chat-message${selected ? " selected" : ""}`}>
     <button type="button" className="question-bubble" data-testid="question-bubble" onClick={() => onOpen(record.id)}>{record.question}</button>
     <button type="button" className="steps-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
@@ -139,6 +154,8 @@ export function Assistant({ onAsk, onStop, onRetry, onResult, onOpen }: Props) {
   const parent = viewed?.status === "ok" && dismissedParent !== viewed.id ? viewed : undefined;
   const running = ask.status === "running";
   const empty = session.results.length === 0 && !running;
+  const attachedReportResults = new Set(session.results.flatMap((record) => record.question_type === "report" ? (record.report_steps ?? []).map((step) => step.result_id) : []));
+  const visibleResults = session.results.filter((record) => record.origin !== "report" || !attachedReportResults.has(record.id));
 
   useEffect(() => {
     if (!empty || !workspace || requestedStarterWorkspaces.current.has(workspace.id)) return;
@@ -182,7 +199,7 @@ export function Assistant({ onAsk, onStop, onRetry, onResult, onOpen }: Props) {
     <div className="assistant-scroll" ref={scrollArea}>
       <h2>Trợ lý</h2>
       <div className="message-list">
-        {session.results.map((record) => <ResultMessage key={record.id} record={record} selected={view.kind === "result" && view.id === record.id}
+        {visibleResults.map((record) => <ResultMessage key={record.id} record={record} selected={view.kind === "result" && view.id === record.id}
           running={running} pageReady={pageActions.ready} added={pageActions.added(session.sid, record.id)} onAsk={onAsk} onEdit={edit} onOpen={onOpen} onResult={onResult} onAdd={pageActions.add} />)}
         {running && <div className="live-message"><div className="question-bubble">{ask.question}</div><StepList steps={ask.steps} /></div>}
         {ask.stopped && <div className="notice">Đã dừng</div>}

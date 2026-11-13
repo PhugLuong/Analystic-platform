@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ResultRecord } from "../api/types";
-import { appReducer, eventReceived, questionStarted, workspaceChanged } from "./appSlice";
+import { appReducer, eventReceived, questionStarted, resultsMerged, sessionLoaded, workspaceChanged } from "./appSlice";
 
 const record = (status: ResultRecord["status"]): ResultRecord => ({
   id: "kq_1", parent_id: null, question: "Số đơn?", model_id: "fake", created_at: "", status,
@@ -97,6 +97,41 @@ describe("ask reducer", () => {
     ] } }));
 
     expect(state.ask.steps[1]).toMatchObject({ id: "knowledge", label: "Tìm tri thức", detail: "2 mục", status: "done" });
+  });
+
+  it("tracks report planning, analyses, and writing steps", () => {
+    let state = appReducer(undefined, questionStarted("Viết báo cáo"));
+    for (const [event, data] of [
+      ["report_plan", { title: "Đơn hàng", questions: ["Xu hướng?", "Bất thường?"], chosen: 1 }],
+      ["report_step", { index: 0, question: "Xu hướng đơn hàng theo tháng?", status: "running" }],
+      ["report_step", { index: 0, question: "Xu hướng đơn hàng theo tháng?", status: "ok", result_id: "kq_2" }],
+      ["report_step", { index: 1, question: "Bất thường?", status: "running" }],
+      ["report_step", { index: 1, question: "Bất thường?", status: "error", result_id: "kq_3" }],
+      ["report", { title: "Đơn hàng", sections: 1 }],
+    ] as const) state = appReducer(state, eventReceived({ event, data }));
+
+    expect(state.ask.reportTotal).toBe(2);
+    expect(state.ask.steps).toEqual([
+      { id: "report-plan", label: "Lập kế hoạch báo cáo", detail: "2 phân tích · 1 kết quả có sẵn", status: "done" },
+      { id: "report-step-0", label: "Phân tích 1/2: Xu hướng đơn hàng theo tháng?", detail: "kq_2", status: "done" },
+      { id: "report-step-1", label: "Phân tích 2/2: Bất thường?", detail: "kq_3", status: "error" },
+      { id: "report", label: "Viết báo cáo", detail: "1 mục", status: "done" },
+    ]);
+  });
+
+  it("merges server result order without replacing already loaded rows", () => {
+    const loaded = { ...record("ok"), rows: [[42]], row_count: 1 };
+    const summary = { ...loaded, rows: undefined };
+    const added = { ...record("ok"), id: "kq_2", rows: undefined };
+    let state = appReducer(undefined, sessionLoaded({
+      sid: "s1", results: [loaded], sessions: [{ id: "s1", workspace_id: "ws", title: "Phiên", created_at: "", updated_at: "", result_count: 1 }],
+    }));
+    state = appReducer(state, resultsMerged([added, summary]));
+
+    expect(state.session.results.map((item) => item.id)).toEqual(["kq_2", "kq_1"]);
+    expect(state.session.records.kq_1.rows).toEqual([[42]]);
+    expect(state.session.records.kq_2.id).toBe("kq_2");
+    expect(state.session.sessions[0].result_count).toBe(2);
   });
 
   it("marks SQL failed and keeps a blocked result card", () => {

@@ -82,6 +82,27 @@ export interface Attempt {
 
 export type ResultStatus = "ok" | "empty" | "error" | "blocked" | "out_of_scope";
 
+export type ReportSource = "llm" | "facts" | "user";
+export interface ReportSection {
+  heading: string; text: string; source: ReportSource; question: string; session_id: string; result_id: string;
+}
+export interface Report {
+  title: string; context: string; summary: string[]; summary_source: ReportSource;
+  sections: ReportSection[]; checks: string[]; recommendations: string[]; limitations: string[];
+  source: "llm" | "facts"; edited: boolean; checked?: { llm: number; facts: number; dropped: number };
+}
+export interface ReportStep { question: string; status: ResultStatus; result_id: string }
+export interface ReportSaveBody {
+  title: string; context: string; summary: string[];
+  sections: Array<Pick<ReportSection, "heading" | "text" | "session_id" | "result_id">>;
+  checks: string[]; recommendations: string[]; limitations: string[];
+}
+export interface ReportRequestBody {
+  cards: Array<{ session_id: string; result_id: string }>;
+  extra: number;
+  focus: string;
+}
+
 export type QuestionType = "describe" | "analyze" | "report" | "out_of_scope";
 
 export interface ColumnProfile {
@@ -158,6 +179,9 @@ export interface ResultRecord {
   next_questions?: string[];
   facts?: string[];
   explanation?: SqlExplanation;
+  report?: Report | null;
+  report_steps?: ReportStep[];
+  origin?: "report";
 }
 
 export interface PreviewResponse {
@@ -174,7 +198,7 @@ export interface HealthResponse {
   fake_llm: boolean;
 }
 
-export type SSEEventName = "schema" | "knowledge" | "plan" | "document" | "sql" | "repair" | "result" | "stats" | "insight" | "error" | "answer" | "end" | (string & {});
+export type SSEEventName = "schema" | "knowledge" | "plan" | "document" | "sql" | "repair" | "result" | "stats" | "insight" | "report_plan" | "report_step" | "report" | "error" | "answer" | "end" | (string & {});
 export interface SSEMessage<T = Record<string, unknown>> { event: SSEEventName; data: T }
 
 export interface Proposals {
