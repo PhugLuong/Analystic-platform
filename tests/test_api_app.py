@@ -105,6 +105,11 @@ def test_schema_preview_health_and_docs_contract(catalog, monkeypatch, tmp_path)
         paths = set(client.get("/openapi.json").json()["paths"])
         assert paths == {
             "/api/health",
+            "/api/auth/login",
+            "/api/auth/logout",
+            "/api/auth/me",
+            "/api/users",
+            "/api/users/{uid}",
             "/api/schema",
             "/api/tables/{name}/preview",
             "/api/models",

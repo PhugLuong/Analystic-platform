@@ -53,6 +53,10 @@ class Settings:
     # Off until the EA ablation says it helps; needs the knowledge switch on.
     exemplars: bool = field(default_factory=lambda: _bool_env("EXEMPLARS", "0"))
     exemplars_k: int = field(default_factory=lambda: int(_env("EXEMPLARS_K", "3")))
+    # T14a: login with two roles. Off until the web has a login screen (T14b turns the default on).
+    auth: bool = field(default_factory=lambda: _bool_env("AUTH", "0"))
+    auth_ttl_h: float = field(default_factory=lambda: float(_env("AUTH_TTL_H", "12")))
+    auth_secure: bool = field(default_factory=lambda: _bool_env("AUTH_SECURE", "0"))
     # T18a: at most this many analyses the report agent runs for one storytelling report.
     report_steps: int = field(default_factory=lambda: int(_env("REPORT_STEPS", "5")))
     embed_model: str = field(default_factory=lambda: _env("EMBED_MODEL", "bge-m3"))
