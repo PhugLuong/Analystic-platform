@@ -28,12 +28,14 @@ from viqa.config import Settings
 from viqa.contracts import Answer, ColumnRef, Event, FollowUp
 from viqa.executor import execute
 from viqa.explain import explain_sql
-from viqa.knowledge import BUILTIN_DIR, KnowledgeError, KnowledgeItem, KnowledgeStore
+from viqa.insight import Facts, compute_facts
+from viqa.knowledge import BUILTIN_DIR, KnowledgeError, KnowledgeItem, KnowledgeStore, method_context
 from viqa.knowledge.fields import FieldDictionary, has_meaning
 from viqa.knowledge.vectors import connect_vectors
 from viqa.llm import LiteLLMClient, LLMClient, LLMError
 from viqa.manifest import load_manifest
 from viqa.pipeline import Pipeline
+from viqa.report import DEFAULT_REQUEST, Finding, ReportAgent, finding_from_record
 from viqa.starters import schema_sha, suggest_starters
 from viqa.workspaces import (
     ImportLimits,
@@ -60,6 +62,56 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     model_id: str | None = None
     parent_id: str | None = Field(default=None, pattern=r"^kq_\d+$")
+
+
+MAX_REPORT_CARDS = 12
+MAX_REPORT_EXTRA = 3
+ReportLine = Annotated[str, Field(max_length=500)]
+
+
+class ReportCardRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str = Field(min_length=1, max_length=64)
+    result_id: str = Field(pattern=r"^kq_\d+$")
+
+
+class ReportRequest(BaseModel):
+    """T18a: a report written from chosen results (Page View), with up to 3 analyses the agent adds."""
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    cards: list[ReportCardRef] = Field(min_length=1, max_length=MAX_REPORT_CARDS)
+    extra: int = Field(default=0, ge=0, le=MAX_REPORT_EXTRA)
+    focus: str | None = Field(default=None, max_length=500)
+    model_id: str | None = None
+
+    @model_validator(mode="after")
+    def unique_cards(self) -> ReportRequest:
+        if len({(card.session_id, card.result_id) for card in self.cards}) != len(self.cards):
+            raise ValueError("kết quả bị chọn trùng")
+        return self
+
+
+class ReportSectionEdit(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    heading: str = Field(min_length=1, max_length=300)
+    text: str = Field(default="", max_length=3000)
+    session_id: str = Field(min_length=1, max_length=64)
+    result_id: str = Field(pattern=r"^kq_\d+$")
+
+
+class ReportEditRequest(BaseModel):
+    """The user's edit of a report: wording, order and removal of sections; never a section on a new result."""
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    title: str = Field(min_length=1, max_length=200)
+    context: str = Field(default="", max_length=2000)
+    summary: list[ReportLine] = Field(default_factory=list, max_length=8)
+    sections: list[ReportSectionEdit] = Field(default_factory=list, max_length=20)
+    checks: list[ReportLine] = Field(default_factory=list, max_length=10)
+    recommendations: list[ReportLine] = Field(default_factory=list, max_length=10)
+    limitations: list[ReportLine] = Field(default_factory=list, max_length=20)
 
 
 class SessionRequest(BaseModel):
@@ -953,6 +1005,114 @@ def create_app(
         store.save_starters(wid, sha, chosen, questions)
         return {"questions": questions, "cached": False}
 
+    def hidden(message: str, model_id: str) -> str:
+        for value in registry.sensitive_values(model_id, current):
+            message = message.replace(value, "[đã ẩn]")
+        return message[:300]
+
+    def analyzer(sid: str, workspace_id: str, question_catalog: Catalog, llm: LLMClient,
+                 model_id: str) -> Callable[[str], Finding]:
+        """T18a: one report step = one stored analysis. No insight call: the report text comes from the facts."""
+        step_settings = replace(current, insight=False)
+
+        def analyze(question: str) -> Finding:
+            step = Answer(question=question)
+            try:
+                for _ in Pipeline(question_catalog, llm, step_settings, knowledge).stream_into(step):
+                    pass
+            except Exception as error:  # noqa: BLE001 - one failed step must not stop the report
+                step.error = hidden(f"{type(error).__name__}: {error}", model_id)
+            facts = Facts()
+            if step.result is not None and step.result.rows and step.document is None and step.error is None:
+                facts = compute_facts(step.result, step.plan)
+            step.facts = facts.lines
+            record = _answer_record(step, question, model_id)
+            record["workspace_id"] = workspace_id
+            record["origin"] = "report"
+            result_id = store.add(sid, record)
+            return Finding(question=question, status=str(record["status"]), facts=facts,
+                           session_id=sid, result_id=result_id)
+
+        return analyze
+
+    def report_events(answer: Answer, fields: dict[str, object], sid: str, workspace_id: str,
+                      question_catalog: Catalog, llm: LLMClient, model_id: str, findings: list[Finding],
+                      extra: int | None) -> Iterator[str]:
+        """Runs the report agent, streams its events and leaves the report fields of the record in `fields`."""
+        methods = method_context(knowledge, "report", answer.question) if knowledge is not None and current.knowledge \
+            else []
+        agent = ReportAgent(llm, question_catalog.schema_context(), methods, current.report_steps)
+        analyze = analyzer(sid, workspace_id, question_catalog, llm, model_id)
+        for event in agent.run(answer.question, analyze, findings, extra):
+            yield _sse(event.type, event.payload)
+        answer.usage.add(agent.usage)
+        if agent.report is None or not agent.report["sections"]:
+            answer.error = agent.warning or "Không viết được báo cáo"
+        elif agent.warning:
+            answer.warnings.append(agent.warning)
+        fields.update({"question_type": "report", "report": agent.report, "report_steps": agent.steps})
+
+    @app.post("/api/sessions/{sid}/report")
+    def page_report(sid: str, request: ReportRequest) -> StreamingResponse:
+        if not store.has_session(sid):
+            raise HTTPException(status_code=404, detail="Không tìm thấy phiên")
+        if store.is_full(sid):
+            raise HTTPException(status_code=409, detail=f"Phiên đã đủ {store.max_results} kết quả, hãy tạo phiên mới")
+        workspace_id = store.workspace_of(sid)
+        findings: list[Finding] = []
+        for card in request.cards:
+            record = None
+            if store.owns_result(workspace_id, card.session_id, card.result_id):
+                record = store.get(card.session_id, card.result_id)
+            if record is None or record.get("status") != "ok" or record.get("question_type") == "report":
+                raise HTTPException(status_code=400, detail=(
+                    f"Kết quả {card.result_id} không dùng được: chỉ chọn kết quả phân tích thành công "
+                    "của không gian này"))
+            findings.append(finding_from_record(record, card.session_id))
+        llm, model_id = model_client(request.model_id)
+        question_catalog = workspaces.catalog(workspace_id)
+        question = request.focus or DEFAULT_REQUEST
+
+        def stream() -> Iterator[str]:
+            answer = Answer(question=question)
+            fields: dict[str, object] = {}
+            try:
+                yield from report_events(answer, fields, sid, workspace_id, question_catalog, llm, model_id,
+                                         findings, request.extra)
+            except Exception as error:  # noqa: BLE001 - the SSE contract converts all failures
+                answer.error = hidden(f"{type(error).__name__}: {error}", model_id)
+                yield _sse("error", {"message": answer.error, "internal": True})
+            record = _answer_record(answer, question, model_id)
+            record.update(fields)
+            record["question_type"] = "report"
+            record["workspace_id"] = workspace_id
+            result_id = store.add(sid, record)
+            record["id"] = result_id
+            yield _sse("answer", record)
+            yield _sse("end", {})
+
+        return StreamingResponse(stream(), media_type="text/event-stream")
+
+    @app.put("/api/sessions/{sid}/results/{rid}/report")
+    def edit_report(sid: str, rid: str, request: ReportEditRequest) -> dict[str, object]:
+        record = stored_result(sid, rid)
+        old = record.get("report")
+        if record.get("question_type") != "report" or not isinstance(old, dict):
+            raise HTTPException(status_code=400, detail="Kết quả này không phải báo cáo")
+        known = {(str(part.get("session_id")), str(part.get("result_id"))): part
+                 for part in old.get("sections", []) if isinstance(part, dict)}
+        sections = []
+        for part in request.sections:
+            original = known.get((part.session_id, part.result_id))
+            if original is None:
+                raise HTTPException(status_code=400, detail="Mục báo cáo trỏ tới kết quả không có trong báo cáo")
+            sections.append({**original, "heading": part.heading, "text": part.text, "source": "user"})
+        report = {**old, "title": request.title, "context": request.context, "summary": request.summary,
+                  "summary_source": "user", "sections": sections, "checks": request.checks,
+                  "recommendations": request.recommendations, "limitations": request.limitations, "edited": True}
+        store.update_fields(sid, rid, {"report": report})
+        return {**record, "report": report}
+
     @app.post("/api/sessions/{sid}/ask")
     def ask(sid: str, request: AskRequest) -> StreamingResponse:
         if not store.has_session(sid):
@@ -996,19 +1156,22 @@ def create_app(
 
         def stream() -> Iterator[str]:
             answer = Answer(question=request.question, parent_id=request.parent_id)
+            fields: dict[str, object] = {}
             try:
                 llm = llm_factory(model_id) if llm_factory else LiteLLMClient(registry.settings_for(model_id, current))
-                for event in Pipeline(question_catalog, llm, current, knowledge).stream_into(answer, follow_up):
+                pipeline = Pipeline(question_catalog, llm, current, knowledge)
+                for event in pipeline.stream_into(answer, follow_up, stop_on_report=follow_up is None):
                     converted = _event_payload(event)
                     if converted is not None:
                         yield _sse(event.type, converted)
+                if _wants_report(answer):
+                    yield from report_events(answer, fields, sid, workspace_id, question_catalog, llm, model_id,
+                                             [], None)
             except Exception as error:  # noqa: BLE001 - the SSE contract converts all failures
-                message = f"{type(error).__name__}: {error}"
-                for value in registry.sensitive_values(model_id, current):
-                    message = message.replace(value, "[đã ẩn]")
-                answer.error = message[:300]
+                answer.error = hidden(f"{type(error).__name__}: {error}", model_id)
                 yield _sse("error", {"message": answer.error, "internal": True})
             record = _answer_record(answer, request.question, model_id)
+            record.update(fields)
             record["workspace_id"] = workspace_id
             result_id = store.add(sid, record)
             record["id"] = result_id
@@ -1018,6 +1181,12 @@ def create_app(
         return StreamingResponse(stream(), media_type="text/event-stream")
 
     return app
+
+
+def _wants_report(answer: Answer) -> bool:
+    """The planner classed the question as a report and the pipeline stopped there (T18a)."""
+    return (answer.plan is not None and answer.plan.question_type == "report" and answer.sql is None
+            and answer.error is None and not answer.attempts)
 
 
 def _event_payload(event: Event) -> dict[str, object] | None:

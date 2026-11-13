@@ -11,6 +11,8 @@ from viqa.contracts import (
     ExplainOutput,
     InsightOutput,
     PlannerOutput,
+    ReportOutput,
+    ReportPlanOutput,
     SQLCandidate,
     StartersOutput,
     Usage,
@@ -60,6 +62,8 @@ WHERE o.order_status = 'delivered'"""
     "Chỉ lấy 3 dòng đầu": ["SELECT * FROM {parent} LIMIT 3"],
     "Sắp xếp tăng dần theo cột số": ["SELECT * FROM {parent} ORDER BY 2 ASC"],
 }
+REPORT_REQUEST = "Viết báo cáo về đơn hàng"
+REPORT_QUESTIONS = ["Số đơn hàng theo từng tháng năm 2018", "Giá trị trung bình của một đơn hàng đã giao"]
 
 
 def _normalize(value: str) -> str:
@@ -81,8 +85,10 @@ class ScriptedLLM:
         if schema is PlannerOutput:
             outside = matched == _normalize("Chính sách đổi trả của Olist thế nào")
             describe = matched == _normalize("Mô tả dữ liệu này")
+            report = matched is None and _normalize(REPORT_REQUEST) in content
             value = PlannerOutput(
-                question_type="out_of_scope" if outside else "describe" if describe else "analyze",
+                question_type="out_of_scope" if outside else "describe" if describe else "report" if report
+                else "analyze",
                 scope_reason="Dữ liệu không có chính sách đổi trả" if outside else "",
                 intent="" if outside else "Lập kế hoạch cho câu hỏi mẫu",
                 tables=[], metrics=[], dimensions=[], filters=[], answer_shape="other",
@@ -103,6 +109,15 @@ class ScriptedLLM:
         if schema is StartersOutput:
             starters = [question for question, script in DEFAULT_SCRIPTS.items() if script][:4]
             return cast(T, StartersOutput(questions=starters)), Usage(calls=1)
+        if schema is ReportPlanOutput:
+            return cast(T, ReportPlanOutput(title="Báo cáo đơn hàng", questions=list(REPORT_QUESTIONS))), Usage(calls=1)
+        if schema is ReportOutput:
+            # No sections and no numbers: the server then tells every finding by its computed facts.
+            value = ReportOutput(title="Báo cáo đơn hàng (chế độ giả lập)", summary=[],
+                                 context="Chế độ giả lập: nội dung lấy từ các dữ kiện đã tính.", sections=[],
+                                 checks=["Đối chiếu số đơn theo tháng với số đơn đã giao."],
+                                 recommendations=["Theo dõi giá trị đơn trung bình hằng tháng."], limitations=[])
+            return cast(T, value), Usage(calls=1)
         if schema is InsightOutput:
             # Empty insight: the pipeline then shows the computed facts, so the dev mode never invents numbers.
             value = InsightOutput(

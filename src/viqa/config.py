@@ -53,6 +53,8 @@ class Settings:
     # Off until the EA ablation says it helps; needs the knowledge switch on.
     exemplars: bool = field(default_factory=lambda: _bool_env("EXEMPLARS", "0"))
     exemplars_k: int = field(default_factory=lambda: int(_env("EXEMPLARS_K", "3")))
+    # T18a: at most this many analyses the report agent runs for one storytelling report.
+    report_steps: int = field(default_factory=lambda: int(_env("REPORT_STEPS", "5")))
     embed_model: str = field(default_factory=lambda: _env("EMBED_MODEL", "bge-m3"))
     embed_dir: str = field(default_factory=lambda: _env("EMBED_DIR", "models"))
     embed_min_sim: str = field(default_factory=lambda: _env("EMBED_MIN_SIM", ""))  # empty: the model's calibrated value

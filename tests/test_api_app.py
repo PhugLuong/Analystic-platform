@@ -115,6 +115,8 @@ def test_schema_preview_health_and_docs_contract(catalog, monkeypatch, tmp_path)
             "/api/sessions/{sid}/results/{rid}/encoding",
             "/api/sessions/{sid}/results/{rid}/chart-edit",
             "/api/sessions/{sid}/results/{rid}/explain",
+            "/api/sessions/{sid}/results/{rid}/report",
+            "/api/sessions/{sid}/report",
             "/api/workspaces/{wid}/starters",
             "/api/sessions/{sid}/ask",
             "/api/workspaces",
