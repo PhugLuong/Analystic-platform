@@ -52,7 +52,7 @@ def test_none_follow_up_preserves_all_existing_messages_byte_for_byte() -> None:
     sql_llm = FakeLLM([SQLCandidate(sql="SELECT SUM(amount) FROM sales")])
     generate_sql(sql_llm, question, schema, plan=None, follow_up=None)
     assert sql_llm.calls == [[
-        {"role": "system", "content": prompts.render("sql", schema=schema.to_prompt())},
+        {"role": "system", "content": prompts.render("sql", schema=schema.to_prompt(), examples="")},
         {"role": "user", "content": question},
     ]]
 

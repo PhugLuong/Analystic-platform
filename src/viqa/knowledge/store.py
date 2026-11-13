@@ -12,6 +12,7 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from viqa.knowledge.exemplars import ExemplarBank
 from viqa.knowledge.model import SLUG, KnowledgeError, KnowledgeItem, parse_markdown
 from viqa.knowledge.search import BM25Index, tokenize
 
@@ -26,6 +27,7 @@ RRF_K = 60  # reciprocal rank fusion constant (Cormack et al., 2009)
 CANDIDATES = 20  # how many items each side contributes before fusion
 
 BUILTIN_DIR = Path(__file__).parent / "builtin"
+SCOPE = {"domain", "method"}  # vector-store tiers this store owns
 TITLE_WEIGHT, TAG_WEIGHT = 3, 2
 
 
@@ -45,13 +47,14 @@ class KnowledgeStore:
         self.min_sim = 0.0
         self.hybrid_bm25 = 1.0
         self.budget = BUDGET_CHARS
+        self.exemplars = ExemplarBank()  # T23b: built-in, read-only
         self._load()
 
     def attach_vectors(self, vectors: VectorStore, mode: Mode, min_sim: float, hybrid_bm25: float = 1.0) -> int:
         """Use embeddings for `search` (T26d). Syncs the vector store now; returns how many items were embedded."""
         if mode not in MODES:
             raise ValueError(f"Chế độ truy xuất không hợp lệ: {mode}")
-        embedded = vectors.sync(self.items())
+        embedded = vectors.sync(self.items(), scope=SCOPE)
         self._vectors, self.mode, self.min_sim, self.hybrid_bm25 = vectors, mode, min_sim, hybrid_bm25
         return embedded
 
@@ -64,7 +67,7 @@ class KnowledgeStore:
 
     def _resync(self) -> None:
         if self._vectors is not None:
-            self._vectors.sync(self.items())
+            self._vectors.sync(self.items(), scope=SCOPE)
 
     # ---- loading -------------------------------------------------------------------------
     def _read_dir(self, root: Path, source: str) -> dict[str, KnowledgeItem]:

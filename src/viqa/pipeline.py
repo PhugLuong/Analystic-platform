@@ -13,6 +13,7 @@ from viqa.executor import execute
 from viqa.followup import FollowUpCompositionError, compose_followup
 from viqa.insight import compute_facts, write_insight
 from viqa.knowledge import KnowledgeStore, domain_context, method_context
+from viqa.knowledge.exemplars import insight_examples, sql_examples
 from viqa.knowledge.fields import FieldDictionary, fill_general
 from viqa.llm import LLMClient, LLMError
 from viqa.planner import plan_question
@@ -92,7 +93,12 @@ class Pipeline:
                 return
             # "report" runs as an analysis until the storytelling report (T18) branches here.
 
-        candidate, usage = generate_sql(self.llm, question, model_schema, answer.plan, follow_up)
+        examples = []
+        if self.knowledge is not None and self.settings.exemplars:
+            examples = self.knowledge.exemplars.search(question, self.settings.exemplars_k)
+            answer.exemplar_ids = [example.id for example in examples]
+        candidate, usage = generate_sql(self.llm, question, model_schema, answer.plan, follow_up,
+                                        sql_examples(examples))
         answer.usage.add(usage)
         sql, stage = candidate.sql, "initial"
         previous_error: str | None = None
@@ -178,7 +184,9 @@ class Pipeline:
         answer.facts = facts.lines
         yield Event(type="stats", payload={"facts": facts.lines})
         methods = method_context(self.knowledge, "analyze", answer.question) if self.knowledge is not None else []
-        insight = write_insight(self.llm, answer.question, facts, schema, methods)
+        bank = self.knowledge.exemplars if self.knowledge is not None else None
+        examples = [ex for ex in map(bank.get, answer.exemplar_ids) if ex is not None] if bank is not None else []
+        insight = write_insight(self.llm, answer.question, facts, schema, methods, insight_examples(examples))
         answer.usage.add(insight.usage)
         answer.insight, answer.insight_source = insight.text, insight.source
         answer.next_questions = insight.next_questions

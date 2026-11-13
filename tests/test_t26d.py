@@ -41,7 +41,7 @@ class StubVectors:
     def __init__(self, sims: dict[str, float]):
         self.sims = sims
 
-    def sync(self, items) -> int:  # type: ignore[no-untyped-def]
+    def sync(self, items, scope=None, text=None) -> int:  # type: ignore[no-untyped-def]
         return 0
 
     def search(self, query: str, tier: str, k: int) -> list[tuple[str, float]]:

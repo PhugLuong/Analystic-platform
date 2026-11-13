@@ -49,6 +49,10 @@ class Settings:
     # vector modes need a local embedding model.
     retrieval: str = field(default_factory=lambda: _env("RETRIEVAL", "auto"))
     knowledge_budget: int = field(default_factory=lambda: int(_env("KNOWLEDGE_BUDGET", "12000")))
+    # T23b: few-shot examples from the exemplar bank (another public dataset) in the SQL and insight prompts.
+    # Off until the EA ablation says it helps; needs the knowledge switch on.
+    exemplars: bool = field(default_factory=lambda: _bool_env("EXEMPLARS", "0"))
+    exemplars_k: int = field(default_factory=lambda: int(_env("EXEMPLARS_K", "3")))
     embed_model: str = field(default_factory=lambda: _env("EMBED_MODEL", "bge-m3"))
     embed_dir: str = field(default_factory=lambda: _env("EMBED_DIR", "models"))
     embed_min_sim: str = field(default_factory=lambda: _env("EMBED_MIN_SIM", ""))  # empty: the model's calibrated value
