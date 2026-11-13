@@ -18,8 +18,10 @@ from viqa.knowledge.search import BM25Index, tokenize
 if TYPE_CHECKING:
     from viqa.knowledge.vectors import VectorStore
 
-Mode = Literal["bm25", "vector", "hybrid", "all"]
-MODES = ("bm25", "vector", "hybrid", "all")
+Mode = Literal["bm25", "vector", "hybrid", "all", "auto"]
+MODES = ("bm25", "vector", "hybrid", "all", "auto")
+RANKED = ("bm25", "vector", "hybrid")
+BUDGET_CHARS = 12_000  # T26f: `auto` sends every item while a tier's prompt lines fit this many characters
 RRF_K = 60  # reciprocal rank fusion constant (Cormack et al., 2009)
 CANDIDATES = 20  # how many items each side contributes before fusion
 
@@ -42,6 +44,7 @@ class KnowledgeStore:
         self.mode: Mode = "bm25"
         self.min_sim = 0.0
         self.hybrid_bm25 = 1.0
+        self.budget = BUDGET_CHARS
         self._load()
 
     def attach_vectors(self, vectors: VectorStore, mode: Mode, min_sim: float, hybrid_bm25: float = 1.0) -> int:
@@ -51,6 +54,13 @@ class KnowledgeStore:
         embedded = vectors.sync(self.items())
         self._vectors, self.mode, self.min_sim, self.hybrid_bm25 = vectors, mode, min_sim, hybrid_bm25
         return embedded
+
+    def ranked_mode(self) -> Mode:
+        """The ranking behind `all`/`auto`, for callers that need the best few items (method skills)."""
+        return self.mode if self.mode in RANKED else "hybrid"
+
+    def prompt_chars(self, tier: str = "domain") -> int:
+        return sum(len(item.prompt_line()) for item in self.items(tier=tier))
 
     def _resync(self) -> None:
         if self._vectors is not None:
@@ -109,9 +119,12 @@ class KnowledgeStore:
           reaches `min_sim` or its BM25 score reaches `hybrid_bm25` (a stricter floor than
           `min_score`), so an unrelated question pulls in nothing.
         - all (T26e baseline): every item of the tier, ignoring `k` and every threshold.
+        - auto (T26f): `all` while the tier's prompt lines fit `budget` characters, else hybrid.
         Without an attached vector store, vector and hybrid fall back to bm25.
         """
         mode = mode or self.mode
+        if mode == "auto":
+            mode = "all" if self.prompt_chars(tier) <= self.budget else "hybrid"
         if mode == "all":
             return [(item, 1.0) for item in self.items(tier=tier) if include_always or not item.always_apply]
         if k <= 0:
