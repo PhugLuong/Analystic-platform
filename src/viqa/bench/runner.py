@@ -53,6 +53,8 @@ class CaseRecord(BaseModel):
     gold_columns: list[str] | None = None
     pred_columns: list[str] | None = None
     schema_link_error: bool | None = None
+    knowledge_ids: list[str] = Field(default_factory=list)
+    exemplar_ids: list[str] = Field(default_factory=list)
     usage: Usage = Field(default_factory=Usage)
     latency_ms: float = 0.0
     run_attempt: int = 1
@@ -144,6 +146,8 @@ def _record(
         gold_columns=gold_columns,
         pred_columns=pred_columns,
         schema_link_error=schema_link_error(case.gold_sql, pred_sql),
+        knowledge_ids=list(answer.knowledge_ids),
+        exemplar_ids=list(answer.exemplar_ids),
         usage=answer.usage,
         latency_ms=answer.timings_ms.get("total", 0.0),
         run_attempt=run_attempt,
@@ -203,7 +207,7 @@ def run_benchmark(
             old_meta = json.loads(meta_path.read_text(encoding="utf-8"))
             for key in (
                 "model", "cases_sha256", "prompt_sha256", "manifest_sha256", "schema_prompt_sha256",
-                "planner", "shape_check", "knowledge", "knowledge_sha256", "split",
+                "planner", "shape_check", "knowledge", "knowledge_sha256", "exemplars", "split",
             ):
                 if old_meta.get(key) != meta.get(key):
                     raise ValueError(f"meta không khớp trường {key}")

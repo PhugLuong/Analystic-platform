@@ -8,7 +8,7 @@ Các bảng và cột của dữ liệu:
 
 Phương pháp phân tích nên theo (chỉ để chọn cách viết nhận xét và hướng câu hỏi tiếp; không lấy con số từ phần này):
 {methods}
-
+{examples}
 Yêu cầu cho insight:
 - 2 đến 3 câu, trả lời thẳng câu hỏi trước, rồi nêu điểm đáng chú ý nhất.
 - Chỉ dùng các con số có trong dữ kiện và chép đúng như dữ kiện đã viết (giữ dấu chấm, dấu phẩy). Không tự tính thêm số mới, không làm tròn khác đi.

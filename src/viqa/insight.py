@@ -158,11 +158,11 @@ class Insight:
 
 
 def write_insight(llm: LLMClient, question: str, facts: Facts, schema: SchemaContext,
-                  methods: list[KnowledgeItem] | None = None) -> Insight:
+                  methods: list[KnowledgeItem] | None = None, examples: str = "") -> Insight:
     fallback = " ".join(facts.lines[:FALLBACK_FACTS])
     numbered = "\n".join(f"{index}. {line}" for index, line in enumerate(facts.lines, start=1))
     guide = "\n".join(f"- {item.prompt_line()}" for item in methods or []) or "- (không có)"
-    system = prompts.render("insight", facts=numbered, tables=_tables(schema), methods=guide)
+    system = prompts.render("insight", facts=numbered, tables=_tables(schema), methods=guide, examples=examples)
     try:
         output, usage = llm.complete(
             [{"role": "system", "content": system}, {"role": "user", "content": question}], InsightOutput,

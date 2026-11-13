@@ -228,6 +228,8 @@ def main(argv: list[str] | None = None) -> int:
             meta["knowledge"] = settings.knowledge
             meta["knowledge_sha256"] = knowledge.version() if knowledge is not None else None
             meta["retrieval"] = retrieval
+            meta["exemplars"] = (knowledge.exemplars.version()
+                                 if knowledge is not None and settings.exemplars else None)
             meta["embed_model"] = settings.embed_model if retrieval in {"vector", "hybrid", "auto"} else None
             if knowledge is not None and retrieval == "auto":  # T26f: record which side of the budget the run was on
                 meta["knowledge_chars"] = knowledge.prompt_chars()

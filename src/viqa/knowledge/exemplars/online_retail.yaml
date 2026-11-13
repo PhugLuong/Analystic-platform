@@ -1,0 +1,901 @@
+dataset: online_retail_ii
+title: Online Retail II (UCI Machine Learning Repository)
+source: https://archive.ics.uci.edu/dataset/502/online+retail+ii
+license: CC BY 4.0
+attribution: Chen, D. (2012). Online Retail II [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5CG6D.
+  Đã làm sạch và tách thành 3 bảng (bench/exemplars/build.py).
+accessed: '2026-11-13'
+schema: |
+  invoices(invoice_no, invoice_date TIMESTAMP, customer_id có thể rỗng, country, invoice_type: 'sale' | 'cancellation' | 'adjustment')
+  invoice_lines(invoice_no → invoices, stock_code → products, quantity (âm ở đơn hủy), unit_price)
+  products(stock_code, description, is_merchandise: false với bưu phí, phí, giảm giá, mẫu)
+  Tiền tệ: bảng Anh. Doanh thu = quantity * unit_price trên đơn 'sale', chỉ hàng is_merchandise.
+exemplars:
+- id: e01
+  question: Tổng doanh thu bán hàng năm 2011 là bao nhiêu?
+  patterns:
+  - mot_con_so
+  - khoang_thoi_gian
+  - doanh_thu
+  chart: kpi
+  sql: |
+    SELECT SUM(l.quantity * l.unit_price) AS doanh_thu
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise
+      AND i.invoice_date >= TIMESTAMP '2011-01-01' AND i.invoice_date < TIMESTAMP '2012-01-01'
+  insight: Năm 2011 cửa hàng thu 9.493.501,29 bảng từ bán hàng hóa, chưa trừ đơn hủy. Nên kiểm tra dữ liệu đã đủ
+    đến cuối năm chưa trước khi so với năm trước.
+- id: e02
+  question: Doanh thu từng tháng trong năm 2010 biến động thế nào?
+  patterns:
+  - xu_huong
+  - theo_thang
+  - doanh_thu
+  chart: line
+  sql: |
+    SELECT date_trunc('month', i.invoice_date) AS thang, SUM(l.quantity * l.unit_price) AS doanh_thu
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise
+      AND i.invoice_date >= TIMESTAMP '2010-01-01' AND i.invoice_date < TIMESTAMP '2011-01-01'
+    GROUP BY 1
+    ORDER BY 1
+  insight: Doanh thu năm 2010 dao động từ 539.744,68 đến 764.333,85 bảng mỗi tháng cho đến tháng 8, rồi tăng mạnh
+    từ tháng 9 và đạt đỉnh 1.435.680,12 bảng vào tháng 11. Tháng 12 giảm còn 777.931,77 bảng.
+- id: e03
+  question: Giá trị trung bình mỗi đơn hàng năm 2011 là bao nhiêu?
+  patterns:
+  - trung_binh_theo_don
+  - gom_truoc_roi_tinh
+  - aov
+  chart: kpi
+  sql: |
+    WITH don AS (
+      SELECT i.invoice_no, SUM(l.quantity * l.unit_price) AS gia_tri
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.is_merchandise
+        AND i.invoice_date >= TIMESTAMP '2011-01-01' AND i.invoice_date < TIMESTAMP '2012-01-01'
+      GROUP BY i.invoice_no)
+    SELECT AVG(gia_tri) AS gia_tri_trung_binh, median(gia_tri) AS trung_vi, COUNT(*) AS so_don
+    FROM don
+  insight: Mỗi đơn năm 2011 trung bình 470,39 bảng, nhưng trung vị chỉ 273,39 bảng, tức một số ít đơn rất lớn kéo
+    trung bình lên. Khi nói về một đơn điển hình nên dùng trung vị.
+- id: e04
+  question: Trung bình mỗi đơn hàng có bao nhiêu món?
+  patterns:
+  - ty_so
+  - upt
+  - dem_khong_trung
+  chart: kpi
+  sql: |
+    SELECT SUM(l.quantity) * 1.0 / COUNT(DISTINCT l.invoice_no) AS so_mon_moi_don
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise
+  insight: Mỗi đơn trung bình có 243,61 món, cao hơn nhiều so với một đơn bán lẻ thông thường. Nên tách đơn sỉ và
+    đơn lẻ trước khi so chỉ số này với ngành.
+- id: e05
+  question: Năm 2011 có bao nhiêu khách hàng đã mua hàng?
+  patterns:
+  - dem_khong_trung
+  - khach_hang
+  - khoang_thoi_gian
+  chart: kpi
+  sql: |
+    SELECT COUNT(DISTINCT customer_id) AS so_khach
+    FROM invoices
+    WHERE invoice_type = 'sale' AND customer_id IS NOT NULL
+      AND invoice_date >= TIMESTAMP '2011-01-01' AND invoice_date < TIMESTAMP '2012-01-01'
+  insight: Có 4.220 khách hàng có mã đã mua trong năm 2011. Con số chưa gồm các đơn không ghi mã khách, nên số người
+    mua thực tế có thể cao hơn.
+- id: e06
+  question: 10 sản phẩm mang lại doanh thu cao nhất năm 2011 là những sản phẩm nào?
+  patterns:
+  - top_n
+  - xep_hang
+  - san_pham
+  chart: bar
+  sql: |
+    SELECT p.description AS san_pham, SUM(l.quantity * l.unit_price) AS doanh_thu
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise
+      AND i.invoice_date >= TIMESTAMP '2011-01-01' AND i.invoice_date < TIMESTAMP '2012-01-01'
+    GROUP BY p.stock_code, p.description
+    ORDER BY doanh_thu DESC
+    LIMIT 10
+  insight: PAPER CRAFT , LITTLE BIRDIE đứng đầu với 168.469,6 bảng, tiếp theo là REGENCY CAKESTAND 3 TIER với 146.614,78
+    bảng. Nên đối chiếu với các đơn hủy trước khi kết luận, vì một đơn lớn bị hủy có thể đẩy một sản phẩm lên đầu
+    bảng.
+- id: e07
+  question: Ngoài nước Anh, 5 quốc gia nào mua nhiều nhất tính theo doanh thu?
+  patterns:
+  - top_n
+  - loc_gia_tri
+  - khu_vuc
+  chart: bar
+  sql: |
+    SELECT i.country AS quoc_gia, SUM(l.quantity * l.unit_price) AS doanh_thu
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise AND i.country <> 'United Kingdom'
+    GROUP BY i.country
+    ORDER BY doanh_thu DESC
+    LIMIT 5
+  insight: Ngoài Anh, EIRE dẫn đầu với 623.795,85 bảng, sau đó là Netherlands với 549.775,06 bảng và Germany với
+    383.847,67 bảng. Australia đứng thứ năm với 167.867,51 bảng, cách khá xa nhóm dẫn đầu.
+- id: e08
+  question: Mỗi quốc gia chiếm bao nhiêu phần trăm tổng doanh thu?
+  patterns:
+  - ty_trong
+  - phan_tram
+  - khu_vuc
+  chart: bar
+  sql: |
+    SELECT i.country AS quoc_gia, SUM(l.quantity * l.unit_price) AS doanh_thu,
+           ROUND(100.0 * SUM(l.quantity * l.unit_price) / SUM(SUM(l.quantity * l.unit_price)) OVER (), 2) AS ty_trong_pct
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise
+    GROUP BY i.country
+    ORDER BY doanh_thu DESC
+  insight: Anh chiếm 85,56% doanh thu, trong khi nước đứng thứ hai là EIRE chỉ chiếm 3,17%. Kết quả kinh doanh phụ
+    thuộc gần như hoàn toàn vào thị trường trong nước.
+- id: e09
+  question: Cần ít nhất bao nhiêu sản phẩm bán chạy nhất để chiếm 80% doanh thu?
+  patterns:
+  - pareto
+  - luy_ke
+  - ty_trong
+  chart: kpi
+  sql: |
+    WITH sp AS (
+      SELECT l.stock_code, SUM(l.quantity * l.unit_price) AS doanh_thu
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.is_merchandise
+      GROUP BY l.stock_code),
+    luy_ke AS (
+      SELECT stock_code,
+             SUM(doanh_thu) OVER (ORDER BY doanh_thu DESC, stock_code) / SUM(doanh_thu) OVER () AS ty_le_luy_ke,
+             ROW_NUMBER() OVER (ORDER BY doanh_thu DESC, stock_code) AS hang
+      FROM sp)
+    SELECT MIN(hang) AS so_san_pham, (SELECT COUNT(*) FROM sp) AS tong_san_pham
+    FROM luy_ke
+    WHERE ty_le_luy_ke >= 0.8
+  insight: Chỉ 1.041 trên 5.273 sản phẩm đã tạo ra 80% doanh thu, đúng dạng phân bố Pareto. Nhóm sản phẩm này nên
+    được ưu tiên về tồn kho và theo dõi riêng.
+- id: e10
+  question: Tỷ lệ đơn bị hủy ở các quốc gia có từ 100 đơn trở lên là bao nhiêu?
+  patterns:
+  - ty_le
+  - huy_don
+  - having
+  - khu_vuc
+  chart: bar
+  sql: |
+    SELECT country AS quoc_gia, COUNT(*) AS so_don,
+           ROUND(100.0 * COUNT(*) FILTER (WHERE invoice_type = 'cancellation') / COUNT(*), 2) AS ty_le_huy_pct
+    FROM invoices
+    WHERE invoice_type IN ('sale', 'cancellation')
+    GROUP BY country
+    HAVING COUNT(*) >= 100
+    ORDER BY ty_le_huy_pct DESC
+  insight: Germany có tỷ lệ hủy cao nhất, 27,95% trên 1.095 đơn; Anh ở mức 14,9% và Netherlands thấp nhất với 8,4%.
+    Nên xem các đơn hủy ở Đức tập trung vào sản phẩm hay khách hàng nào.
+- id: e11
+  question: Những sản phẩm nào bị hủy nhiều nhất về số lượng?
+  patterns:
+  - top_n
+  - huy_don
+  - san_pham
+  chart: bar
+  sql: |
+    SELECT p.description AS san_pham, -SUM(l.quantity) AS so_luong_huy
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'cancellation' AND p.is_merchandise
+    GROUP BY p.stock_code, p.description
+    ORDER BY so_luong_huy DESC
+    LIMIT 10
+  insight: Hai sản phẩm bị hủy vượt trội là PAPER CRAFT , LITTLE BIRDIE với 80.995 cái và MEDIUM CERAMIC TOP STORAGE
+    JAR với 74.494 cái, trong khi sản phẩm thứ ba chỉ 9.381 cái. Nên kiểm tra theo từng hóa đơn xem đây có phải
+    vài đơn lớn bị hủy hay không trước khi kết luận về sản phẩm.
+- id: e12
+  question: Doanh thu tháng 11/2011 tăng bao nhiêu phần trăm so với tháng 11/2010?
+  patterns:
+  - so_cung_ky
+  - hai_khoang_co_dinh
+  - tang_truong
+  chart: kpi
+  sql: |
+    WITH t AS (
+      SELECT SUM(l.quantity * l.unit_price) FILTER (WHERE i.invoice_date >= TIMESTAMP '2010-11-01'
+                                                      AND i.invoice_date < TIMESTAMP '2010-12-01') AS thang_11_2010,
+             SUM(l.quantity * l.unit_price) FILTER (WHERE i.invoice_date >= TIMESTAMP '2011-11-01'
+                                                      AND i.invoice_date < TIMESTAMP '2011-12-01') AS thang_11_2011
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.is_merchandise)
+    SELECT thang_11_2010, thang_11_2011,
+           ROUND(100.0 * (thang_11_2011 - thang_11_2010) / NULLIF(thang_11_2010, 0), 2) AS tang_truong_pct
+    FROM t
+  insight: Doanh thu tháng 11/2011 đạt 1.457.745,53 bảng, chỉ tăng 1,54% so với 1.435.680,12 bảng của tháng 11/2010.
+    Mùa cao điểm năm sau gần như giữ nguyên quy mô.
+- id: e13
+  question: Doanh thu mỗi tháng năm 2011 thay đổi bao nhiêu phần trăm so với tháng trước?
+  patterns:
+  - tang_truong
+  - theo_thang
+  - lag_sau_khi_gom
+  chart: line
+  sql: |
+    WITH thang AS (
+      SELECT date_trunc('month', i.invoice_date) AS thang, SUM(l.quantity * l.unit_price) AS doanh_thu
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.is_merchandise
+        AND i.invoice_date >= TIMESTAMP '2010-12-01' AND i.invoice_date < TIMESTAMP '2012-01-01'
+      GROUP BY 1),
+    so_sanh AS (
+      SELECT thang, doanh_thu,
+             ROUND(100.0 * (doanh_thu - LAG(doanh_thu) OVER (ORDER BY thang))
+                   / NULLIF(LAG(doanh_thu) OVER (ORDER BY thang), 0), 2) AS so_voi_thang_truoc_pct
+      FROM thang)
+    SELECT thang, doanh_thu, so_voi_thang_truoc_pct
+    FROM so_sanh
+    WHERE thang >= TIMESTAMP '2011-01-01'
+    ORDER BY thang
+  insight: Doanh thu tăng liên tiếp ba tháng cuối mùa, với 42,03% ở tháng 9, 7,39% ở tháng 10 và 31,72% ở tháng
+    11. Nửa đầu năm dao động mạnh, từ giảm 25,32% đến tăng 43,58%. Tháng 12 giảm 57,78%, cần kiểm tra tháng này
+    đã đủ dữ liệu chưa.
+- id: e14
+  question: Khách đặt hàng nhiều nhất vào ngày nào trong tuần?
+  patterns:
+  - phan_phoi
+  - ngay_trong_tuan
+  - so_don
+  chart: bar
+  sql: |
+    SELECT dayname(invoice_date) AS thu, isodow(invoice_date) AS thu_tu, COUNT(*) AS so_don
+    FROM invoices
+    WHERE invoice_type = 'sale'
+    GROUP BY 1, 2
+    ORDER BY thu_tu
+  insight: Thứ Năm có nhiều đơn nhất với 9.312 đơn, còn thứ Hai và thứ Sáu ít hơn với 7.253 và 7.228 đơn. Thứ Bảy
+    gần như không có đơn (32 đơn), cần lưu ý khi tính trung bình theo ngày.
+- id: e15
+  question: Đơn hàng tập trung vào những giờ nào trong ngày?
+  patterns:
+  - phan_phoi
+  - gio_trong_ngay
+  - so_don
+  chart: bar
+  sql: |
+    SELECT hour(invoice_date) AS gio, COUNT(*) AS so_don
+    FROM invoices
+    WHERE invoice_type = 'sale'
+    GROUP BY 1
+    ORDER BY 1
+  insight: Đơn tập trung vào giữa ngày, cao nhất lúc 12 giờ với 7.054 đơn. Buổi tối số đơn giảm mạnh, chỉ còn 353
+    đơn lúc 19 giờ.
+- id: e16
+  question: Doanh thu tuần từ 28/11 đến hết 04/12/2011 là bao nhiêu?
+  patterns:
+  - khoang_thoi_gian
+  - nua_mo
+  - doanh_thu
+  chart: kpi
+  sql: |
+    SELECT SUM(l.quantity * l.unit_price) AS doanh_thu
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise
+      AND i.invoice_date >= TIMESTAMP '2011-11-28' AND i.invoice_date < TIMESTAMP '2011-12-05'
+  insight: Doanh thu tuần từ 28/11 đến hết 04/12/2011 đạt 310.353,86 bảng. Muốn biết mức này cao hay thấp, nên đặt
+    cạnh cùng tuần năm trước.
+- id: e17
+  question: Ngày 07/12/2010 có bao nhiêu đơn hàng?
+  patterns:
+  - mot_ngay
+  - ep_kieu_ngay
+  - so_don
+  chart: kpi
+  sql: |
+    SELECT COUNT(*) AS so_don
+    FROM invoices
+    WHERE invoice_type = 'sale' AND CAST(invoice_date AS DATE) = DATE '2010-12-07'
+  insight: Ngày 07/12/2010 có 93 đơn bán hàng. Muốn biết ngày này cao hay thấp, nên so với số đơn trung bình mỗi
+    ngày của cùng tháng.
+- id: e18
+  question: Doanh thu quý 3 năm 2011 là bao nhiêu?
+  patterns:
+  - quy
+  - khoang_thoi_gian
+  - doanh_thu
+  chart: kpi
+  sql: |
+    SELECT SUM(l.quantity * l.unit_price) AS doanh_thu
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise
+      AND i.invoice_date >= TIMESTAMP '2011-07-01' AND i.invoice_date < TIMESTAMP '2011-10-01'
+  insight: Quý 3 năm 2011 đạt 2.445.353,27 bảng. Nên xem doanh thu từng tháng trong quý để biết tháng nào đóng góp
+    nhiều nhất.
+- id: e19
+  question: Bao nhiêu phần trăm khách hàng đã mua từ hai lần trở lên?
+  patterns:
+  - khach_quay_lai
+  - ty_le
+  - gom_truoc_roi_tinh
+  chart: kpi
+  sql: |
+    WITH kh AS (
+      SELECT customer_id, COUNT(*) AS so_don
+      FROM invoices
+      WHERE invoice_type = 'sale' AND customer_id IS NOT NULL
+      GROUP BY customer_id)
+    SELECT COUNT(*) AS so_khach, COUNT(*) FILTER (WHERE so_don >= 2) AS khach_quay_lai,
+           ROUND(100.0 * COUNT(*) FILTER (WHERE so_don >= 2) / COUNT(*), 2) AS ty_le_quay_lai_pct
+    FROM kh
+  insight: Có 4.255 trên 5.881 khách đã mua từ hai lần trở lên, tức 72,35%. Tỷ lệ quay lại cao như vậy cho thấy
+    cửa hàng giữ khách tốt.
+- id: e20
+  question: Mỗi tháng năm 2011 có bao nhiêu khách hàng mới?
+  patterns:
+  - khach_moi
+  - lan_mua_dau
+  - theo_thang
+  chart: bar
+  sql: |
+    WITH dau AS (
+      SELECT customer_id, MIN(invoice_date) AS lan_dau
+      FROM invoices
+      WHERE invoice_type = 'sale' AND customer_id IS NOT NULL
+      GROUP BY customer_id)
+    SELECT date_trunc('month', lan_dau) AS thang, COUNT(*) AS khach_moi
+    FROM dau
+    WHERE lan_dau >= TIMESTAMP '2011-01-01' AND lan_dau < TIMESTAMP '2012-01-01'
+    GROUP BY 1
+    ORDER BY 1
+  insight: Khách mới tăng mạnh vào cuối năm, với 189 khách tháng 9, 221 khách tháng 10 và 192 khách tháng 11, trong
+    khi các tháng giữa năm chỉ quanh 102–111 khách. Tháng 12 chỉ có 28 khách, cần kiểm tra tháng này đã đủ dữ liệu
+    chưa.
+- id: e21
+  question: Khách mua lần đầu trong tháng 12/2010 còn quay lại mua ở các tháng sau với tỷ lệ bao nhiêu?
+  patterns:
+  - cohort
+  - giu_chan
+  - theo_thang
+  chart: line
+  sql: |
+    WITH dau AS (
+      SELECT customer_id, MIN(invoice_date) AS lan_dau
+      FROM invoices
+      WHERE invoice_type = 'sale' AND customer_id IS NOT NULL
+      GROUP BY customer_id),
+    nhom AS (
+      SELECT customer_id FROM dau
+      WHERE lan_dau >= TIMESTAMP '2010-12-01' AND lan_dau < TIMESTAMP '2011-01-01'),
+    hoat_dong AS (
+      SELECT DISTINCT i.customer_id, date_trunc('month', i.invoice_date) AS thang
+      FROM invoices i JOIN nhom n ON n.customer_id = i.customer_id
+      WHERE i.invoice_type = 'sale')
+    SELECT thang, COUNT(*) AS so_khach,
+           ROUND(100.0 * COUNT(*) / (SELECT COUNT(*) FROM nhom), 2) AS ty_le_con_mua_pct
+    FROM hoat_dong
+    GROUP BY thang
+    ORDER BY thang
+  insight: Trong 76 khách mua lần đầu tháng 12/2010, mỗi tháng sau chỉ 2,63–11,84% quay lại mua; riêng tháng 11/2011
+    lên 19,74%. Nhóm này khá nhỏ, nên xem thêm các nhóm tháng khác trước khi kết luận về khả năng giữ chân khách.
+- id: e22
+  question: 10 khách hàng chi tiêu nhiều nhất là ai, họ mua bao nhiêu đơn và lần gần nhất khi nào?
+  patterns:
+  - rfm
+  - top_n
+  - khach_hang
+  chart: table
+  sql: |
+    SELECT i.customer_id AS khach_hang, SUM(l.quantity * l.unit_price) AS tong_chi_tieu,
+           COUNT(DISTINCT i.invoice_no) AS so_don, MAX(i.invoice_date) AS lan_mua_gan_nhat
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise AND i.customer_id IS NOT NULL
+    GROUP BY i.customer_id
+    ORDER BY tong_chi_tieu DESC
+    LIMIT 10
+  insight: Khách 18102 chi tiêu nhiều nhất với 580.987,04 bảng qua 145 đơn, tiếp theo là khách 14646 với 526.751,52
+    bảng. Khách 16446 lọt vào nhóm này chỉ với 2 đơn (168.472,5 bảng), nên kiểm tra xem có đơn nào bị hủy không.
+- id: e23
+  question: Trung bình mỗi khách hàng đã mang lại bao nhiêu doanh thu trong cả giai đoạn?
+  patterns:
+  - clv
+  - trung_binh_theo_khach
+  - gom_truoc_roi_tinh
+  chart: kpi
+  sql: |
+    WITH kh AS (
+      SELECT i.customer_id, SUM(l.quantity * l.unit_price) AS doanh_thu
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.is_merchandise AND i.customer_id IS NOT NULL
+      GROUP BY i.customer_id)
+    SELECT AVG(doanh_thu) AS doanh_thu_trung_binh, median(doanh_thu) AS trung_vi, COUNT(*) AS so_khach
+    FROM kh
+  insight: Mỗi khách mang lại trung bình 2.925,84 bảng, nhưng trung vị chỉ 860,12 bảng, tức một nhóm nhỏ khách chi
+    tiêu rất lớn kéo trung bình lên. Giá trị vòng đời nên được tính riêng theo từng phân khúc khách.
+- id: e24
+  question: Bao nhiêu phần trăm khách mua năm 2010 không quay lại mua trong năm 2011?
+  patterns:
+  - roi_bo
+  - so_sanh_hai_nam
+  - khach_hang
+  chart: kpi
+  sql: |
+    WITH nam_2010 AS (
+      SELECT DISTINCT customer_id FROM invoices
+      WHERE invoice_type = 'sale' AND customer_id IS NOT NULL
+        AND invoice_date >= TIMESTAMP '2010-01-01' AND invoice_date < TIMESTAMP '2011-01-01'),
+    nam_2011 AS (
+      SELECT DISTINCT customer_id FROM invoices
+      WHERE invoice_type = 'sale' AND customer_id IS NOT NULL
+        AND invoice_date >= TIMESTAMP '2011-01-01' AND invoice_date < TIMESTAMP '2012-01-01')
+    SELECT COUNT(*) AS khach_2010,
+           COUNT(*) FILTER (WHERE customer_id NOT IN (SELECT customer_id FROM nam_2011)) AS khong_quay_lai,
+           ROUND(100.0 * COUNT(*) FILTER (WHERE customer_id NOT IN (SELECT customer_id FROM nam_2011))
+                 / COUNT(*), 2) AS ty_le_roi_bo_pct
+    FROM nam_2010
+  insight: Trong 4.233 khách mua năm 2010 có 1.572 khách không mua lại trong năm 2011, tức tỷ lệ rời bỏ 37,14%.
+    Nếu dữ liệu năm 2011 chưa đủ đến cuối năm thì tỷ lệ thực tế có thể thấp hơn.
+- id: e25
+  question: Ở mỗi quốc gia, sản phẩm nào bán được nhiều nhất về số lượng?
+  patterns:
+  - xep_hang_trong_nhom
+  - row_number
+  - khu_vuc
+  chart: table
+  sql: |
+    WITH sl AS (
+      SELECT i.country, p.description, SUM(l.quantity) AS so_luong
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.is_merchandise
+      GROUP BY i.country, p.stock_code, p.description),
+    hang AS (
+      SELECT *, ROW_NUMBER() OVER (PARTITION BY country ORDER BY so_luong DESC, description) AS hang
+      FROM sl)
+    SELECT country AS quoc_gia, description AS san_pham, so_luong
+    FROM hang
+    WHERE hang = 1
+    ORDER BY so_luong DESC
+  insight: Ở United Kingdom, WORLD WAR 2 GLIDERS ASSTD DESIGNS bán nhiều nhất với 97.705 cái. Sản phẩm dẫn đầu khác
+    nhau giữa các nước, như France là SET/6 FRUIT SALAD PAPER CUPS với 7.176 cái, nên danh mục chủ lực cần điều
+    chỉnh theo thị trường.
+- id: e26
+  question: Doanh thu thuần sau khi trừ các đơn hủy của năm 2011 là bao nhiêu?
+  patterns:
+  - doanh_thu_thuan
+  - huy_don
+  - khoang_thoi_gian
+  chart: kpi
+  sql: |
+    SELECT SUM(l.quantity * l.unit_price) FILTER (WHERE i.invoice_type = 'sale') AS doanh_thu_ban,
+           SUM(l.quantity * l.unit_price) FILTER (WHERE i.invoice_type = 'cancellation') AS gia_tri_huy,
+           SUM(l.quantity * l.unit_price) AS doanh_thu_thuan
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type IN ('sale', 'cancellation') AND p.is_merchandise
+      AND i.invoice_date >= TIMESTAMP '2011-01-01' AND i.invoice_date < TIMESTAMP '2012-01-01'
+  insight: Năm 2011 bán được 9.493.501,29 bảng, các đơn hủy làm giảm 461.116,32 bảng, còn doanh thu thuần 9.032.384,97
+    bảng. Khi báo cáo kết quả kinh doanh nên dùng doanh thu thuần.
+- id: e27
+  question: Giá trị các đơn hàng phân bố theo những khoảng nào?
+  patterns:
+  - phan_phoi
+  - chia_khoang
+  - gom_truoc_roi_tinh
+  chart: bar
+  sql: |
+    WITH don AS (
+      SELECT i.invoice_no, SUM(l.quantity * l.unit_price) AS gia_tri
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.is_merchandise
+      GROUP BY i.invoice_no)
+    SELECT CASE WHEN gia_tri < 100 THEN '1. Dưới 100'
+                WHEN gia_tri < 250 THEN '2. 100–250'
+                WHEN gia_tri < 500 THEN '3. 250–500'
+                WHEN gia_tri < 1000 THEN '4. 500–1.000'
+                ELSE '5. Từ 1.000' END AS khoang_gia_tri,
+           COUNT(*) AS so_don
+    FROM don
+    GROUP BY 1
+    ORDER BY 1
+  insight: Nhóm đơn 250–500 bảng đông nhất với 13.305 đơn, tiếp theo là nhóm 100–250 bảng với 11.110 đơn. Có 3.427
+    đơn từ 1.000 bảng trở lên, là nhóm nên theo dõi riêng vì giá trị lớn.
+- id: e28
+  question: Bao nhiêu phần trăm doanh thu đến từ các đơn không ghi mã khách hàng?
+  patterns:
+  - chat_luong_du_lieu
+  - ty_trong
+  - gia_tri_rong
+  chart: kpi
+  sql: |
+    SELECT ROUND(100.0 * SUM(l.quantity * l.unit_price) FILTER (WHERE i.customer_id IS NULL)
+                 / SUM(l.quantity * l.unit_price), 2) AS ty_trong_khong_ma_khach_pct,
+           COUNT(DISTINCT i.invoice_no) FILTER (WHERE i.customer_id IS NULL) AS so_don_khong_ma_khach
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise
+  insight: Có 13,08% doanh thu hàng hóa đến từ 8.152 đơn không ghi mã khách hàng. Các phân tích theo khách như quay
+    lại, RFM hay giá trị vòng đời bỏ qua phần này, nên cần nói rõ giới hạn khi báo cáo.
+- id: e29
+  question: Giá bán trung bình của 10 sản phẩm bán được nhiều nhất là bao nhiêu?
+  patterns:
+  - gia_ban_trung_binh
+  - top_n
+  - ty_so
+  chart: table
+  sql: |
+    SELECT p.description AS san_pham, SUM(l.quantity) AS so_luong,
+           ROUND(SUM(l.quantity * l.unit_price) / SUM(l.quantity), 2) AS gia_ban_trung_binh
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise
+    GROUP BY p.stock_code, p.description
+    ORDER BY so_luong DESC
+    LIMIT 10
+  insight: WORLD WAR 2 GLIDERS ASSTD DESIGNS bán nhiều nhất với 106.490 cái nhưng giá trung bình chỉ 0,23 bảng,
+    trong khi WHITE HANGING HEART T-LIGHT HOLDER bán 97.880 cái với giá 2,64 bảng. Sản phẩm bán nhiều nhất chưa
+    chắc mang lại nhiều doanh thu nhất.
+- id: e30
+  question: Tháng nào có doanh thu cao nhất?
+  patterns:
+  - cao_nhat
+  - theo_thang
+  - top_1
+  chart: kpi
+  sql: |
+    SELECT date_trunc('month', i.invoice_date) AS thang, SUM(l.quantity * l.unit_price) AS doanh_thu
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise
+    GROUP BY 1
+    ORDER BY doanh_thu DESC
+    LIMIT 1
+  insight: Tháng 11/2011 có doanh thu cao nhất với 1.457.745,53 bảng. Nên so với cùng tháng năm trước để xem mùa
+    cao điểm có lặp lại hay không.
+- id: e31
+  question: Có bao nhiêu đơn hàng có giá trị từ 1.000 bảng trở lên?
+  patterns:
+  - loc_sau_khi_gom
+  - having
+  - so_don
+  chart: kpi
+  sql: |
+    SELECT COUNT(*) AS so_don
+    FROM (
+      SELECT i.invoice_no
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.is_merchandise
+      GROUP BY i.invoice_no
+      HAVING SUM(l.quantity * l.unit_price) >= 1000) don
+  insight: Có 3.427 đơn đạt từ 1.000 bảng trở lên. Nên xem nhóm đơn này thuộc về bao nhiêu khách để biết doanh thu
+    lớn có tập trung vào vài khách hay không.
+- id: e32
+  question: Những sản phẩm nào có doanh thu năm 2011 giảm mạnh nhất so với năm 2010?
+  patterns:
+  - so_sanh_hai_nam
+  - theo_nhom
+  - bien_dong
+  chart: bar
+  sql: |
+    WITH sp AS (
+      SELECT p.description,
+             SUM(l.quantity * l.unit_price) FILTER (WHERE year(i.invoice_date) = 2010) AS nam_2010,
+             SUM(l.quantity * l.unit_price) FILTER (WHERE year(i.invoice_date) = 2011) AS nam_2011
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.is_merchandise
+      GROUP BY p.stock_code, p.description)
+    SELECT description AS san_pham, nam_2010, COALESCE(nam_2011, 0) AS nam_2011,
+           COALESCE(nam_2011, 0) - nam_2010 AS chenh_lech
+    FROM sp
+    WHERE nam_2010 IS NOT NULL
+    ORDER BY chenh_lech
+    LIMIT 10
+  insight: WHITE HANGING HEART T-LIGHT HOLDER giảm nhiều nhất, từ 146.624,87 bảng năm 2010 xuống 94.083,44 bảng
+    năm 2011, tức giảm 52.541,43 bảng. Một số sản phẩm như TEA TIME CAKE STAND IN GIFT BOX không còn doanh thu trong
+    năm 2011, cần kiểm tra xem đã ngừng bán chưa.
+- id: e33
+  question: Doanh thu cộng dồn qua từng tháng của năm 2011 tăng ra sao?
+  patterns:
+  - luy_ke
+  - theo_thang
+  - running_total
+  chart: line
+  sql: |
+    WITH thang AS (
+      SELECT date_trunc('month', i.invoice_date) AS thang, SUM(l.quantity * l.unit_price) AS doanh_thu
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.is_merchandise
+        AND i.invoice_date >= TIMESTAMP '2011-01-01' AND i.invoice_date < TIMESTAMP '2012-01-01'
+      GROUP BY 1)
+    SELECT thang, doanh_thu, SUM(doanh_thu) OVER (ORDER BY thang) AS luy_ke
+    FROM thang
+    ORDER BY thang
+  insight: Doanh thu cộng dồn năm 2011 đạt 4.557.603,81 bảng sau tháng 7 và 9.493.501,29 bảng ở tháng cuối. Phần
+    tăng nhanh nhất nằm ở tháng 9 đến tháng 11.
+- id: e34
+  question: Khách hàng thường quay lại mua sau bao nhiêu ngày?
+  patterns:
+  - khoang_cach_ngay
+  - lag_theo_khach
+  - trung_vi
+  chart: kpi
+  sql: |
+    WITH mua AS (
+      SELECT customer_id, invoice_date,
+             LAG(invoice_date) OVER (PARTITION BY customer_id ORDER BY invoice_date) AS lan_truoc
+      FROM invoices
+      WHERE invoice_type = 'sale' AND customer_id IS NOT NULL)
+    SELECT AVG(date_diff('day', lan_truoc, invoice_date)) AS so_ngay_trung_binh,
+           median(date_diff('day', lan_truoc, invoice_date)) AS so_ngay_trung_vi
+    FROM mua
+    WHERE lan_truoc IS NOT NULL
+  insight: Trung vị khoảng cách giữa hai lần mua là 25 ngày, còn trung bình là 51,68 ngày. Phần lớn khách quay lại
+    trong khoảng một tháng, một số khách lâu mới quay lại kéo trung bình lên.
+- id: e35
+  question: 5 sản phẩm được nhiều khách hàng khác nhau mua nhất là gì?
+  patterns:
+  - dem_khong_trung
+  - top_n
+  - san_pham
+  chart: bar
+  sql: |
+    SELECT p.description AS san_pham, COUNT(DISTINCT i.customer_id) AS so_khach
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise AND i.customer_id IS NOT NULL
+    GROUP BY p.stock_code, p.description
+    ORDER BY so_khach DESC
+    LIMIT 5
+  insight: WHITE HANGING HEART T-LIGHT HOLDER được nhiều khách mua nhất với 1.490 khách, tiếp theo là REGENCY CAKESTAND
+    3 TIER với 1.314 khách. Đây là các sản phẩm phổ biến rộng, phù hợp để giới thiệu cho khách mới.
+- id: e36
+  question: Doanh thu của 5 quốc gia lớn nhất thay đổi thế nào giữa năm 2010 và 2011?
+  patterns:
+  - hai_chieu
+  - so_sanh_hai_nam
+  - khu_vuc
+  chart: grouped_bar
+  sql: |
+    WITH qg AS (
+      SELECT i.country,
+             SUM(l.quantity * l.unit_price) FILTER (WHERE year(i.invoice_date) = 2010) AS nam_2010,
+             SUM(l.quantity * l.unit_price) FILTER (WHERE year(i.invoice_date) = 2011) AS nam_2011
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.is_merchandise
+      GROUP BY i.country)
+    SELECT country AS quoc_gia, nam_2010, nam_2011,
+           ROUND(100.0 * (nam_2011 - nam_2010) / NULLIF(nam_2010, 0), 2) AS tang_truong_pct
+    FROM qg
+    ORDER BY COALESCE(nam_2010, 0) + COALESCE(nam_2011, 0) DESC
+    LIMIT 5
+  insight: United Kingdom giảm nhẹ 0,57%, còn France tăng mạnh nhất với 36,09%. EIRE giảm 23,85%, là thị trường
+    lớn duy nhất giảm rõ, nên xem lại các khách lớn ở thị trường này.
+- id: e37
+  question: Phí bưu điện và các khoản không phải hàng hóa chiếm bao nhiêu trong số tiền thu được?
+  patterns:
+  - ty_trong
+  - phan_loai
+  - chat_luong_du_lieu
+  chart: table
+  sql: |
+    SELECT CASE WHEN p.is_merchandise THEN 'Hàng hóa' ELSE p.description END AS khoan,
+           SUM(l.quantity * l.unit_price) AS so_tien,
+           ROUND(100.0 * SUM(l.quantity * l.unit_price) / SUM(SUM(l.quantity * l.unit_price)) OVER (), 2) AS ty_trong_pct
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale'
+    GROUP BY 1
+    ORDER BY so_tien DESC
+  insight: Hàng hóa chiếm 96% số tiền thu từ đơn bán. Khoản lớn nhất ngoài hàng hóa là Manual với 1,65%, sau đó
+    là DOTCOM POSTAGE với 1,51%. Khi tính doanh thu sản phẩm nên loại các khoản này.
+- id: e38
+  question: Tỷ lệ đơn bị hủy thay đổi thế nào qua từng tháng?
+  patterns:
+  - ty_le
+  - theo_thang
+  - huy_don
+  chart: line
+  sql: |
+    SELECT date_trunc('month', invoice_date) AS thang, COUNT(*) AS so_don,
+           ROUND(100.0 * COUNT(*) FILTER (WHERE invoice_type = 'cancellation') / COUNT(*), 2) AS ty_le_huy_pct
+    FROM invoices
+    WHERE invoice_type IN ('sale', 'cancellation')
+    GROUP BY 1
+    ORDER BY 1
+  insight: Tỷ lệ hủy mỗi tháng dao động từ 12,19% đến 18,37%, không có xu hướng tăng rõ. Các tháng cuối năm 2011
+    ở mức thấp hơn, như 12,74% vào tháng 11.
+- id: e39
+  question: Sản phẩm nào hay được mua cùng với WHITE HANGING HEART T-LIGHT HOLDER nhất?
+  patterns:
+  - mua_cung
+  - tu_noi_bang
+  - san_pham
+  chart: bar
+  sql: |
+    WITH goc AS (
+      SELECT DISTINCT l.invoice_no
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.description = 'WHITE HANGING HEART T-LIGHT HOLDER')
+    SELECT p.description AS san_pham, COUNT(DISTINCT l.invoice_no) AS so_don_mua_cung
+    FROM invoice_lines l
+    JOIN goc g ON g.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE p.is_merchandise AND p.description <> 'WHITE HANGING HEART T-LIGHT HOLDER'
+    GROUP BY p.stock_code, p.description
+    ORDER BY so_don_mua_cung DESC
+    LIMIT 5
+  insight: RED HANGING HEART T-LIGHT HOLDER đi kèm nhiều nhất, có mặt trong 1.242 đơn. Các sản phẩm trang trí cùng
+    phong cách như WOODEN PICTURE FRAME WHITE FINISH cũng thường được mua kèm, phù hợp để gợi ý bán chéo.
+- id: e40
+  question: Trong các khách có từ 5 đơn trở lên, ai có giá trị đơn trung bình cao nhất?
+  patterns:
+  - trung_binh_theo_don
+  - having
+  - top_n
+  chart: table
+  sql: |
+    WITH don AS (
+      SELECT i.customer_id, i.invoice_no, SUM(l.quantity * l.unit_price) AS gia_tri
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.is_merchandise AND i.customer_id IS NOT NULL
+      GROUP BY i.customer_id, i.invoice_no)
+    SELECT customer_id AS khach_hang, COUNT(*) AS so_don, AVG(gia_tri) AS gia_tri_don_trung_binh
+    FROM don
+    GROUP BY customer_id
+    HAVING COUNT(*) >= 5
+    ORDER BY gia_tri_don_trung_binh DESC
+    LIMIT 5
+  insight: Khách 13902 có giá trị đơn trung bình cao nhất với 6.804,65 bảng qua 5 đơn. Khách 18102 vừa có 145 đơn
+    vừa giữ giá trị trung bình 4.006,81 bảng, là khách quan trọng nhất về lâu dài.
+- id: e41
+  question: Doanh thu và số đơn của Đức theo từng quý năm 2011?
+  patterns:
+  - quy
+  - loc_gia_tri
+  - nhieu_chi_so
+  chart: bar
+  sql: |
+    SELECT date_trunc('quarter', i.invoice_date) AS quy, COUNT(DISTINCT i.invoice_no) AS so_don,
+           SUM(l.quantity * l.unit_price) AS doanh_thu
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise AND i.country = 'Germany'
+      AND i.invoice_date >= TIMESTAMP '2011-01-01' AND i.invoice_date < TIMESTAMP '2012-01-01'
+    GROUP BY 1
+    ORDER BY 1
+  insight: Doanh thu từ Đức tăng đều qua từng quý năm 2011, từ 37.014,58 bảng với 81 đơn ở quý 1 lên 59.699,79 bảng
+    với 137 đơn ở quý 4. Số đơn tăng là động lực chính của mức tăng doanh thu.
+- id: e42
+  question: Mỗi tháng năm 2011 bán được bao nhiêu mặt hàng khác nhau?
+  patterns:
+  - dem_khong_trung
+  - theo_thang
+  - san_pham
+  chart: line
+  sql: |
+    SELECT date_trunc('month', i.invoice_date) AS thang, COUNT(DISTINCT l.stock_code) AS so_mat_hang
+    FROM invoice_lines l
+    JOIN invoices i ON i.invoice_no = l.invoice_no
+    JOIN products p ON p.stock_code = l.stock_code
+    WHERE i.invoice_type = 'sale' AND p.is_merchandise
+      AND i.invoice_date >= TIMESTAMP '2011-01-01' AND i.invoice_date < TIMESTAMP '2012-01-01'
+    GROUP BY 1
+    ORDER BY 1
+  insight: Số mặt hàng khác nhau bán ra mỗi tháng khá ổn định, trong khoảng 2.408–2.949, cao nhất 2.949 vào tháng
+    11/2011. Danh mục mở rộng nhẹ vào mùa cao điểm.
+- id: e43
+  question: Bao nhiêu khách hàng chỉ mua đúng một lần?
+  patterns:
+  - khach_hang
+  - gom_truoc_roi_tinh
+  - mot_con_so
+  chart: kpi
+  sql: |
+    SELECT COUNT(*) AS khach_mua_mot_lan
+    FROM (
+      SELECT customer_id
+      FROM invoices
+      WHERE invoice_type = 'sale' AND customer_id IS NOT NULL
+      GROUP BY customer_id
+      HAVING COUNT(*) = 1) kh
+  insight: Có 1.626 khách chỉ mua đúng một lần. Nên xem họ mua lần đầu vào thời điểm nào để tìm cách kéo họ quay
+    lại.
+- id: e44
+  question: Doanh thu trung bình mỗi ngày bán hàng của từng tháng năm 2011 là bao nhiêu?
+  patterns:
+  - trung_binh_theo_ngay
+  - gom_truoc_roi_tinh
+  - theo_thang
+  chart: bar
+  sql: |
+    WITH ngay AS (
+      SELECT CAST(i.invoice_date AS DATE) AS ngay, SUM(l.quantity * l.unit_price) AS doanh_thu
+      FROM invoice_lines l
+      JOIN invoices i ON i.invoice_no = l.invoice_no
+      JOIN products p ON p.stock_code = l.stock_code
+      WHERE i.invoice_type = 'sale' AND p.is_merchandise
+        AND i.invoice_date >= TIMESTAMP '2011-01-01' AND i.invoice_date < TIMESTAMP '2012-01-01'
+      GROUP BY 1)
+    SELECT date_trunc('month', ngay) AS thang, COUNT(*) AS so_ngay_ban, AVG(doanh_thu) AS doanh_thu_trung_binh_ngay
+    FROM ngay
+    GROUP BY 1
+    ORDER BY 1
+  insight: Doanh thu trung bình mỗi ngày bán hàng tăng lên 56.067,14 bảng vào tháng 11/2011. Tháng 12 đạt 76.936,66
+    bảng mỗi ngày nhưng chỉ có 8 ngày bán, nên chưa đại diện cho cả tháng.
+- id: e45
+  question: Chia khách hàng theo mức độ gần đây và tần suất mua thì mỗi nhóm có bao nhiêu khách?
+  patterns:
+  - rfm
+  - phan_khuc
+  - ntile
+  chart: table
+  sql: |
+    WITH kh AS (
+      SELECT customer_id, date_diff('day', MAX(invoice_date), (SELECT MAX(invoice_date) FROM invoices)) AS so_ngay_tu_lan_cuoi,
+             COUNT(*) AS so_don
+      FROM invoices
+      WHERE invoice_type = 'sale' AND customer_id IS NOT NULL
+      GROUP BY customer_id)
+    SELECT CASE WHEN so_ngay_tu_lan_cuoi <= 90 THEN '1. Mua trong 90 ngày'
+                WHEN so_ngay_tu_lan_cuoi <= 365 THEN '2. 91–365 ngày'
+                ELSE '3. Trên 365 ngày' END AS gan_day,
+           CASE WHEN so_don >= 10 THEN 'Thường xuyên (≥10 đơn)'
+                WHEN so_don >= 2 THEN 'Thỉnh thoảng (2–9 đơn)'
+                ELSE 'Một lần' END AS tan_suat,
+           COUNT(*) AS so_khach
+    FROM kh
+    GROUP BY 1, 2
+    ORDER BY 1, 2
+  insight: Nhóm đông nhất là 1.674 khách mua thỉnh thoảng (2–9 đơn) và vẫn mua trong 90 ngày gần nhất. Có 899 khách
+    chỉ mua một lần và đã hơn 365 ngày không quay lại, nhóm này gần như đã mất.
