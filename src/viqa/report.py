@@ -30,6 +30,10 @@ TITLE_CHARS = 120
 QUESTION_CHARS = 300
 COLUMNS_SHOWN = 15
 DEFAULT_REQUEST = "Báo cáo tổng hợp từ các kết quả đã chọn"
+# The report is one long JSON answer: the writer call gets a larger output budget and wait than an analysis call
+# (the Mistral smoke run timed out at 1.200 tokens / 60 s on all three reports).
+REPORT_MAX_OUTPUT_TOKENS = 3000
+REPORT_TIMEOUT_S = 180.0
 
 
 @dataclass
@@ -89,6 +93,8 @@ def plan_report(llm: LLMClient, request: str, schema: SchemaContext, methods: Se
                                      ReportPlanOutput)
     except LLMError as error:
         return ReportPlanOutput(title="", questions=[request]), error.usage
+    except Exception:  # noqa: BLE001 - provider timeouts are not always LLMError; plan the request itself
+        return ReportPlanOutput(title="", questions=[request]), Usage()
     seen = {_fold(question) for question in existing}
     questions: list[str] = []
     for question in output.questions:
@@ -218,6 +224,8 @@ def write_report(llm: LLMClient, request: str, findings: Sequence[Finding],
                                      ReportOutput)
     except LLMError as error:
         return None, error.usage, f"Không viết được báo cáo, hiển thị dữ kiện: {error}"
+    except Exception as error:  # noqa: BLE001 - e.g. a provider timeout: the facts still make a report
+        return None, Usage(), f"Không viết được báo cáo, hiển thị dữ kiện: {type(error).__name__}"
     return output, usage, None
 
 
@@ -225,8 +233,9 @@ class ReportAgent:
     """Runs the report flow as a stream of events; `analyze(question)` runs and stores one analysis."""
 
     def __init__(self, llm: LLMClient, schema: SchemaContext, methods: Sequence[KnowledgeItem] = (),
-                 max_steps: int = 5):
+                 max_steps: int = 5, writer: LLMClient | None = None):
         self.llm = llm
+        self.writer = writer or llm
         self.schema = schema
         self.methods = list(methods)
         self.max_steps = max_steps
@@ -258,7 +267,7 @@ class ReportAgent:
             self.report = compose_report(None, chosen, request, plan.title)
             yield Event(type="report", payload={"title": self.report["title"], "sections": 0})
             return
-        output, usage, warning = write_report(self.llm, request, chosen, self.methods)
+        output, usage, warning = write_report(self.writer, request, chosen, self.methods)
         self.usage.add(usage)
         self.warning = warning
         self.report = compose_report(output, chosen, request, plan.title)

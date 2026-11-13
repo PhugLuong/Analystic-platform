@@ -20,6 +20,7 @@ MAX_LISTED = 10  # results this small list every item's value, so the model copi
 MAX_SINGLE_VALUES = 4
 MAX_NEXT_QUESTIONS = 3
 FALLBACK_FACTS = 3
+MAX_CATEGORY_ROWS = 31
 LABEL_CHARS = 60
 RELATIVE_TOLERANCE = 0.005
 ABSOLUTE_TOLERANCE = 0.01
@@ -73,6 +74,15 @@ def _label(value: Any) -> str:
     return text if len(text) <= LABEL_CHARS else text[: LABEL_CHARS - 1] + "…"
 
 
+def _numeric_category(rows: list[list[Any]], index: int) -> bool:
+    """A small set of distinct whole numbers used as labels (review score 1–5, a weekday number)."""
+    values = [row[index] for row in rows]
+    if len(rows) > MAX_CATEGORY_ROWS or any(not isinstance(value, int | float) or isinstance(value, bool)
+                                           for value in values):
+        return False
+    return all(float(value).is_integer() for value in values) and len(set(values)) == len(values)
+
+
 def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None) -> Facts:
     rows, names = result.rows, list(result.columns)
     if not rows or not names:
@@ -83,16 +93,18 @@ def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None) -> Facts:
         lines = [f"{names[i]}: {fmt(float(rows[0][i]))}." for i in nums if rows[0][i] is not None]
         return Facts(lines[:MAX_SINGLE_VALUES])
     labels = [i for i, kind in enumerate(kinds) if kind in {"str", "bool", "time"}]
+    if not labels and len(nums) >= 2 and _numeric_category(rows, nums[0]):
+        labels, nums = [nums[0]], nums[1:]  # T18a: "review_score, so_luong" reads as a category list
     if not labels or not nums:
         return Facts([f"Kết quả có {fmt(len(rows))} dòng."])
-    label = labels[0]
-    value = next(i for i in nums if i != label)
-    points = [(row[label], float(row[value])) for row in rows if row[value] is not None]
+    value = nums[0]
+    # Two label columns (state × month): each row is one combination, so no trend is read along the first one.
+    points = [(", ".join(str(row[i]) for i in labels), float(row[value])) for row in rows if row[value] is not None]
     if not points:
         return Facts([f"Kết quả có {fmt(len(rows))} dòng."])
     shape = plan.answer_shape if plan is not None else "other"
-    trend = kinds[label] == "time" or shape == "trend" or all(
-        isinstance(item, str) and _DATE.match(item) for item, _ in points)
+    trend = len(labels) == 1 and (kinds[labels[0]] == "time" or shape == "trend" or all(
+        isinstance(item, str) and _DATE.match(item) for item, _ in points))
     metric = names[value]
     lines = [f"Kết quả có {fmt(len(rows))} dòng."]
     values = {_label(item): point for item, point in points}
