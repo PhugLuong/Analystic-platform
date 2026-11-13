@@ -12,7 +12,7 @@ tags:
 - từ đến
 - date
 - period
-always_apply: false
+always_apply: true
 references:
 - title: 'DuckDB documentation: Date Functions (date_diff, date_trunc)'
   url: https://duckdb.org/docs/current/sql/functions/date

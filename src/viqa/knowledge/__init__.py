@@ -32,7 +32,8 @@ def method_context(store: KnowledgeStore, kind: str, question: str | None = None
     always = [item for item in pool if item.always_apply]
     wanted = {item.id for item in pool if not item.always_apply}
     found = [item for item, _ in store.search(question, tier="method", k=len(wanted), min_score=1.0,
-                                               relative=RELATIVE_CUTOFF) if item.id in wanted]
+                                               relative=RELATIVE_CUTOFF, mode=store.ranked_mode())
+             if item.id in wanted]
     return always + found[:k]
 
 

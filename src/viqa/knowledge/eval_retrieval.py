@@ -51,10 +51,12 @@ def load_questions(path: Path, split: str) -> list[dict]:
 
 def evaluate(store: KnowledgeStore, questions: list[dict], mode: str) -> dict[str, object]:
     recalls, ranks, empties, precisions, details = [], [], [], [], []
+    always = {item.id for item in store.items(tier="domain") if item.always_apply}
     for row in questions:
         found = [item.id for item, _ in store.search(row["q"], tier="domain", k=TOP_K, min_score=1.0,
                                                      relative=RELATIVE_CUTOFF, mode=mode)]  # type: ignore[arg-type]
-        wanted = set(row["relevant"])
+        # Always-apply items reach every prompt without retrieval (T26f), so they are not scored.
+        wanted = set(row["relevant"]) - always
         if wanted:
             recalls.append(len(wanted & set(found)) / len(wanted))
             first = next((index for index, item_id in enumerate(found, start=1) if item_id in wanted), 0)
@@ -66,7 +68,7 @@ def evaluate(store: KnowledgeStore, questions: list[dict], mode: str) -> dict[st
     by_style: dict[str, list[float]] = {}
     for row, detail in zip(questions, details, strict=True):
         if row["relevant"]:
-            wanted = set(row["relevant"])
+            wanted = set(row["relevant"]) - always
             by_style.setdefault(row["style"], []).append(len(wanted & set(detail["found"])) / len(wanted))
     return {
         "recall@4": round(statistics.fmean(recalls), 4) if recalls else None,

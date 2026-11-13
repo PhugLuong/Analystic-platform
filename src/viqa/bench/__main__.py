@@ -228,7 +228,10 @@ def main(argv: list[str] | None = None) -> int:
             meta["knowledge"] = settings.knowledge
             meta["knowledge_sha256"] = knowledge.version() if knowledge is not None else None
             meta["retrieval"] = retrieval
-            meta["embed_model"] = settings.embed_model if retrieval in {"vector", "hybrid"} else None
+            meta["embed_model"] = settings.embed_model if retrieval in {"vector", "hybrid", "auto"} else None
+            if knowledge is not None and retrieval == "auto":  # T26f: record which side of the budget the run was on
+                meta["knowledge_chars"] = knowledge.prompt_chars()
+                meta["knowledge_budget"] = knowledge.budget
             if args.llm == "oracle":
                 def factory(case: Any) -> OracleLLM:
                     return OracleLLM(case)

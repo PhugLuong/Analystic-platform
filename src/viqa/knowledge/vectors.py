@@ -93,6 +93,7 @@ def connect_vectors(store: KnowledgeStore, settings: Settings) -> str:
     Any problem (unknown model, files not pulled, onnxruntime missing) falls back to bm25 with a
     warning, so the app keeps answering questions.
     """
+    store.budget = settings.knowledge_budget
     if settings.retrieval in {"bm25", "all"}:
         store.mode = settings.retrieval  # type: ignore[assignment]
         return settings.retrieval
@@ -104,5 +105,8 @@ def connect_vectors(store: KnowledgeStore, settings: Settings) -> str:
                              min_sim, spec.hybrid_bm25)
     except (EmbedError, duckdb.Error, OSError, ValueError) as exc:
         log.warning("Truy xuất tri thức dùng BM25 vì không nạp được embedding: %s", exc)
+        if settings.retrieval == "auto":  # small stores still get every item; large ones rank with BM25
+            store.mode = "auto"
+            return "auto"
         return "bm25"
     return settings.retrieval
