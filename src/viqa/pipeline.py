@@ -47,13 +47,17 @@ class Pipeline:
     def stream(self, question: str) -> Iterator[Event]:
         yield from self._stream(Answer(question=question))
 
-    def stream_into(self, answer: Answer, follow_up: FollowUp | None = None) -> Iterator[Event]:
-        yield from self._stream(answer, follow_up)
+    def stream_into(self, answer: Answer, follow_up: FollowUp | None = None,
+                    stop_on_report: bool = False) -> Iterator[Event]:
+        """With `stop_on_report`, a question the planner classes as "report" stops after the plan so the caller
+        can hand it to the report agent (T18a); otherwise a report request runs as one analysis."""
+        yield from self._stream(answer, follow_up, stop_on_report)
 
-    def _stream(self, answer: Answer, follow_up: FollowUp | None = None) -> Iterator[Event]:
+    def _stream(self, answer: Answer, follow_up: FollowUp | None = None,
+                stop_on_report: bool = False) -> Iterator[Event]:
         started = time.perf_counter()
         try:
-            yield from self._stages(answer, follow_up)
+            yield from self._stages(answer, follow_up, stop_on_report)
         except LLMError as err:
             answer.usage.add(err.usage)
             answer.error = str(err)
@@ -61,7 +65,8 @@ class Pipeline:
         answer.timings_ms["total"] = (time.perf_counter() - started) * 1000
         yield Event(type="done", payload={"answer": answer.model_dump(mode="json")})
 
-    def _stages(self, answer: Answer, follow_up: FollowUp | None = None) -> Iterator[Event]:
+    def _stages(self, answer: Answer, follow_up: FollowUp | None = None,
+                stop_on_report: bool = False) -> Iterator[Event]:
         question = answer.question
         schema = self.catalog.schema_context()
         if self.knowledge is not None:  # D17: general field meanings fill only columns the workspace left empty
@@ -91,7 +96,8 @@ class Pipeline:
                     "tables": [table.name for table in answer.document.tables], "issues": len(answer.document.issues),
                 })
                 return
-            # "report" runs as an analysis until the storytelling report (T18) branches here.
+            if answer.plan.question_type == "report" and stop_on_report:
+                return  # T18a: the API runs the report agent; sub-analyses never stop here
 
         examples = []
         if self.knowledge is not None and self.settings.exemplars:

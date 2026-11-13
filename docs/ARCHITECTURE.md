@@ -99,6 +99,17 @@ FastAPI trong `viqa.api` cung cấp `/api/health`, `/api/schema`, xem trước b
 `/api/tables/{name}/preview`, danh sách `/api/models`, cùng API phiên và kết quả dưới
 `/api/sessions`. Endpoint `/api/sessions/{sid}/ask` phát tiến trình hỏi đáp qua SSE.
 
+**Báo cáo storytelling** (T18a, `viqa.report`):
+- **Chạy:** khi planner xếp câu hỏi vào loại `report`, pipeline dừng sau bước lập kế hoạch. Tác tử lập tối đa
+  `VIQA_REPORT_STEPS` câu phân tích (mặc định 5) và chạy từng câu qua pipeline với nhận xét tắt. Mỗi câu được lưu thành
+  một kết quả có `origin: "report"`. Cuối cùng một lần gọi LLM viết báo cáo từ các dữ kiện đã tính.
+- **Kiểm số:** mọi con số trong báo cáo được kiểm như ở phần nhận xét. Mục không đạt thì thay bằng dữ kiện, gạch đầu
+  dòng không đạt thì bị bỏ.
+- **Từ Page View:** `POST /api/sessions/{sid}/report` viết báo cáo từ các kết quả đã chọn, cho tác tử chạy thêm
+  tối đa 3 phân tích.
+- **Sửa:** `PUT /api/sessions/{sid}/results/{rid}/report` sửa lời văn, thứ tự và xóa mục, nhưng không thêm tham chiếu
+  mới.
+
 ## 8. Không gian làm việc
 
 `viqa.workspaces` nhập CSV, TSV, JSON, XLSX hoặc dữ liệu dán vào một DuckDB riêng và tự tạo manifest tiếng Việt.

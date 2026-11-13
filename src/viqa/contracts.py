@@ -115,6 +115,28 @@ class InsightOutput(BaseModel):
     next_questions: list[str]
 
 
+class ReportPlanOutput(BaseModel):
+    """Storytelling report plan (T18a): a title and the analyses to run, overview first."""
+    title: str
+    questions: list[str]
+
+
+class ReportSectionOutput(BaseModel):
+    finding: int  # 1-based number of the finding this section tells
+    heading: str
+    text: str
+
+
+class ReportOutput(BaseModel):
+    title: str
+    summary: list[str]
+    context: str
+    sections: list[ReportSectionOutput]
+    checks: list[str]
+    recommendations: list[str]
+    limitations: list[str]
+
+
 ChartKind = Literal[
     "barV", "barH", "stackedBar", "groupedBar", "line", "area", "scatter", "pie", "heatmap", "histogram", "boxplot",
     "kpi", "table",
@@ -264,7 +286,7 @@ class Answer(BaseModel):
 
 EventType = Literal[
     "schema", "knowledge", "plan", "document", "sql", "repair", "result", "stats", "insight", "chart", "rag", "error",
-    "done",
+    "done", "report_plan", "report_step", "report",
 ]
 
 
