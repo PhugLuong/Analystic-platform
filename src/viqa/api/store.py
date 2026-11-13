@@ -76,20 +76,39 @@ class SessionStore:
                 PRAGMA user_version = 1;
                 """
             )
+            columns = {row["name"] for row in self._connection.execute("PRAGMA table_info(sessions)")}
+            if "user_id" not in columns:  # T14a: sessions created before login have no owner
+                self._connection.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT")
+
+    @property
+    def connection(self) -> sqlite3.Connection:
+        """Shared with the login tables (T14a), which live in the same file."""
+        return self._connection
+
+    @property
+    def lock(self) -> Lock:
+        return self._lock
 
     def close(self) -> None:
         with self._lock:
             self._connection.close()
 
-    def create_session(self, workspace_id: str = "olist", title: str = "Phiên mới") -> str:
+    def create_session(self, workspace_id: str = "olist", title: str = "Phiên mới", user_id: str | None = None) -> str:
         session_id = uuid4().hex
         timestamp = _now()
         with self._lock, self._connection:
             self._connection.execute(
-                "INSERT INTO sessions(id, workspace_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-                (session_id, workspace_id, title, timestamp, timestamp),
+                "INSERT INTO sessions(id, workspace_id, title, created_at, updated_at, user_id) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (session_id, workspace_id, title, timestamp, timestamp, user_id),
             )
         return session_id
+
+    def session_owner(self, session_id: str) -> str | None:
+        """The user who created the session; None for sessions from before login (T14a). KeyError when absent."""
+        with self._lock:
+            row = self._session_row(session_id)
+            return None if row["user_id"] is None else str(row["user_id"])
 
     def has_session(self, session_id: str) -> bool:
         with self._lock:
@@ -115,16 +134,19 @@ class SessionStore:
                 raise KeyError(session_id)
             return dict(row)
 
-    def list_sessions(self, workspace_id: str) -> list[dict[str, object]]:
+    def list_sessions(self, workspace_id: str, user_id: str | None = None) -> list[dict[str, object]]:
+        """With `user_id` (login on): that user's sessions plus the ownerless ones from before login."""
+        mine = "" if user_id is None else "AND (s.user_id = ? OR s.user_id IS NULL)"
+        values = (workspace_id,) if user_id is None else (workspace_id, user_id)
         with self._lock:
             rows = self._connection.execute(
-                """
+                f"""
                 SELECT s.id, s.workspace_id, s.title, s.created_at, s.updated_at, COUNT(r.id) AS result_count
                 FROM sessions AS s LEFT JOIN results AS r ON r.session_id = s.id
-                WHERE s.workspace_id = ? GROUP BY s.id
+                WHERE s.workspace_id = ? {mine} GROUP BY s.id
                 ORDER BY s.updated_at DESC, s.created_at DESC
                 """,
-                (workspace_id,),
+                values,
             ).fetchall()
             return [dict(row) for row in rows]
 
@@ -145,7 +167,10 @@ class SessionStore:
 
     def drop_workspace(self, workspace_id: str) -> int:
         with self._lock, self._connection:
-            self._connection.execute("DELETE FROM pages WHERE workspace_id = ?", (workspace_id,))
+            self._connection.execute(  # the shared page and every user's page ("<wid>@<user id>", T14a)
+                "DELETE FROM pages WHERE workspace_id = ? OR substr(workspace_id, 1, ?) = ?",
+                (workspace_id, len(workspace_id) + 1, f"{workspace_id}@"),
+            )
             self._connection.execute("DELETE FROM starters WHERE workspace_id = ?", (workspace_id,))
             cursor = self._connection.execute("DELETE FROM sessions WHERE workspace_id = ?", (workspace_id,))
             return cursor.rowcount

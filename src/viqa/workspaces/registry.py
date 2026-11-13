@@ -111,8 +111,12 @@ class WorkspaceRegistry:
         except (OSError, json.JSONDecodeError) as exc:
             raise KeyError(workspace_id) from exc
 
+    def is_sample(self, workspace_id: str) -> bool:
+        """Sample workspaces are read-only and shared by every user (T14a)."""
+        return workspace_id == self.BUILTIN_ID or workspace_id in self._samples
+
     def _assert_mutable(self, workspace_id: str) -> None:
-        if workspace_id == self.BUILTIN_ID or workspace_id in self._samples:
+        if self.is_sample(workspace_id):
             raise PermissionError(workspace_id)
 
     def _display_name(self, workspace_id: str, name: str) -> str:

@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 from uuid import uuid4
 
 import yaml
-from fastapi import Body, FastAPI, File, Form, HTTPException, Path, Query, Response, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Path, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -20,6 +20,7 @@ from viqa.api.devfake import ScriptedLLM
 from viqa.api.models import ModelRegistry
 from viqa.api.serialize import column_kind, computed_columns, jsonable
 from viqa.api.store import SessionStore
+from viqa.auth import COOKIE, AuthError, AuthStore, Role, User
 from viqa.bench.linking import extract_schema_refs
 from viqa.catalog import Catalog
 from viqa.chart import is_ordered as _is_ordered
@@ -119,6 +120,33 @@ class ReportEditRequest(BaseModel):
     checks: list[ReportLine] = Field(default_factory=list, max_length=10)
     recommendations: list[ReportLine] = Field(default_factory=list, max_length=10)
     limitations: list[ReportLine] = Field(default_factory=list, max_length=20)
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class UserCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=200)
+    role: Role = "user"
+
+
+class UserUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Role | None = None
+    password: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+# Reachable without a login: health for monitoring, and the login routes themselves.
+PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/logout", "/api/auth/me"})
+FAKE_ACCOUNTS = (("admin", "admin1234", "admin"), ("analyst", "analyst1234", "user"))
 
 
 class SessionRequest(BaseModel):
@@ -440,6 +468,11 @@ def create_app(
         sessions_db if sessions_db is not None else current.sessions_db,
         max_results=session_max_results,
     )
+    auth = AuthStore(store.connection, store.lock, current.auth_ttl_h)
+    if fake_llm and current.auth and auth.count() == 0:
+        for username, password, role in FAKE_ACCOUNTS:
+            auth.add_user(username, password, role)  # type: ignore[arg-type]
+        print("CẢNH BÁO: đã tạo tài khoản demo admin/admin1234 và analyst/analyst1234, chỉ dùng cho giả lập.")
     if fake_llm and llm_factory is None:
         def make_scripted(_: str) -> ScriptedLLM:
             return ScriptedLLM(fake_scripts)
@@ -457,7 +490,52 @@ def create_app(
             if owns_catalog:
                 catalog.close()
 
-    app = FastAPI(title="ViQA API", lifespan=lifespan)
+    def can_see_workspace(user: User | None, wid: str) -> bool:
+        """Samples are shared; an upload belongs to its creator; admins see every workspace (T14a)."""
+        if user is None or user.is_admin or workspaces.is_sample(wid):
+            return True
+        return auth.owner_of(wid) == user.id
+
+    def can_use_session(user: User | None, sid: str) -> bool:
+        """Own sessions only; a session from before login follows its workspace."""
+        if user is None:
+            return True
+        try:
+            owner = store.session_owner(sid)
+            workspace_id = store.workspace_of(sid)
+        except KeyError:
+            return True  # the handler answers 404
+        return owner == user.id if owner is not None else can_see_workspace(user, workspace_id)
+
+    def guard(request: Request) -> None:
+        """Runs after routing for every route: login, admin-only routes, then workspace and session access."""
+        request.state.user = None
+        path = request.url.path
+        if not current.auth or not path.startswith("/api/") or path in PUBLIC_PATHS:
+            return
+        user = auth.user_for_token(request.cookies.get(COOKIE))
+        if user is None:
+            raise HTTPException(status_code=401, detail="Cần đăng nhập")
+        request.state.user = user
+        admin_only = path.startswith("/api/users") or (
+            path.startswith("/api/knowledge") and request.method not in {"GET", "HEAD"})
+        if admin_only and not user.is_admin:
+            raise HTTPException(status_code=403, detail="Cần quyền quản trị viên")
+        params = request.path_params
+        if "wid" in params and not can_see_workspace(user, str(params["wid"])):
+            raise HTTPException(status_code=404, detail="Không tìm thấy không gian làm việc")
+        if "sid" in params and not can_use_session(user, str(params["sid"])):
+            raise HTTPException(status_code=404, detail="Không tìm thấy phiên")
+
+    def user_of(request: Request) -> User | None:
+        return getattr(request.state, "user", None)
+
+    def page_key(wid: str, request: Request) -> str:
+        """Page View per user once login is on, so a shared sample workspace never shows another user's cards."""
+        user = user_of(request)
+        return wid if user is None else f"{wid}@{user.id}"
+
+    app = FastAPI(title="ViQA API", lifespan=lifespan, dependencies=[Depends(guard)])
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(current.cors_origins),
@@ -503,6 +581,71 @@ def create_app(
             conflict = creating and "tối đa" in str(error) and "không gian" in str(error)
             return HTTPException(status_code=409 if conflict else 400, detail=str(error))
         return HTTPException(status_code=500, detail="Lỗi không gian làm việc")
+
+    @app.post("/api/auth/login")
+    def login(request: LoginRequest, response: Response) -> dict[str, object]:
+        if not current.auth:
+            raise HTTPException(status_code=409, detail="Đăng nhập đang tắt (VIQA_AUTH=0)")
+        user = auth.authenticate(request.username, request.password)
+        if user is None:
+            raise HTTPException(status_code=401, detail="Sai tên đăng nhập hoặc mật khẩu")
+        response.set_cookie(COOKIE, auth.issue_token(user), max_age=int(current.auth_ttl_h * 3600), httponly=True,
+                            samesite="lax", secure=current.auth_secure, path="/")
+        return {"username": user.username, "role": user.role}
+
+    @app.post("/api/auth/logout", status_code=204)
+    def logout(request: Request) -> Response:
+        auth.revoke(request.cookies.get(COOKIE))
+        response = Response(status_code=204)
+        response.delete_cookie(COOKIE, path="/")
+        return response
+
+    @app.get("/api/auth/me")
+    def me(request: Request) -> dict[str, object]:
+        if not current.auth:
+            return {"username": None, "role": "admin", "auth": False}
+        user = auth.user_for_token(request.cookies.get(COOKIE))
+        if user is None:
+            raise HTTPException(status_code=401, detail="Cần đăng nhập")
+        return {"username": user.username, "role": user.role, "auth": True}
+
+    @app.get("/api/users")
+    def list_users() -> list[dict[str, str]]:
+        return auth.list_users()
+
+    @app.post("/api/users", status_code=201)
+    def create_user(request: UserCreateRequest) -> dict[str, str]:
+        try:
+            user = auth.add_user(request.username, request.password, request.role)
+        except AuthError as exc:
+            raise HTTPException(status_code=409 if "tồn tại" in str(exc) else 400, detail=str(exc)) from exc
+        return {"id": user.id, "username": user.username, "role": user.role}
+
+    @app.patch("/api/users/{uid}")
+    def update_user(uid: str, body: UserUpdateRequest, request: Request) -> dict[str, str]:
+        me_now = user_of(request)
+        if me_now is not None and me_now.id == uid and body.role == "user":
+            raise HTTPException(status_code=400, detail="Không thể tự hạ quyền của mình")
+        try:
+            user = auth.update_user(uid, body.role, body.password)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Không tìm thấy người dùng") from exc
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"id": user.id, "username": user.username, "role": user.role}
+
+    @app.delete("/api/users/{uid}", status_code=204)
+    def delete_user(uid: str, request: Request) -> Response:
+        me_now = user_of(request)
+        if me_now is not None and me_now.id == uid:
+            raise HTTPException(status_code=400, detail="Không thể tự xóa tài khoản của mình")
+        try:
+            auth.remove_user(uid)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Không tìm thấy người dùng") from exc
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return Response(status_code=204)
 
     @app.get("/api/health")
     def health() -> dict[str, object]:
@@ -599,11 +742,13 @@ def create_app(
         return Response(status_code=204)
 
     @app.get("/api/workspaces")
-    def list_workspaces() -> list[dict[str, object]]:
-        return workspaces.list()
+    def list_workspaces(request: Request) -> list[dict[str, object]]:
+        user = user_of(request)
+        return [item for item in workspaces.list() if can_see_workspace(user, str(item["id"]))]
 
     @app.post("/api/workspaces", status_code=201)
     async def create_workspace(
+        request: Request,
         name: Annotated[str, Form()],
         files: Annotated[list[UploadFile] | None, File()] = None,
         paste_text: Annotated[str | None, Form()] = None,
@@ -612,7 +757,11 @@ def create_app(
         incoming: FilePath | None = None
         try:
             sources, incoming = await receive_sources(files, paste_text, paste_table_name)
-            return workspaces.create(sources, name)
+            created = workspaces.create(sources, name)
+            user = user_of(request)
+            if user is not None:
+                auth.set_owner(str(created["id"]), user.id)
+            return created
         except HTTPException:
             raise
         except (PermissionError, KeyError, WorkspaceImportError) as exc:
@@ -735,11 +884,13 @@ def create_app(
         try:
             workspaces.delete(wid)
             store.drop_workspace(wid)
+            auth.drop_owner(wid)
             return Response(status_code=204)
         except (PermissionError, KeyError, WorkspaceImportError) as exc:
             raise workspace_error(exc) from exc
 
     def page_view(wid: str) -> dict[str, object]:
+        """`wid` is the page key: the workspace id, plus "@<user id>" once login is on."""
         saved = store.get_page(wid) or {"title": "Page View", "subtitle": "", "items": [], "updated_at": None}
         items = []
         for card in saved["items"]:  # type: ignore[union-attr]
@@ -760,19 +911,22 @@ def create_app(
             raise HTTPException(status_code=404, detail="Không tìm thấy không gian làm việc") from exc
 
     @app.get("/api/workspaces/{wid}/page")
-    def get_page(wid: str) -> dict[str, object]:
+    def get_page(wid: str, http: Request) -> dict[str, object]:
         known_workspace(wid)
-        return page_view(wid)
+        return page_view(page_key(wid, http))
 
     @app.put("/api/workspaces/{wid}/page")
-    def put_page(wid: str, request: PageRequest) -> dict[str, object]:
+    def put_page(wid: str, request: PageRequest, http: Request) -> dict[str, object]:
         known_workspace(wid)
+        user = user_of(http)
         for card in request.items:
-            if card.kind != "note" and not store.owns_result(wid, str(card.session_id), str(card.result_id)):
+            if card.kind != "note" and (not store.owns_result(wid, str(card.session_id), str(card.result_id))
+                                        or not can_use_session(user, str(card.session_id))):
                 raise HTTPException(status_code=400, detail=f"Thẻ {card.id}: kết quả không thuộc không gian này")
         items = [card.model_dump(exclude_none=True) for card in request.items]
-        store.save_page(wid, request.title, request.subtitle, items)
-        return page_view(wid)
+        key = page_key(wid, http)
+        store.save_page(key, request.title, request.subtitle, items)
+        return page_view(key)
 
     @app.get("/api/workspaces/{wid}/schema")
     def workspace_schema(wid: str) -> dict[str, object]:
@@ -877,18 +1031,24 @@ def create_app(
         }
 
     @app.get("/api/sessions")
-    def list_sessions(workspace_id: Annotated[str, Query(min_length=1)]) -> list[dict[str, object]]:
-        return store.list_sessions(workspace_id)
+    def list_sessions(workspace_id: Annotated[str, Query(min_length=1)], http: Request) -> list[dict[str, object]]:
+        user = user_of(http)
+        if not can_see_workspace(user, workspace_id):
+            raise HTTPException(status_code=404, detail="Không tìm thấy không gian làm việc")
+        return store.list_sessions(workspace_id, user.id if user is not None else None)
 
     @app.post("/api/sessions")
-    def create_session(request: Annotated[SessionRequest | None, Body()] = None) -> dict[str, object]:
+    def create_session(http: Request, request: Annotated[SessionRequest | None, Body()] = None) -> dict[str, object]:
         workspace_id = request.workspace_id if request is not None else WorkspaceRegistry.BUILTIN_ID
+        user = user_of(http)
         try:
             workspaces.get(workspace_id)
+            if not can_see_workspace(user, workspace_id):
+                raise KeyError(workspace_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Không tìm thấy không gian làm việc") from exc
         title = request.title if request is not None and request.title is not None else "Phiên mới"
-        session_id = store.create_session(workspace_id, title)
+        session_id = store.create_session(workspace_id, title, user.id if user is not None else None)
         return {"session_id": session_id, "workspace_id": workspace_id, "title": title}
 
     @app.patch("/api/sessions/{sid}")
@@ -1069,7 +1229,7 @@ def create_app(
             answer.warnings.append(hidden(agent.warning, model_id))
 
     @app.post("/api/sessions/{sid}/report")
-    def page_report(sid: str, request: ReportRequest) -> StreamingResponse:
+    def page_report(sid: str, request: ReportRequest, http: Request) -> StreamingResponse:
         if not store.has_session(sid):
             raise HTTPException(status_code=404, detail="Không tìm thấy phiên")
         if store.is_full(sid):
@@ -1078,7 +1238,8 @@ def create_app(
         findings: list[Finding] = []
         for card in request.cards:
             record = None
-            if store.owns_result(workspace_id, card.session_id, card.result_id):
+            if store.owns_result(workspace_id, card.session_id, card.result_id) and \
+                    can_use_session(user_of(http), card.session_id):
                 record = store.get(card.session_id, card.result_id)
             if record is None or record.get("status") != "ok" or record.get("question_type") == "report":
                 raise HTTPException(status_code=400, detail=(

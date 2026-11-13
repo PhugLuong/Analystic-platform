@@ -99,6 +99,16 @@ FastAPI trong `viqa.api` cung cấp `/api/health`, `/api/schema`, xem trước b
 `/api/tables/{name}/preview`, danh sách `/api/models`, cùng API phiên và kết quả dưới
 `/api/sessions`. Endpoint `/api/sessions/{sid}/ask` phát tiến trình hỏi đáp qua SSE.
 
+**Đăng nhập** (T14a, `viqa.auth`):
+- **Bật:** `VIQA_AUTH=1`. Có hai vai trò: `user` (người dùng nghiệp vụ) và `admin` (quản trị viên).
+- **Mật khẩu và token:** mật khẩu băm bằng scrypt. Token đăng nhập nằm trong cookie `viqa_auth`
+  (`HttpOnly`, `SameSite=Lax`); cơ sở dữ liệu chỉ lưu SHA-256 của token.
+- **Kiểm quyền:** một dependency chung kiểm đăng nhập, rồi kiểm quyền theo `{wid}` và `{sid}`. Workspace mẫu dùng
+  chung; workspace tải lên chỉ chủ và quản trị viên thấy; phiên thuộc về người tạo. Không có quyền thì trả 404.
+- **Chỉ quản trị viên:** sửa tri thức chung và `/api/users`.
+- **Page View:** tách theo người dùng.
+- **Quản trị viên đầu tiên:** tạo bằng `python -m viqa.users add <tên> --role admin`.
+
 **Báo cáo storytelling** (T18a, `viqa.report`):
 - **Chạy:** khi planner xếp câu hỏi vào loại `report`, pipeline dừng sau bước lập kế hoạch. Tác tử lập tối đa
   `VIQA_REPORT_STEPS` câu phân tích (mặc định 5) và chạy từng câu qua pipeline với nhận xét tắt. Mỗi câu được lưu thành
