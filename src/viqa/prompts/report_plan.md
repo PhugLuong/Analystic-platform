@@ -13,6 +13,6 @@ Yêu cầu:
 - title: tiêu đề báo cáo ngắn, không chứa con số.
 - questions: tối đa {max_steps} câu hỏi phân tích tiếng Việt, mỗi câu trả lời được bằng một truy vấn SQL trên các bảng ở trên.
 - Đi từ tổng quan (quy mô, xu hướng theo thời gian) đến chi tiết (cơ cấu, xếp hạng, so sánh), bám sát yêu cầu của người dùng.
-- Mỗi câu hỏi tự đứng một mình: nêu rõ chỉ số, và khoảng thời gian nếu yêu cầu có nêu. Các câu không trùng nhau.
+- Mỗi câu hỏi tự đứng một mình và nêu rõ chỉ số. Chỉ nêu khoảng thời gian khi yêu cầu có nêu; không tự đặt khoảng thời gian. Các câu không trùng nhau.
 
 Trả về JSON đúng lược đồ.

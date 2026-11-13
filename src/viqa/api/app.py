@@ -35,7 +35,14 @@ from viqa.knowledge.vectors import connect_vectors
 from viqa.llm import LiteLLMClient, LLMClient, LLMError
 from viqa.manifest import load_manifest
 from viqa.pipeline import Pipeline
-from viqa.report import DEFAULT_REQUEST, Finding, ReportAgent, finding_from_record
+from viqa.report import (
+    DEFAULT_REQUEST,
+    REPORT_MAX_OUTPUT_TOKENS,
+    REPORT_TIMEOUT_S,
+    Finding,
+    ReportAgent,
+    finding_from_record,
+)
 from viqa.starters import schema_sha, suggest_starters
 from viqa.workspaces import (
     ImportLimits,
@@ -1041,16 +1048,25 @@ def create_app(
         """Runs the report agent, streams its events and leaves the report fields of the record in `fields`."""
         methods = method_context(knowledge, "report", answer.question) if knowledge is not None and current.knowledge \
             else []
-        agent = ReportAgent(llm, question_catalog.schema_context(), methods, current.report_steps)
+        writer = None
+        if llm_factory is None:
+            base = registry.settings_for(model_id, current)
+            writer = LiteLLMClient(replace(
+                base, max_output_tokens=max(base.max_output_tokens, REPORT_MAX_OUTPUT_TOKENS),
+                llm_timeout_s=max(base.llm_timeout_s, REPORT_TIMEOUT_S),
+            ))
+        agent = ReportAgent(llm, question_catalog.schema_context(), methods, current.report_steps, writer)
         analyze = analyzer(sid, workspace_id, question_catalog, llm, model_id)
-        for event in agent.run(answer.question, analyze, findings, extra):
-            yield _sse(event.type, event.payload)
-        answer.usage.add(agent.usage)
+        try:
+            for event in agent.run(answer.question, analyze, findings, extra):
+                yield _sse(event.type, event.payload)
+        finally:  # steps already stored stay listed on the report record, even when the agent stops midway
+            answer.usage.add(agent.usage)
+            fields.update({"question_type": "report", "report": agent.report, "report_steps": agent.steps})
         if agent.report is None or not agent.report["sections"]:
             answer.error = agent.warning or "Không viết được báo cáo"
         elif agent.warning:
-            answer.warnings.append(agent.warning)
-        fields.update({"question_type": "report", "report": agent.report, "report_steps": agent.steps})
+            answer.warnings.append(hidden(agent.warning, model_id))
 
     @app.post("/api/sessions/{sid}/report")
     def page_report(sid: str, request: ReportRequest) -> StreamingResponse:

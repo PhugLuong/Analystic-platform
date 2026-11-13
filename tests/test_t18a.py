@@ -216,3 +216,38 @@ def test_a_step_the_planner_calls_a_report_still_runs_as_an_analysis(catalog, mo
     with make_client(catalog, monkeypatch, tmp_path, factory, settings=Settings(**SETTINGS)) as client:
         record = _ask(client, create_session(client))[-2][1]
     assert record["report_steps"][0]["status"] == "ok" and record["report"]["sections"][0]["source"] == "llm"
+
+
+def test_a_provider_timeout_in_the_writer_still_gives_a_report_from_facts(catalog, monkeypatch, tmp_path) -> None:
+    def timeout(_messages):
+        raise TimeoutError("Request timed out")
+
+    def factory(_):
+        return FakeLLM(chat_script() + [timeout])
+
+    with make_client(catalog, monkeypatch, tmp_path, factory, settings=Settings(**SETTINGS)) as client:
+        record = _ask(client, create_session(client))[-2][1]
+    assert record["status"] == "ok" and record["report"]["source"] == "facts"
+    assert len(record["report_steps"]) == 3 and any("TimeoutError" in w for w in record["warnings"])
+
+
+def _result(columns, types, rows):
+    from viqa.contracts import ExecutionResult
+    return ExecutionResult(columns=columns, column_types=types, rows=rows, row_count=len(rows))
+
+
+def test_facts_for_two_dimensions_never_read_a_trend_along_the_first_one() -> None:
+    from viqa.insight import compute_facts
+    rows = [["2018-01-01", "AC", 2], ["2018-01-01", "SP", 3253], ["2018-02-01", "TO", 13]]
+    facts = compute_facts(_result(["thang", "bang", "so_don"], ["DATE", "VARCHAR", "BIGINT"], rows), None)
+    text = " ".join(facts.lines)
+    assert "tăng" not in text and "Cao nhất: 2018-01-01, SP với so_don = 3.253." in facts.lines
+
+
+def test_facts_treat_a_few_distinct_whole_numbers_as_categories() -> None:
+    from viqa.insight import compute_facts
+    rows = [[1, 10], [2, 4], [3, 6], [4, 20], [5, 60]]
+    facts = compute_facts(_result(["review_score", "so_luong"], ["BIGINT", "BIGINT"], rows), None)
+    assert "Cao nhất: 5 với so_luong = 60." in facts.lines and "5 chiếm 60,0% tổng." in facts.lines
+    measures = compute_facts(_result(["gia", "phi"], ["DOUBLE", "DOUBLE"], [[1.5, 2.0], [2.5, 3.0]]), None)
+    assert measures.lines == ["Kết quả có 2 dòng."]
