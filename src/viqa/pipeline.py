@@ -20,6 +20,7 @@ from viqa.planner import plan_question
 from viqa.repair import repair_sql
 from viqa.safety import check_read_only
 from viqa.sqlgen import generate_sql
+from viqa.sqllint import lint
 
 
 class Pipeline:
@@ -116,6 +117,7 @@ class Pipeline:
         answer.usage.add(usage)
         sql, stage = candidate.sql, "initial"
         previous_error: str | None = None
+        lint_used = False  # T29b: at most one repair per question is caused by the lint
         for attempt_no in range(self.settings.max_repairs + 1):
             payload: dict[str, object] = {"sql": sql, "attempt": attempt_no}
             if stage == "repair":
@@ -159,6 +161,17 @@ class Pipeline:
                 previous_error = verdict.reason
                 sql, stage = candidate.sql, "repair"
                 continue
+            lint_warning: str | None = None
+            if self.settings.sql_lint and self.settings.max_repairs > 0:
+                lint_warning = lint(sql, schema, question)
+                if lint_warning is not None and not lint_used and attempt_no < self.settings.max_repairs:
+                    lint_used = True
+                    answer.attempts.append(Attempt(sql=sql, stage=stage, error=lint_warning, lint_rejected=True))
+                    candidate, usage = repair_sql(self.llm, question, model_schema, sql, lint_warning, follow_up)
+                    answer.usage.add(usage)
+                    previous_error = lint_warning
+                    sql, stage = candidate.sql, "repair"
+                    continue
             result = execute(self.catalog, composed_sql, self.settings.row_limit, self.settings.query_timeout_s)
             if result.error is None:
                 shape_error = self._shape_error(answer, result.row_count)
@@ -174,6 +187,8 @@ class Pipeline:
                 answer.sql, answer.result = composed_sql, result
                 if shape_error is not None:
                     answer.warnings.append(shape_error)
+                if lint_warning is not None:
+                    answer.warnings.append(lint_warning)
                 yield Event(type="result", payload=result.model_dump(mode="json"))
                 answer.chart_spec = recommend_chart(result, answer.plan, question, is_ordered(composed_sql))
                 yield from self._insight(answer, model_schema)

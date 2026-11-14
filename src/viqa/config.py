@@ -39,6 +39,7 @@ class Settings:
     prompt_conventions: bool = field(default_factory=lambda: _bool_env("PROMPT_CONVENTIONS", "1"))
     planner: bool = field(default_factory=lambda: _bool_env("PLANNER", "1"))
     shape_check: bool = field(default_factory=lambda: _bool_env("SHAPE_CHECK", "1"))
+    sql_lint: bool = field(default_factory=lambda: _bool_env("SQL_LINT", "1"))  # T29b
     knowledge: bool = field(default_factory=lambda: _bool_env("KNOWLEDGE", "1"))
     # T17b: one extra LLM call per answer for the insight; the benchmark always turns it off.
     insight: bool = field(default_factory=lambda: _bool_env("INSIGHT", "1"))
