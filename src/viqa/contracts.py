@@ -29,6 +29,9 @@ class ForeignKey(BaseModel):
     column: str
     ref_table: str
     ref_column: str
+    # T29a: composite foreign key; both lists full, `column`/`ref_column` keep the first column. Empty = single column.
+    columns: list[str] = Field(default_factory=list)
+    ref_columns: list[str] = Field(default_factory=list)
 
 
 class SchemaContext(BaseModel):
@@ -61,7 +64,15 @@ class SchemaContext(BaseModel):
         if self.foreign_keys:
             lines.append("Khóa ngoại:")
             for fk in self.foreign_keys:
-                lines.append(f"  - {fk.table}.{fk.column} -> {fk.ref_table}.{fk.ref_column}")
+                if fk.columns and len(fk.columns) == len(fk.ref_columns):
+                    own = ", ".join(fk.columns)
+                    ref = ", ".join(fk.ref_columns)
+                    joined = " AND ".join(
+                        f"{fk.table}.{a} = {fk.ref_table}.{b}" for a, b in zip(fk.columns, fk.ref_columns, strict=True)
+                    )
+                    lines.append(f"  - {fk.table}.({own}) -> {fk.ref_table}.({ref}); nối phải đủ: {joined}")
+                else:
+                    lines.append(f"  - {fk.table}.{fk.column} -> {fk.ref_table}.{fk.ref_column}")
         if self.conventions:
             lines.append("Quy ước nghiệp vụ (bắt buộc, trừ khi câu hỏi nói rõ khác):")
             for index, convention in enumerate(self.conventions, start=1):

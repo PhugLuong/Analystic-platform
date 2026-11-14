@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
-from viqa.workspaces.importer import SourceFile, WorkspaceImportError, import_workspace
+from viqa.workspaces.importer import SourceFile, WorkspaceImportError, import_workspace, refresh_keys
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -23,6 +23,8 @@ def _parser() -> argparse.ArgumentParser:
     delete_parser = commands.add_parser("delete")
     delete_parser.add_argument("--root", type=Path, required=True)
     delete_parser.add_argument("id")
+    rekey = commands.add_parser("rekey")
+    rekey.add_argument("directory", type=Path)
     sample = commands.add_parser("import-sample")
     sample.add_argument("--dest", type=Path, required=True)
     sample.add_argument("--name", required=True)
@@ -70,6 +72,11 @@ def main(argv: list[str] | None = None) -> int:
             if not re.fullmatch(r"ws_[0-9a-f]{12}", args.id) or not (args.root / args.id).is_dir():
                 raise WorkspaceImportError("Không tìm thấy không gian làm việc")
             shutil.rmtree(args.root / args.id)
+            return 0
+        if args.command == "rekey":
+            if not (args.directory / "data.duckdb").is_file() or not (args.directory / "manifest.yaml").is_file():
+                raise WorkspaceImportError("Không tìm thấy không gian làm việc")
+            print(json.dumps(refresh_keys(args.directory)["changed"], ensure_ascii=False, indent=2))
             return 0
         if args.dest.exists():
             print("Thư mục đích đã tồn tại", file=sys.stderr)
