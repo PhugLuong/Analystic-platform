@@ -68,6 +68,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--prompt-conventions", choices=["on", "off"])
     run.add_argument("--planner", choices=["on", "off"])
     run.add_argument("--shape-check", choices=["on", "off"])
+    run.add_argument("--sql-lint", choices=["on", "off"])
     run.add_argument("--knowledge", choices=["on", "off"])
     run.add_argument("--min-interval", type=float)
     run.add_argument("--retry-wait", type=float, default=20.0)
@@ -110,6 +111,7 @@ def _build_meta(
         "prompt_conventions": settings.prompt_conventions,
         "planner": settings.planner,
         "shape_check": settings.shape_check,
+        "sql_lint": settings.sql_lint,
         "schema_prompt_sha256": hashlib.sha256(
             (schema.to_prompt() if schema is not None else "").encode("utf-8")
         ).hexdigest(),
@@ -210,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
                 settings = dataclasses.replace(settings, planner=args.planner == "on")
             if args.shape_check:
                 settings = dataclasses.replace(settings, shape_check=args.shape_check == "on")
+            if args.sql_lint:
+                settings = dataclasses.replace(settings, sql_lint=args.sql_lint == "on")
             if args.knowledge:
                 settings = dataclasses.replace(settings, knowledge=args.knowledge == "on")
             knowledge = (

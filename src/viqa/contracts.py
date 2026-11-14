@@ -224,6 +224,7 @@ class Attempt(BaseModel):
     error: str | None = None
     safety_rejected: bool = False
     shape_rejected: bool = False
+    lint_rejected: bool = False
 
 
 class Usage(BaseModel):

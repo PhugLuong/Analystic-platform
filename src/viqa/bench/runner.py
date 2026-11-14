@@ -38,7 +38,10 @@ class CaseRecord(BaseModel):
     in_scope_pred: bool | None = None
     question_type_pred: str | None = None
     first_error: bool = False
+    plan_filters: list[str] = Field(default_factory=list)
+    plan_metrics: list[str] = Field(default_factory=list)
     first_shape_rejected: bool = False
+    first_lint_rejected: bool = False
     first_safety_rejected: bool = False
     executed: bool = False
     correct: bool = False
@@ -132,6 +135,9 @@ def _record(
         question_type_pred=answer.plan.question_type if answer.plan is not None else None,
         first_error=bool(first and first.error and not first.safety_rejected),
         first_shape_rejected=bool(first and first.shape_rejected),
+        first_lint_rejected=bool(first and first.lint_rejected),
+        plan_filters=list(answer.plan.filters) if answer.plan is not None else [],
+        plan_metrics=list(answer.plan.metrics) if answer.plan is not None else [],
         first_safety_rejected=bool(first and first.safety_rejected),
         executed=sql_result is not None,
         correct=correct,
@@ -208,7 +214,7 @@ def run_benchmark(
             old_meta = json.loads(meta_path.read_text(encoding="utf-8"))
             for key in (
                 "model", "cases_sha256", "prompt_sha256", "manifest_sha256", "schema_prompt_sha256",
-                "planner", "shape_check", "knowledge", "knowledge_sha256", "exemplars", "split",
+                "planner", "shape_check", "sql_lint", "knowledge", "knowledge_sha256", "exemplars", "split",
             ):
                 if old_meta.get(key) != meta.get(key):
                     raise ValueError(f"meta không khớp trường {key}")
