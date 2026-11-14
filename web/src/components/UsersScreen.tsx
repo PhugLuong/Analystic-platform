@@ -4,11 +4,12 @@ import { KeyRound, Trash2 } from "lucide-react";
 import { ApiError, api } from "../api/client";
 import type { UserRole, UserRow } from "../api/types";
 import { useAppDispatch, useAppSelector } from "../store";
-import { authLost } from "../store/appSlice";
+import { authLost, pendingUsersSet } from "../store/appSlice";
 
 const NAME_PATTERN = /^[a-z0-9_.-]{3,32}$/;
 const two = (value: number) => String(value).padStart(2, "0");
 const dateLabel = (iso: string) => { const date = new Date(iso); return Number.isNaN(date.getTime()) ? "" : `${two(date.getDate())}/${two(date.getMonth() + 1)}/${date.getFullYear()}`; };
+const timeLabel = (iso: string) => { const date = new Date(iso); return Number.isNaN(date.getTime()) ? "" : `${dateLabel(iso)} ${two(date.getHours())}:${two(date.getMinutes())}`; };
 const messageOf = (caught: unknown, fallback: string) => caught instanceof ApiError ? caught.detail : caught instanceof Error ? caught.message : fallback;
 
 export function UsersScreen() {
@@ -19,9 +20,9 @@ export function UsersScreen() {
   const [formError, setFormError] = useState(""); const [adding, setAdding] = useState(false);
   const [resetting, setResetting] = useState(""); const [newPassword, setNewPassword] = useState("");
   const load = useCallback(async () => {
-    try { setUsers(await api.users()); setLoadError(""); }
+    try { const rows = await api.users(); setUsers(rows); setLoadError(""); dispatch(pendingUsersSet(rows.filter((row) => row.status === "pending" || row.reset_requested_at).length)); }
     catch (caught) { setLoadError(messageOf(caught, "Không thể tải danh sách người dùng")); }
-  }, []);
+  }, [dispatch]);
   useEffect(() => { void load(); }, [load]);
   const username = name.trim().toLowerCase();
   const nameOk = NAME_PATTERN.test(username); const passwordOk = password.length >= 8 && password.length <= 200;
@@ -45,6 +46,8 @@ export function UsersScreen() {
     if (await act(() => api.updateUser(user.id, { password: newPassword }), "Không thể đặt lại mật khẩu")) { setResetting(""); setNewPassword(""); }
   };
   const remove = (user: UserRow) => { if (window.confirm(`Xóa người dùng “${user.username}”?`)) void act(() => api.deleteUser(user.id), "Không thể xóa người dùng"); };
+  const waiting = users?.filter((user) => user.status === "pending") ?? []; const resets = users?.filter((user) => user.status === "active" && user.reset_requested_at) ?? [];
+  const reject = (user: UserRow) => { if (window.confirm(`Từ chối và xóa yêu cầu của “${user.username}”?`)) void act(() => api.deleteUser(user.id), "Không thể từ chối yêu cầu"); };
   return <main className="users-page">
     <h1>Người dùng</h1>
     <form className="user-add" onSubmit={(event) => { event.preventDefault(); if (nameOk && passwordOk && !adding) void add(); }}>
@@ -60,10 +63,18 @@ export function UsersScreen() {
     </form>
     {error && <div className="notice error" role="alert">{error}</div>}
     {loadError && <div className="notice error" role="alert">{loadError}<button type="button" onClick={() => void load()}>Thử lại</button></div>}
+    {(waiting.length > 0 || resets.length > 0) && <section className="pending-box" aria-label="Chờ xử lý">
+      <h2>Chờ xử lý</h2>
+      {waiting.map((user) => <div className="pending-row" key={user.id}><span><span className="mono">{user.username}</span><span className="muted"> · chờ duyệt đăng ký, {dateLabel(user.created_at)}</span></span>
+        <div className="user-actions"><button type="button" onClick={() => void act(() => api.updateUser(user.id, { status: "active" }), "Không thể duyệt tài khoản")}>Duyệt</button><button className="danger-button" type="button" onClick={() => reject(user)}>Từ chối</button></div></div>)}
+      {resets.map((user) => <div className="pending-row" key={user.id}><span><span className="mono">{user.username}</span><span className="muted"> · yêu cầu đặt lại mật khẩu lúc {timeLabel(user.reset_requested_at ?? "")}</span></span>
+        <div className="user-actions"><button type="button" onClick={() => { setResetting(user.id); setNewPassword(""); }}>Đặt mật khẩu mới</button></div></div>)}
+      <p className="pending-note">Báo mật khẩu mới cho người dùng qua kênh nội bộ.</p>
+    </section>}
     {users === null && !loadError ? <p className="loading-page">Đang tải…</p> : users && <table className="users-table">
       <thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Ngày tạo</th><th>Hành động</th></tr></thead>
-      <tbody>{users.map((user) => { const self = user.username === me; return <tr key={user.id}>
-        <td><span className="mono">{user.username}</span>{self && <span className="muted"> (bạn)</span>}</td>
+      <tbody>{users.filter((user) => user.status === "active").map((user) => { const self = user.username === me; return <tr key={user.id}>
+        <td><span className="mono">{user.username}</span>{self && <span className="muted"> (bạn)</span>}{user.reset_requested_at && <span className="tag-small">Yêu cầu đặt lại</span>}</td>
         <td><select aria-label={`Vai trò của ${user.username}`} value={user.role} disabled={self} onChange={(event) => void act(() => api.updateUser(user.id, { role: event.target.value as UserRole }), "Không thể đổi vai trò")}><option value="admin">Quản trị viên</option><option value="user">Người dùng</option></select></td>
         <td>{dateLabel(user.created_at)}</td>
         <td><div className="user-actions">{resetting === user.id

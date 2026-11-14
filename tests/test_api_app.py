@@ -108,6 +108,8 @@ def test_schema_preview_health_and_docs_contract(catalog, monkeypatch, tmp_path)
             "/api/auth/login",
             "/api/auth/logout",
             "/api/auth/me",
+            "/api/auth/register",
+            "/api/auth/reset-request",
             "/api/users",
             "/api/users/{uid}",
             "/api/schema",

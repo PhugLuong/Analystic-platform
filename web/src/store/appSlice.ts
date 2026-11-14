@@ -19,6 +19,7 @@ export interface AppState {
   encodings: Record<string, ChartEncoding>;
   page: PageView | null;
   auth: { status: "checking" | "anonymous" | "signed_in" | "disabled"; username: string | null; role: UserRole; notice: string };
+  pendingUsers: number;
 }
 
 const initialState: AppState = {
@@ -26,7 +27,7 @@ const initialState: AppState = {
   session: { sid: "", sessions: [], results: [], records: {} },
   ask: { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false, reportTotal: 0 },
   view: { kind: "source", table: "orders" }, openTabs: [], preview: null, encodings: {}, page: null,
-  auth: { status: "checking", username: null, role: "user", notice: "" },
+  auth: { status: "checking", username: null, role: "user", notice: "" }, pendingUsers: 0,
 };
 
 const doneRunning = (steps: AskStep[]) => {
@@ -64,6 +65,7 @@ const slice = createSlice({
     },
     // The next person on this browser must not see anything of the previous one.
     signedOut() { return { ...initialState, auth: { ...initialState.auth, status: "anonymous" } }; },
+    pendingUsersSet(state, action: PayloadAction<number>) { state.pendingUsers = action.payload; },
     modelSelected(state, action: PayloadAction<string>) { state.selectedModel = action.payload; },
     workspaceChanged(state, action: PayloadAction<WorkspaceIdentity>) {
       state.workspace = action.payload;
@@ -210,5 +212,5 @@ const slice = createSlice({
   },
 });
 
-export const { bootstrapped, authResolved, authLost, signedOut, modelSelected, workspaceChanged, sessionLoaded, previewLoaded, resultLoaded, resultsMerged, viewSource, viewResult, tabOpened, tabClosed, encodingChanged, pageLoaded, questionStarted, questionStopped, questionFailed, eventReceived } = slice.actions;
+export const { bootstrapped, authResolved, authLost, pendingUsersSet, signedOut, modelSelected, workspaceChanged, sessionLoaded, previewLoaded, resultLoaded, resultsMerged, viewSource, viewResult, tabOpened, tabClosed, encodingChanged, pageLoaded, questionStarted, questionStopped, questionFailed, eventReceived } = slice.actions;
 export const appReducer = slice.reducer;

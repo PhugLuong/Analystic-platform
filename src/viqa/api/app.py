@@ -21,7 +21,7 @@ from viqa.api.devfake import ScriptedLLM
 from viqa.api.models import ModelRegistry
 from viqa.api.serialize import column_kind, computed_columns, jsonable
 from viqa.api.store import SessionLimitError, SessionStore
-from viqa.auth import COOKIE, AuthError, AuthStore, Role, User
+from viqa.auth import COOKIE, AuthError, AuthStore, Role, Status, TooManyPending, User
 from viqa.bench.linking import extract_schema_refs
 from viqa.catalog import Catalog
 from viqa.chart import is_ordered as _is_ordered
@@ -131,6 +131,19 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=200)
 
 
+class RegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class ResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=1, max_length=64)
+
+
 class UserCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -144,10 +157,13 @@ class UserUpdateRequest(BaseModel):
 
     role: Role | None = None
     password: str | None = Field(default=None, min_length=1, max_length=200)
+    status: Status | None = None
 
 
 # Reachable without a login: health for monitoring, and the login routes themselves.
-PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/logout", "/api/auth/me"})
+PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/auth/register",
+                          "/api/auth/reset-request"})
+RESET_MESSAGE = "Nếu tên đăng nhập tồn tại, yêu cầu đã được gửi tới quản trị viên."
 FAKE_ACCOUNTS = (("admin", "admin1234", "admin"), ("analyst", "analyst1234", "user"))
 
 
@@ -598,9 +614,30 @@ def create_app(
         user = auth.authenticate(request.username, request.password)
         if user is None:
             raise HTTPException(status_code=401, detail="Sai tên đăng nhập hoặc mật khẩu")
+        if user.status != "active":  # only after the password matched, so the state is not leaked
+            raise HTTPException(status_code=403, detail="Tài khoản đang chờ quản trị viên duyệt")
         response.set_cookie(COOKIE, auth.issue_token(user), max_age=int(current.auth_ttl_h * 3600), httponly=True,
                             samesite="lax", secure=current.auth_secure, path="/")
         return {"username": user.username, "role": user.role, "auth": True}
+
+    @app.post("/api/auth/register", status_code=201)
+    def register(request: RegisterRequest) -> dict[str, str]:
+        if not current.auth:
+            raise HTTPException(status_code=409, detail="Đăng nhập đang tắt (VIQA_AUTH=0)")
+        try:
+            user = auth.register(request.username, request.password)
+        except TooManyPending as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except AuthError as exc:
+            raise HTTPException(status_code=409 if "tồn tại" in str(exc) else 400, detail=str(exc)) from exc
+        return {"username": user.username, "status": user.status}
+
+    @app.post("/api/auth/reset-request", status_code=202)
+    def reset_request(request: ResetRequest) -> dict[str, str]:
+        if not current.auth:
+            raise HTTPException(status_code=409, detail="Đăng nhập đang tắt (VIQA_AUTH=0)")
+        auth.request_reset(request.username)
+        return {"message": RESET_MESSAGE}
 
     @app.post("/api/auth/logout", status_code=204)
     def logout(request: Request) -> Response:
@@ -619,7 +656,7 @@ def create_app(
         return {"username": user.username, "role": user.role, "auth": True}
 
     @app.get("/api/users")
-    def list_users() -> list[dict[str, str]]:
+    def list_users() -> list[dict[str, str | None]]:
         return auth.list_users()
 
     @app.post("/api/users", status_code=201)
@@ -636,7 +673,7 @@ def create_app(
         if me_now is not None and me_now.id == uid and body.role == "user":
             raise HTTPException(status_code=400, detail="Không thể tự hạ quyền của mình")
         try:
-            user = auth.update_user(uid, body.role, body.password)
+            user = auth.update_user(uid, body.role, body.password, body.status)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Không tìm thấy người dùng") from exc
         except AuthError as exc:

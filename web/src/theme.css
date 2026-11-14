@@ -659,6 +659,19 @@ div.suggestion-chips button:disabled { color: var(--muted); }
 .rail-user { position: relative; margin-top: auto; }
 .user-avatar { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-height: 32px; padding: 0; color: var(--surface); border: 0; border-radius: var(--radius-pill); background: var(--ink); font-size: var(--text-md); font-weight: 600; }
 .user-avatar:hover:not(:disabled) { background: var(--ink-2); }
+.user-avatar { position: relative; }
+.user-dot { position: absolute; top: 0; right: 0; width: 8px; height: 8px; border: 2px solid var(--surface); border-radius: var(--radius-pill); background: var(--accent); box-sizing: content-box; }
+.login-links { display: flex; justify-content: space-between; gap: var(--space-2); }
+.link-button { min-height: 0; padding: 0; color: var(--accent); border: 0; background: transparent; font-size: var(--text-sm); }
+.link-button:hover:not(:disabled) { color: var(--accent-hover); background: transparent; text-decoration: underline; }
+.login-hint { margin: 0; color: var(--muted); font-size: var(--text-xs); }
+.login-card .login-ok { margin: 0; color: var(--ink); font-size: var(--text-sm); }
+.pending-box { margin-bottom: var(--space-4); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.pending-box h2 { margin: 0 0 var(--space-2); font-size: var(--text-md); font-weight: 600; }
+.pending-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) 0; font-size: var(--text-md); }
+.login-ok p { margin: 0; }
+.pending-note { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-xs); }
+.tag-small { margin-left: var(--space-2); padding: 0 var(--space-2); color: var(--accent); border: 1px solid var(--accent-line); border-radius: var(--radius-pill); background: var(--accent-soft); font-size: var(--text-xs); }
 .user-menu { position: absolute; bottom: 0; left: calc(100% + var(--space-2)); z-index: 8; display: flex; flex-direction: column; min-width: 190px; padding: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-pop); }
 .user-menu-head { display: flex; flex-direction: column; padding: var(--space-2); border-bottom: 1px solid var(--line); margin-bottom: var(--space-1); }
 .user-menu-head strong { font-weight: 600; }
