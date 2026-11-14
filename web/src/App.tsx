@@ -1,35 +1,63 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { workspaceIdentity } from "./api/identity";
+import { thumbnailCache } from "./chart/thumbnailCache";
 import { Loader2 } from "lucide-react";
 
-import { ApiError, api } from "./api/client";
-import type { ModelInfo, ReportRequestBody, ResultRecord, WorkspaceSchema } from "./api/types";
+import { ApiError, api, setUnauthorizedHandler } from "./api/client";
+import type { AuthMe, ModelInfo, ReportRequestBody, ResultRecord, WorkspaceSchema } from "./api/types";
 import { postSSE } from "./api/sse";
 import { Assistant } from "./components/Assistant";
 import { DataLoader } from "./components/DataLoader";
 import { DataScreen } from "./components/DataScreen";
+import { LoginScreen } from "./components/LoginScreen";
 import { CatalogScreen } from "./components/CatalogScreen";
 import { PageScreen } from "./components/PageScreen";
 import { Rail } from "./components/Rail";
 import { ModelScreen } from "./components/ModelScreen";
 import { TopBar } from "./components/TopBar";
+import { UsersScreen } from "./components/UsersScreen";
 import { WorkspaceList } from "./components/WorkspaceList";
 import { parseRoute, routeHref, type Route, type Screen } from "./routing";
 import { useAppDispatch, useAppSelector } from "./store";
-import { bootstrapped, eventReceived, modelSelected, pageLoaded, previewLoaded, questionFailed, questionStarted, questionStopped, resultLoaded, resultsMerged, sessionLoaded, viewResult, viewSource, workspaceChanged } from "./store/appSlice";
+import { authLost, authResolved, bootstrapped, eventReceived, modelSelected, pageLoaded, previewLoaded, questionFailed, questionStarted, questionStopped, resultLoaded, resultsMerged, sessionLoaded, signedOut, viewResult, viewSource, workspaceChanged } from "./store/appSlice";
 
 function storageGet(storage: Storage, key: string): string { try { return storage.getItem(key) ?? ""; } catch { return ""; } }
 function storageSet(storage: Storage, key: string, value: string): void { try { storage.setItem(key, value); } catch { /* private mode */ } }
 
 export function App() {
-  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash)); const [flash, setFlash] = useState("");
+  const dispatch = useAppDispatch(); const auth = useAppSelector((state) => state.app.auth); const [offline, setOffline] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void api.me().then((me) => { if (live) dispatch(authResolved(me)); })
+      .catch((error: unknown) => { if (!live) return; if (error instanceof ApiError && error.status === 401) dispatch(authLost("")); else setOffline(true); });
+    return () => { live = false; };
+  }, [attempt, dispatch]);
+  useEffect(() => { setUnauthorizedHandler(() => dispatch(authLost("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."))); return () => setUnauthorizedHandler(null); }, [dispatch]);
+  const signedIn = (me: AuthMe) => { if (auth.username && auth.username !== me.username) { thumbnailCache.clear(); dispatch(signedOut()); } dispatch(authResolved(me)); };
+  if (auth.status === "checking") return offline
+    ? <div className="auth-page"><div className="auth-offline"><p>Không kết nối được máy chủ.</p><button type="button" onClick={() => { setOffline(false); setAttempt(attempt + 1); }}>Thử lại</button></div></div>
+    : <div className="auth-page"><p className="muted">Đang tải…</p></div>;
+  if (auth.status === "anonymous") return <LoginScreen notice={auth.notice} onSignedIn={signedIn} />;
+  return <AppRoutes />;
+}
+
+function AppRoutes() {
+  const auth = useAppSelector((state) => state.app.auth);
+  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash)); const [flash, setFlash] = useState(""); const denied = useRef(false);
   useEffect(() => {
     if (!window.location.hash) window.location.hash = "#/";
-    const change = () => setRoute(parseRoute(window.location.hash)); window.addEventListener("hashchange", change);
+    const change = () => { setRoute(parseRoute(window.location.hash)); if (denied.current) { denied.current = false; setFlash("Cần quyền quản trị viên."); } }; window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
   const missingWorkspace = () => { setFlash("Không tìm thấy workspace"); window.location.hash = "#/"; };
-  const content = route.kind === "list" ? <Standalone><Rail /><WorkspaceList /></Standalone> : route.kind === "new" ? <Standalone><Rail /><NewWorkspace /></Standalone>
+  const blockedUsers = route.kind === "users" && (auth.status === "disabled" || auth.role !== "admin");
+  useEffect(() => {
+    if (!blockedUsers) return;
+    denied.current = auth.status !== "disabled";
+    window.location.hash = "#/";
+  }, [auth.status, blockedUsers]);
+  const content = route.kind === "users" ? (blockedUsers ? null : <Standalone><Rail /><UsersScreen /></Standalone>) : route.kind === "list" ? <Standalone><Rail /><WorkspaceList /></Standalone> : route.kind === "new" ? <Standalone><Rail /><NewWorkspace /></Standalone>
     : route.kind === "add" ? <Standalone><Rail wid={route.wid} screen="data" /><AddRoute wid={route.wid} onMissing={missingWorkspace} /></Standalone>
       : <WorkspaceRoute key={`${route.wid}:${route.kind === "session" ? route.sid : ""}`} wid={route.wid} sid={route.kind === "session" ? route.sid : undefined} onMissing={missingWorkspace}
         screen={route.screen} onSessionMissing={() => { setFlash("Phiên không còn tồn tại"); window.location.hash = routeHref({ kind: "workspace", wid: route.wid, screen: route.screen }); }} />;

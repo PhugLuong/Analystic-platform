@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -476,6 +477,8 @@ def create_app(
         for username, password, role in FAKE_ACCOUNTS:
             auth.add_user(username, password, role)  # type: ignore[arg-type]
         print("CẢNH BÁO: đã tạo tài khoản demo admin/admin1234 và analyst/analyst1234, chỉ dùng cho giả lập.")
+    elif not fake_llm and current.auth and auth.count() == 0:
+        print("Chưa có tài khoản. Tạo quản trị viên: python -m viqa.users add admin --role admin", file=sys.stderr)
     if fake_llm and llm_factory is None:
         def make_scripted(_: str) -> ScriptedLLM:
             return ScriptedLLM(fake_scripts)
@@ -594,7 +597,7 @@ def create_app(
             raise HTTPException(status_code=401, detail="Sai tên đăng nhập hoặc mật khẩu")
         response.set_cookie(COOKIE, auth.issue_token(user), max_age=int(current.auth_ttl_h * 3600), httponly=True,
                             samesite="lax", secure=current.auth_secure, path="/")
-        return {"username": user.username, "role": user.role}
+        return {"username": user.username, "role": user.role, "auth": True}
 
     @app.post("/api/auth/logout", status_code=204)
     def logout(request: Request) -> Response:

@@ -1,5 +1,5 @@
 import type { SSEEventName, SSEMessage } from "./types";
-import { ApiError } from "./client";
+import { ApiError, apiFetch } from "./client";
 
 export type SSEHandler = (message: SSEMessage) => void;
 
@@ -52,7 +52,7 @@ export async function postSSE(
   onMessage: SSEHandler,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

@@ -13,6 +13,7 @@ from viqa.catalog import Catalog
 # tests that need the insight pass insight=True.
 os.environ["VIQA_INSIGHT"] = "0"
 os.environ["VIQA_RETRIEVAL"] = "bm25"  # T26d: tests never load a local embedding model
+os.environ["VIQA_AUTH"] = "0"  # T14b: login is on by default; tests that need it pass auth=True
 
 _DDL = """
 CREATE TABLE departments (department_id INTEGER PRIMARY KEY, department VARCHAR);

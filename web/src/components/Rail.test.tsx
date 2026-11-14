@@ -1,11 +1,25 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { AuthMe } from "../api/types";
+import { thumbnailCache } from "../chart/thumbnailCache";
+import { makeStore } from "../store";
+import { authResolved, sessionLoaded } from "../store/appSlice";
 import { Rail } from "./Rail";
 
+function renderRail(props: Parameters<typeof Rail>[0] = {}, me?: AuthMe) {
+  const store = makeStore();
+  if (me) store.dispatch(authResolved(me));
+  return { store, ...render(<Provider store={store}><Rail {...props} /></Provider>) };
+}
+const asUser = (username: string, role: "admin" | "user"): AuthMe => ({ username, role, auth: true });
+
 describe("Rail", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("shows exactly the six specified destinations", () => {
-    render(<Rail wid="a" screen="data" />);
+    renderRail({ wid: "a", screen: "data" });
 
     for (const name of ["ViSight", "Workspace mới", "Nguồn dữ liệu", "Model View", "Page View", "Tri thức"]) {
       expect(screen.getByRole("link", { name })).toBeInTheDocument();
@@ -14,17 +28,69 @@ describe("Rail", () => {
   });
 
   it("preserves the session in screen links and marks the current screen", () => {
-    render(<Rail wid="a" sid="b" screen="model" />);
+    renderRail({ wid: "a", sid: "b", screen: "model" });
 
     expect(screen.getByRole("link", { name: "Model View" })).toHaveAttribute("href", "#/w/a/s/b/model");
     expect(screen.getByRole("link", { name: "Model View" })).toHaveAttribute("aria-current", "page");
   });
 
   it("disables workspace screens when there is no workspace", () => {
-    render(<Rail />);
+    renderRail();
 
     for (const name of ["Nguồn dữ liệu", "Model View", "Page View", "Tri thức"]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
     }
+  });
+
+  it("has no account button when login is off or nobody is signed in", () => {
+    renderRail({}, { username: null, role: "admin", auth: false });
+    expect(screen.queryByRole("button", { name: /Tài khoản/ })).not.toBeInTheDocument();
+  });
+
+  it("offers user management to an admin only", () => {
+    renderRail({}, asUser("boss", "admin"));
+    fireEvent.click(screen.getByRole("button", { name: "Tài khoản boss" }));
+    expect(screen.getByText("Quản trị viên")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Quản lý người dùng" })).toHaveAttribute("href", "#/users");
+  });
+
+  it("hides user management from an ordinary user", () => {
+    renderRail({}, asUser("an.user", "user"));
+    fireEvent.click(screen.getByRole("button", { name: "Tài khoản an.user" }));
+    expect(screen.getByText("Người dùng")).toBeInTheDocument();
+    expect(screen.queryByText("Quản lý người dùng")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Đăng xuất" })).toBeInTheDocument();
+  });
+
+  it("closes the menu on Escape and on an outside click", () => {
+    renderRail({}, asUser("an.user", "user"));
+    const open = () => fireEvent.click(screen.getByRole("button", { name: "Tài khoản an.user" }));
+    open(); fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Đăng xuất" })).not.toBeInTheDocument();
+    open(); fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("button", { name: "Đăng xuất" })).not.toBeInTheDocument();
+  });
+
+  it("signs out through POST /api/auth/logout, wipes the state and goes to #/", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null, { status: 204 }));
+    window.history.replaceState(null, "", "#/w/a");
+    const { store } = renderRail({ wid: "a" }, asUser("an.user", "user"));
+    store.dispatch(sessionLoaded({ sid: "s1", results: [] }));
+    thumbnailCache.set("s1/kq_1", "data:a");
+    fireEvent.click(screen.getByRole("button", { name: "Tài khoản an.user" }));
+    fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
+    await waitFor(() => expect(store.getState().app.auth.status).toBe("anonymous"));
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", expect.objectContaining({ method: "POST" }));
+    expect(store.getState().app.session.sid).toBe("");
+    expect(thumbnailCache.get("s1/kq_1")).toBeUndefined();
+    expect(window.location.hash).toBe("#/");
+  });
+
+  it("still signs out when the network fails", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    const { store } = renderRail({}, asUser("an.user", "user"));
+    fireEvent.click(screen.getByRole("button", { name: "Tài khoản an.user" }));
+    fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
+    await waitFor(() => expect(store.getState().app.auth.status).toBe("anonymous"));
   });
 });

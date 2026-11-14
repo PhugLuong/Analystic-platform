@@ -3,6 +3,7 @@ export type Screen = "data" | "model" | "page" | "catalog";
 export type Route =
   | { kind: "list" }
   | { kind: "new" }
+  | { kind: "users" }
   | { kind: "add"; wid: string }
   | { kind: "workspace"; wid: string; screen: Screen }
   | { kind: "session"; wid: string; sid: string; screen: Screen };
@@ -18,6 +19,7 @@ export function parseRoute(hash: string): Route {
   const value = hash || "#/";
   if (value === "#/" || value === "#") return { kind: "list" };
   if (value === "#/new") return { kind: "new" };
+  if (value === "#/users") return { kind: "users" };
   const add = /^#\/w\/([^/]+)\/add$/.exec(value);
   if (add) {
     try { return { kind: "add", wid: decodeURIComponent(add[1]) }; }
@@ -41,6 +43,7 @@ export function parseRoute(hash: string): Route {
 export function routeHref(route: Route): string {
   if (route.kind === "list") return "#/";
   if (route.kind === "new") return "#/new";
+  if (route.kind === "users") return "#/users";
   const base = `#/w/${encodeURIComponent(route.wid)}`;
   if (route.kind === "add") return `${base}/add`;
   const screen = route.screen === "data" ? "" : `/${route.screen}`;

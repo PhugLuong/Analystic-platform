@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ResultRecord } from "../api/types";
-import { appReducer, eventReceived, questionStarted, resultsMerged, sessionLoaded, tabClosed, tabOpened, viewResult, workspaceChanged } from "./appSlice";
+import { appReducer, authLost, authResolved, eventReceived, questionStarted, resultsMerged, sessionLoaded, signedOut, tabClosed, tabOpened, viewResult, workspaceChanged } from "./appSlice";
 
 const record = (status: ResultRecord["status"]): ResultRecord => ({
   id: "kq_1", parent_id: null, question: "Số đơn?", model_id: "fake", created_at: "", status,
@@ -190,5 +190,31 @@ describe("result tabs", () => {
     expect(state.openTabs).toEqual([]);
     state = appReducer(open(["kq_1"]), workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
     expect(state.openTabs).toEqual([]);
+  });
+});
+
+describe("auth reducer", () => {
+  it("authResolved reads the auth flag and authLost keeps the name for the next sign-in", () => {
+    expect(appReducer(undefined, authResolved({ username: null, role: "admin", auth: false })).auth.status).toBe("disabled");
+    let state = appReducer(undefined, authResolved({ username: "an.user", role: "user", auth: true }));
+    expect(state.auth).toEqual({ status: "signed_in", username: "an.user", role: "user", notice: "" });
+    state = appReducer(state, authLost("Hết hạn"));
+    expect(state.auth).toEqual({ status: "anonymous", username: "an.user", role: "user", notice: "Hết hạn" });
+    state = appReducer(state, authLost("Lần hai"));
+    expect(state.auth.notice).toBe("Hết hạn");
+    expect(appReducer(state, authResolved({ username: "an.user", role: "user", auth: true })).auth.notice).toBe("");
+  });
+
+  it("signedOut clears the session, records, tabs, page and workspace of the previous person", () => {
+    let state = appReducer(undefined, authResolved({ username: "an.user", role: "user", auth: true }));
+    state = appReducer(state, workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
+    state = appReducer(state, sessionLoaded({ sid: "s1", results: [record("ok")] }));
+    state = appReducer(state, viewResult("kq_1"));
+    expect(state.openTabs).toEqual(["kq_1"]);
+    state = appReducer(state, signedOut());
+    expect(state.session).toEqual({ sid: "", sessions: [], results: [], records: {} });
+    expect(state.openTabs).toEqual([]);
+    expect(state.workspace).toBeNull(); expect(state.page).toBeNull();
+    expect(state.auth).toEqual({ status: "anonymous", username: null, role: "user", notice: "" });
   });
 });

@@ -1,12 +1,23 @@
-import type { ApplyProposalsBody, CatalogUploadResult, ChartEditResponse, HealthResponse, KnowledgeItem, NotesBody, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ReportSaveBody, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, SqlExplanation, StartersResponse, WorkspaceSchema, WorkspaceSummary } from "./types";
+import type { ApplyProposalsBody, CatalogUploadResult, ChartEditResponse, HealthResponse, AuthMe, KnowledgeItem, NotesBody, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ReportSaveBody, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, SqlExplanation, StartersResponse, UserCreateBody, UserRow, UserUpdateBody, WorkspaceSchema, WorkspaceSummary } from "./types";
 import type { ChartEncoding } from "../chart/chartTypes";
 
 export class ApiError extends Error {
   constructor(public status: number, public detail: string) { super(detail); }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(handler: (() => void) | null): void { onUnauthorized = handler; }
+// The login screen handles these two itself, so a 401 there must not read as an expired session.
+const AUTH_SELF_HANDLED = new Set(["/api/auth/login", "/api/auth/me"]);
+
+export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, init);
+  if (response.status === 401 && !AUTH_SELF_HANDLED.has(path.split("?")[0])) onUnauthorized?.();
+  return response;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await apiFetch(path, init);
   if (!response.ok) {
     const payload = await response.json().catch(() => ({ detail: "Không thể kết nối máy chủ" })) as { detail?: string };
     throw new ApiError(response.status, payload.detail ?? "Không thể kết nối máy chủ");
@@ -16,6 +27,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  me: () => request<AuthMe>("/api/auth/me"),
+  login: (username: string, password: string) => request<AuthMe>("/api/auth/login", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }),
+  }),
+  logout: () => request<void>("/api/auth/logout", { method: "POST" }),
+  users: () => request<UserRow[]>("/api/users"),
+  createUser: (body: UserCreateBody) => request<UserRow>("/api/users", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }),
+  updateUser: (uid: string, body: UserUpdateBody) => request<UserRow>(`/api/users/${encodeURIComponent(uid)}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }),
+  deleteUser: (uid: string) => request<void>(`/api/users/${encodeURIComponent(uid)}`, { method: "DELETE" }),
   health: () => request<HealthResponse>("/api/health"),
   schema: () => request<SchemaResponse>("/api/schema"),
   models: () => request<ModelInfo[]>("/api/models"),

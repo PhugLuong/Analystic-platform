@@ -86,6 +86,8 @@ cd D:\DoAnTotNghiep\viqa
 - Kiểm tra server: mở `http://127.0.0.1:8000/api/health`.
 - Phiên hỏi đáp được lưu trong `workspaces\sessions.sqlite`. Dữ liệu người dùng tải lên được lưu trong `workspaces\`.
   Cả hai đều tự tạo và không đưa vào git.
+- Đăng nhập bật mặc định (`VIQA_AUTH=1`). Tạo quản trị viên đầu tiên bằng
+  `.\.venv\Scripts\python.exe -m viqa.users add admin --role admin`; đặt `VIQA_AUTH=0` để tắt khi chạy cục bộ.
 
 ## 5. Chạy frontend
 
@@ -107,6 +109,8 @@ Dùng để xem giao diện hoặc kiểm thử mà không tốn quota. Vẫn c�
 cd D:\DoAnTotNghiep\viqa
 .\.venv\Scripts\python.exe -m viqa.api --fake-llm
 ```
+
+Chế độ này tự tạo hai tài khoản demo: `admin` / `admin1234` (quản trị viên) và `analyst` / `analyst1234` (người dùng).
 
 Terminal thứ hai vẫn chạy `npm run dev` trong `web\` như trên.
 

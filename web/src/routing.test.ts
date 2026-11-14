@@ -7,6 +7,7 @@ describe("hash routing", () => {
     ["", { kind: "list" }],
     ["#/", { kind: "list" }],
     ["#/new", { kind: "new" }],
+    ["#/users", { kind: "users" }],
     ["#/w/a", { kind: "workspace", wid: "a", screen: "data" }],
     ["#/w/a/data", { kind: "workspace", wid: "a", screen: "data" }],
     ["#/w/a/model", { kind: "workspace", wid: "a", screen: "model" }],
@@ -21,7 +22,7 @@ describe("hash routing", () => {
     ["#/w/a/abc", { kind: "list" }],
   ] as const)("parses %s", (hash, expected) => expect(parseRoute(hash)).toEqual(expected));
 
-  it.each(["#/w/a", "#/w/a/model", "#/w/a/s/b", "#/w/a/s/b/catalog"])("round-trips %s", (hash) => {
+  it.each(["#/users", "#/w/a", "#/w/a/model", "#/w/a/s/b", "#/w/a/s/b/catalog"])("round-trips %s", (hash) => {
     expect(routeHref(parseRoute(hash))).toBe(hash);
   });
 

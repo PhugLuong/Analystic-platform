@@ -232,3 +232,9 @@ export interface KnowledgeItem { id: string; title: string; body: string; tags: 
 export interface CatalogUploadResult { applied_tables: number; applied_columns: number; skipped: Array<{ row: number; reason: string }> }
 export interface RulesUploadResult { added: number; total: number }
 export interface NotesBody { tables?: Record<string, { description_vi?: string; columns?: Record<string, string> }>; conventions_vi?: string[] }
+
+export type UserRole = "admin" | "user";
+export interface AuthMe { username: string | null; role: UserRole; auth: boolean }
+export interface UserRow { id: string; username: string; role: UserRole; created_at: string }
+export interface UserCreateBody { username: string; password: string; role: UserRole }
+export interface UserUpdateBody { role?: UserRole; password?: string }
