@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 
 const cssFiles = import.meta.glob("../**/*.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const components = import.meta.glob("../**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const sources = import.meta.glob(["../**/*.ts", "../**/*.tsx", "!../**/*.test.ts", "!../**/*.test.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const tokens = cssFiles["../styles/tokens.css"];
+
+describe("network access contract", () => {
+  it("calls fetch only inside api/client.ts so that a 401 is always handled", () => {
+    const callers = Object.entries(sources).filter(([, source]) => /\bfetch\(/.test(source)).map(([path]) => path);
+    expect(Object.keys(sources).length).toBeGreaterThan(20);
+    expect(callers).toEqual(["../api/client.ts"]);
+  });
+});
 
 describe("paper and ink style contract", () => {
   it("keeps literal colors exclusively in tokens.css", () => {

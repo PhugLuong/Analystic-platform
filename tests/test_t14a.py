@@ -88,7 +88,8 @@ def apps(tmp_path, catalog):
         for name in ("an", "binh"):
             client = TestClient(app)
             response = client.post("/api/auth/login", json={"username": f"{name}.user", "password": "pass-1234"})
-            assert response.status_code == 200 and response.json() == {"username": f"{name}.user", "role": "user"}
+            assert response.status_code == 200
+            assert response.json() == {"username": f"{name}.user", "role": "user", "auth": True}
             clients[name] = client
         yield clients, TestClient(app)
     workspaces.close()
@@ -176,7 +177,7 @@ def test_fake_mode_with_login_creates_demo_accounts(tmp_path, catalog, capsys) -
     assert "chỉ dùng cho giả lập" in capsys.readouterr().out
     with TestClient(app) as client:
         assert client.post("/api/auth/login", json={"username": "analyst", "password": "analyst1234"}).json() == \
-            {"username": "analyst", "role": "user"}
+            {"username": "analyst", "role": "user", "auth": True}
 
 
 def test_cli_adds_lists_and_removes_accounts(tmp_path, monkeypatch, capsys) -> None:

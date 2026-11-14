@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { ArrowLeft, ClipboardPaste, Cloud, FileSpreadsheet, Loader2, Upload, X } from "lucide-react";
 
 import type { ModelInfo } from "../api/types";
-import { ApiError, api } from "../api/client";
+import { ApiError, api, apiFetch } from "../api/client";
 
 const ACCEPTED = new Set(["csv", "tsv", "json", "xlsx"]);
 const MAX = 50 * 1024 * 1024;
@@ -40,7 +40,7 @@ export function DataLoader({ wid, models = [], selectedModel = "" }: { wid?: str
     if (tab === "files") files.forEach((file) => body.append("files", file));
     else { body.append("paste_text", paste); body.append("paste_table_name", tableName.trim() || "du_lieu_dan"); }
     try {
-      const response = await fetch(wid ? `/api/workspaces/${encodeURIComponent(wid)}/tables` : "/api/workspaces", { method: "POST", body, signal: controller.current.signal });
+      const response = await apiFetch(wid ? `/api/workspaces/${encodeURIComponent(wid)}/tables` : "/api/workspaces", { method: "POST", body, signal: controller.current.signal });
       if (!response.ok) { const payload = await response.json() as { detail?: string }; throw new ApiError(response.status, payload.detail ?? "Không thể nạp dữ liệu"); }
       const payload = await response.json() as { id?: string; tables?: unknown[] };
       const destination = wid ?? payload.id;

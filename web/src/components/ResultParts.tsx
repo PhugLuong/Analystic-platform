@@ -29,6 +29,7 @@ export function ResultBody({ record, encoding, onEncoding, showEncoding, onClose
   onOpenParent?: (id: string) => void;
   onView: (value: View) => void;
 }) {
+  const sid = useAppSelector((state) => state.app.session.sid);
   const [maximized, setMaximized] = useState(false);
   const fillRef = useRef<HTMLDivElement>(null);
   const [fillHeight, setFillHeight] = useState(0);
@@ -58,7 +59,7 @@ export function ResultBody({ record, encoding, onEncoding, showEncoding, onClose
         {record.parent_id && <p className="stage-parent">Hỏi tiếp từ <button className="parent-result" type="button" onClick={() => onOpenParent?.(record.parent_id!)}>{record.parent_id}</button></p>}
         {encoding.chartKind === "kpi"
           ? <div className="kpi"><strong>{kpiValue}</strong><span>{kpiField}</span></div>
-          : spec ? <div className="chart-fill" ref={fillRef}><ChartView id={record.id} spec={spec} onView={onView} /></div> : null}
+          : spec ? <div className="chart-fill" ref={fillRef}><ChartView id={record.id} spec={spec} onView={onView} thumbnailKey={`${sid}/${record.id}`} /></div> : null}
       </section>
       {showEncoding && <aside className="encoding-drawer" aria-label="Tùy chỉnh biểu đồ">
         <header><strong>Tùy chỉnh biểu đồ</strong><button className="icon-button" type="button" aria-label="Đóng tùy chỉnh" title="Đóng tùy chỉnh" onClick={onCloseEncoding}><X size={14} strokeWidth={1.75} /></button></header>

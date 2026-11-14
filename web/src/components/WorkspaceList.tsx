@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Database, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
 
-import { api, ApiError } from "../api/client";
+import { api, apiFetch, ApiError } from "../api/client";
 import type { WorkspaceSummary } from "../api/types";
 import { formatNumber } from "../format";
 
@@ -25,7 +25,7 @@ export function WorkspaceList() {
   useEffect(() => { void load(); }, [load]);
   const rename = async (item: WorkspaceSummary) => {
     try {
-      const response = await fetch(`/api/workspaces/${encodeURIComponent(item.id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      const response = await apiFetch(`/api/workspaces/${encodeURIComponent(item.id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
       if (!response.ok) throw new ApiError(response.status, (await response.json() as { detail?: string }).detail ?? "Không thể đổi tên");
       setItems((values) => values.map((value) => value.id === item.id ? { ...value, name } : value)); setEditing(""); setMenu("");
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Không thể đổi tên"); }
@@ -33,7 +33,7 @@ export function WorkspaceList() {
   const remove = async (item: WorkspaceSummary) => {
     if (!window.confirm(`Xóa workspace “${item.name}” gồm ${item.table_count} bảng?`)) return;
     try {
-      const response = await fetch(`/api/workspaces/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+      const response = await apiFetch(`/api/workspaces/${encodeURIComponent(item.id)}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Không thể xóa workspace");
       setItems((values) => values.filter((value) => value.id !== item.id));
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Không thể xóa workspace"); }

@@ -2,7 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import type { ChartEncoding } from "../chart/defaultEncoding";
 import { initialEncoding } from "../chart/initialEncoding";
-import type { HealthResponse, ModelInfo, PageView, PreviewResponse, ResultRecord, SchemaResponse, SessionSummary, SSEEventName, WorkspaceIdentity } from "../api/types";
+import type { AuthMe, HealthResponse, ModelInfo, PageView, PreviewResponse, ResultRecord, SchemaResponse, SessionSummary, SSEEventName, UserRole, WorkspaceIdentity } from "../api/types";
 
 export interface AskStep { id: string; label: string; detail: string; status: "running" | "done" | "error" | "warning" }
 export interface AppState {
@@ -18,6 +18,7 @@ export interface AppState {
   preview: PreviewResponse | null;
   encodings: Record<string, ChartEncoding>;
   page: PageView | null;
+  auth: { status: "checking" | "anonymous" | "signed_in" | "disabled"; username: string | null; role: UserRole; notice: string };
 }
 
 const initialState: AppState = {
@@ -25,6 +26,7 @@ const initialState: AppState = {
   session: { sid: "", sessions: [], results: [], records: {} },
   ask: { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false, reportTotal: 0 },
   view: { kind: "source", table: "orders" }, openTabs: [], preview: null, encodings: {}, page: null,
+  auth: { status: "checking", username: null, role: "user", notice: "" },
 };
 
 const doneRunning = (steps: AskStep[]) => {
@@ -53,6 +55,15 @@ const slice = createSlice({
         state.view = { kind: "source", table: action.payload.schema.tables[0]?.name ?? "orders" };
       }
     },
+    authResolved(state, action: PayloadAction<AuthMe>) {
+      state.auth = { status: action.payload.auth ? "signed_in" : "disabled", username: action.payload.username, role: action.payload.role, notice: "" };
+    },
+    authLost(state, action: PayloadAction<string>) {
+      if (state.auth.status === "anonymous") return;
+      state.auth.status = "anonymous"; state.auth.notice = action.payload;
+    },
+    // The next person on this browser must not see anything of the previous one.
+    signedOut() { return { ...initialState, auth: { ...initialState.auth, status: "anonymous" } }; },
     modelSelected(state, action: PayloadAction<string>) { state.selectedModel = action.payload; },
     workspaceChanged(state, action: PayloadAction<WorkspaceIdentity>) {
       state.workspace = action.payload;
@@ -198,5 +209,5 @@ const slice = createSlice({
   },
 });
 
-export const { bootstrapped, modelSelected, workspaceChanged, sessionLoaded, previewLoaded, resultLoaded, resultsMerged, viewSource, viewResult, tabOpened, tabClosed, encodingChanged, pageLoaded, questionStarted, questionStopped, questionFailed, eventReceived } = slice.actions;
+export const { bootstrapped, authResolved, authLost, signedOut, modelSelected, workspaceChanged, sessionLoaded, previewLoaded, resultLoaded, resultsMerged, viewSource, viewResult, tabOpened, tabClosed, encodingChanged, pageLoaded, questionStarted, questionStopped, questionFailed, eventReceived } = slice.actions;
 export const appReducer = slice.reducer;

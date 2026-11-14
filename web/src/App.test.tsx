@@ -8,6 +8,7 @@ import { defaultEncoding } from "./chart/defaultEncoding";
 import { DataFlow } from "./components/DataFlow";
 import { ResultBody } from "./components/ResultParts";
 import { makeStore } from "./store";
+import { authOff } from "./test/auth";
 import { sessionLoaded } from "./store/appSlice";
 
 vi.mock("vega-embed", () => ({ default: vi.fn(async () => ({ view: { toImageURL: vi.fn(async () => "data:image/png;base64,x"), finalize: vi.fn() } })) }));
@@ -31,6 +32,7 @@ function stream(): Response {
 function mockApi(ask: () => Response = stream) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
+    if (url === "/api/auth/me") return authOff();
     if (url === "/api/health") return json({ status: "ok", dataset: "Olist", tables: 1, fake_llm: true });
     if (url === "/api/workspaces/olist/schema") return json({ ...schema, workspace_id: "olist", readonly: true, edited: { tables: [], columns: [] } });
     if (url === "/api/models") return json(models);
@@ -73,6 +75,7 @@ describe("App", () => {
     const saved: unknown[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
+      if (url === "/api/auth/me") return authOff();
       if (url === "/api/health") return json({ status: "ok", dataset: "Olist", tables: 1, fake_llm: true });
       if (url === "/api/workspaces/olist/schema") return json({ ...schema, workspace_id: "olist", readonly: true, edited: { tables: [], columns: [] } });
       if (url === "/api/models") return json(models);
@@ -172,6 +175,7 @@ describe("App", () => {
   it("redirects a missing session to the newest session and shows a notice", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
+      if (url === "/api/auth/me") return authOff();
       if (url === "/api/health") return json({ status: "ok", dataset: "Olist", tables: 1, fake_llm: false });
       if (url === "/api/workspaces/olist/schema") return json({ ...schema, workspace_id: "olist", readonly: true, edited: { tables: [], columns: [] } });
       if (url === "/api/models") return json(models);
@@ -190,6 +194,7 @@ describe("App", () => {
     let created = false;
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
+      if (url === "/api/auth/me") return authOff();
       if (url === "/api/health") return json({ status: "ok", dataset: "Shop", tables: 1, fake_llm: false });
       if (url === "/api/workspaces/ws_x/schema") return json({ ...schema, dataset: "Shop", workspace_id: "ws_x", readonly: false, edited: { tables: [], columns: [] } });
       if (url === "/api/models") return json(models);
@@ -246,6 +251,7 @@ describe("App", () => {
   it("opens an assistant result from Page View on the data screen of the same session", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
+      if (url === "/api/auth/me") return authOff();
       if (url === "/api/health") return json({ status: "ok", dataset: "Olist", tables: 1, fake_llm: true });
       if (url === "/api/workspaces/olist/schema") return json({ ...schema, workspace_id: "olist", readonly: true, edited: { tables: [], columns: [] } });
       if (url === "/api/models") return json(models);
