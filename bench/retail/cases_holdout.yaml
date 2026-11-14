@@ -1,0 +1,352 @@
+# Bộ giữ kín T30 — CHỈ xem số tổng, không xem từng câu sai, không dùng để chỉnh.
+# Soạn ngày 14/11/2026 từ lược đồ và quy ước, không nhìn kết quả đo nào; xem bench/retail/SOURCES.md mục "Bộ giữ kín T30".
+version: 1
+cases:
+- id: ho01
+  question: Có bao nhiêu sản phẩm có từ 5 ảnh trở lên?
+  group: single_table
+  split: test
+  source: holdout-1411:anh-san-pham
+  gold_sql: 'SELECT COUNT(*) FROM products WHERE product_photos_qty >= 5
+
+    '
+- id: ho02
+  question: Có bao nhiêu lượt thanh toán trả góp từ 10 kỳ trở lên?
+  group: single_table
+  split: test
+  source: holdout-1411:tra-gop-dai-han
+  gold_sql: 'SELECT COUNT(*) FROM order_payments WHERE payment_installments >= 10
+
+    '
+- id: ho03
+  question: Có bao nhiêu món hàng có giá từ 1.000 BRL trở lên?
+  group: single_table
+  split: test
+  source: holdout-1411:mon-hang-gia-cao
+  gold_sql: 'SELECT COUNT(*) FROM order_items WHERE price >= 1000
+
+    '
+- id: ho04
+  question: Có bao nhiêu đơn đã giao bị trễ từ 7 ngày trở lên so với ngày dự kiến?
+  group: single_table
+  split: test
+  source: holdout-1411:giao-tre-nhieu-ngay
+  gold_sql: 'SELECT COUNT(*) FROM orders o WHERE o.order_status = ''delivered'' AND o.order_delivered_customer_date IS NOT NULL AND date_diff(''day'', o.order_estimated_delivery_date, o.order_delivered_customer_date)
+    >= 7
+
+    '
+- id: ho05
+  question: Có bao nhiêu thành phố chỉ có đúng một người bán?
+  group: single_table
+  split: test
+  source: holdout-1411:thanh-pho-mot-nguoi-ban
+  gold_sql: 'SELECT COUNT(*) FROM (SELECT seller_city FROM sellers GROUP BY seller_city HAVING COUNT(*) = 1)
+
+    '
+- id: ho06
+  question: Có bao nhiêu bang có ít nhất 1.000 khách hàng?
+  group: single_table
+  split: test
+  source: holdout-1411:bang-dong-khach
+  gold_sql: 'SELECT COUNT(*) FROM (SELECT customer_state FROM customers GROUP BY customer_state HAVING COUNT(DISTINCT customer_unique_id) >= 1000)
+
+    '
+- id: ho07
+  question: Trung bình mỗi lượt thanh toán bằng thẻ tín dụng được trả góp bao nhiêu kỳ?
+  group: single_table
+  split: test
+  source: holdout-1411:ky-tra-gop-the
+  gold_sql: 'SELECT AVG(payment_installments) FROM order_payments WHERE payment_type = ''credit_card''
+
+    '
+- id: ho08
+  question: Sản phẩm to nhất (dài nhân rộng nhân cao) có thể tích bao nhiêu cm khối?
+  group: single_table
+  split: test
+  source: holdout-1411:the-tich-san-pham
+  gold_sql: 'SELECT MAX(product_length_cm * product_width_cm * product_height_cm) FROM products
+
+    '
+- id: ho09
+  question: Giá bán trung bình của một món hàng do người bán ở bang MG bán ra là bao nhiêu?
+  group: multi_table
+  split: test
+  source: holdout-1411:gia-ban-nguoi-ban-mg
+  gold_sql: 'SELECT AVG(oi.price) FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN sellers s ON s.seller_id = oi.seller_id WHERE o.order_status = ''delivered'' AND s.seller_state = ''MG''
+
+    '
+- id: ho10
+  question: Doanh thu từ các sản phẩm nặng trên 5 kg là bao nhiêu?
+  group: multi_table
+  split: test
+  source: holdout-1411:doanh-thu-hang-nang
+  gold_sql: 'SELECT SUM(oi.price) FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id WHERE o.order_status = ''delivered'' AND p.product_weight_g
+    > 5000
+
+    '
+- id: ho11
+  question: Có bao nhiêu khách đã mua cả hai danh mục toys và baby trong các đơn đã giao?
+  group: multi_table
+  split: test
+  source: holdout-1411:khach-mua-hai-danh-muc
+  gold_sql: 'SELECT COUNT(*) FROM (SELECT c.customer_unique_id FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id JOIN products p ON p.product_id
+    = oi.product_id JOIN product_categories pc ON pc.product_category_name = p.product_category_name WHERE o.order_status = ''delivered'' AND pc.product_category_name_english IN (''toys'', ''baby'') GROUP
+    BY c.customer_unique_id HAVING COUNT(DISTINCT pc.product_category_name_english) = 2)
+
+    '
+- id: ho12
+  question: Điểm trung bình của các lượt đánh giá thuộc những đơn có thanh toán bằng boleto là bao nhiêu?
+  group: multi_table
+  split: test
+  source: holdout-1411:diem-danh-gia-boleto
+  gold_sql: 'SELECT AVG(r.review_score) FROM order_reviews r WHERE r.order_id IN (SELECT order_id FROM order_payments WHERE payment_type = ''boleto'')
+
+    '
+- id: ho13
+  question: Có bao nhiêu đơn đã giao có hàng thuộc từ 2 danh mục sản phẩm khác nhau trở lên?
+  group: multi_table
+  split: test
+  source: holdout-1411:don-nhieu-danh-muc
+  gold_sql: 'SELECT COUNT(*) FROM (SELECT oi.order_id FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id JOIN product_categories pc ON pc.product_category_name
+    = p.product_category_name WHERE o.order_status = ''delivered'' GROUP BY oi.order_id HAVING COUNT(DISTINCT pc.product_category_name_english) >= 2)
+
+    '
+- id: ho14
+  question: Trong các đơn đã giao, phí vận chuyển chiếm bao nhiêu phần trăm tổng tiền của các món hàng (tiền hàng cộng phí vận chuyển)?
+  group: multi_table
+  split: test
+  source: holdout-1411:ty-trong-phi-van-chuyen
+  gold_sql: 'SELECT SUM(oi.freight_value) * 100.0 / (SUM(oi.price) + SUM(oi.freight_value)) FROM order_items oi JOIN orders o ON o.order_id = oi.order_id WHERE o.order_status = ''delivered''
+
+    '
+- id: ho15
+  question: Người bán ở bang PR bán cho khách ở bang SP đạt doanh thu bao nhiêu?
+  group: multi_table
+  split: test
+  source: holdout-1411:pr-ban-cho-sp
+  gold_sql: 'SELECT SUM(oi.price) FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN sellers s ON s.seller_id = oi.seller_id JOIN customers c ON c.customer_id = o.customer_id WHERE o.order_status
+    = ''delivered'' AND s.seller_state = ''PR'' AND c.customer_state = ''SP''
+
+    '
+- id: ho16
+  question: Có bao nhiêu khách ruột, tức người mua đã đặt trên 3 đơn hàng?
+  group: multi_table
+  split: test
+  source: holdout-1411:khach-ruot
+  gold_sql: 'SELECT COUNT(*) FROM (SELECT c.customer_unique_id FROM customers c JOIN orders o ON o.customer_id = c.customer_id GROUP BY c.customer_unique_id HAVING COUNT(DISTINCT o.order_id) > 3)
+
+    '
+- id: ho17
+  question: Giá trị đơn trung bình của các đơn đã giao có dùng voucher để thanh toán là bao nhiêu?
+  group: multi_table
+  split: test
+  source: holdout-1411:gia-tri-don-voucher
+  gold_sql: 'SELECT SUM(oi.price) / COUNT(DISTINCT oi.order_id) FROM order_items oi JOIN orders o ON o.order_id = oi.order_id WHERE o.order_status = ''delivered'' AND oi.order_id IN (SELECT order_id FROM
+    order_payments WHERE payment_type = ''voucher'')
+
+    '
+- id: ho18
+  question: Các đơn có ít nhất một món thuộc danh mục furniture_decor mất trung bình bao nhiêu ngày để giao tới khách?
+  group: multi_table
+  split: test
+  source: holdout-1411:giao-hang-do-trang-tri
+  gold_sql: 'SELECT AVG(date_diff(''day'', o.order_purchase_timestamp, o.order_delivered_customer_date)) FROM orders o WHERE o.order_status = ''delivered'' AND o.order_delivered_customer_date IS NOT NULL
+    AND o.order_id IN (SELECT oi.order_id FROM order_items oi JOIN products p ON p.product_id = oi.product_id JOIN product_categories pc ON pc.product_category_name = p.product_category_name WHERE pc.product_category_name_english
+    = ''furniture_decor'')
+
+    '
+- id: ho19
+  question: Trong danh mục perfumery có bao nhiêu sản phẩm ế, tức chưa bán được món nào trong các đơn đã giao?
+  group: multi_table
+  split: test
+  source: holdout-1411:san-pham-e-perfumery
+  gold_sql: 'SELECT COUNT(*) FROM products p JOIN product_categories pc ON pc.product_category_name = p.product_category_name WHERE pc.product_category_name_english = ''perfumery'' AND NOT EXISTS (SELECT
+    1 FROM order_items oi JOIN orders o ON o.order_id = oi.order_id WHERE oi.product_id = p.product_id AND o.order_status = ''delivered'')
+
+    '
+- id: ho20
+  question: Có bao nhiêu người bán đã bán được hàng cho khách ở từ 10 bang khác nhau trở lên?
+  group: multi_table
+  split: test
+  source: holdout-1411:nguoi-ban-nhieu-bang
+  gold_sql: 'SELECT COUNT(*) FROM (SELECT oi.seller_id FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE o.order_status = ''delivered''
+    GROUP BY oi.seller_id HAVING COUNT(DISTINCT c.customer_state) >= 10)
+
+    '
+- id: ho21
+  question: Doanh thu quý 2 năm 2018 tăng hay giảm bao nhiêu phần trăm so với quý 1 năm 2018?
+  group: time_window
+  split: test
+  source: holdout-1411:quy-2-so-voi-quy-1
+  gold_sql: 'SELECT (SUM(oi.price) FILTER (WHERE quarter(o.order_purchase_timestamp) = 2) - SUM(oi.price) FILTER (WHERE quarter(o.order_purchase_timestamp) = 1)) * 100.0 / SUM(oi.price) FILTER (WHERE quarter(o.order_purchase_timestamp)
+    = 1) FROM order_items oi JOIN orders o ON o.order_id = oi.order_id WHERE o.order_status = ''delivered'' AND year(o.order_purchase_timestamp) = 2018 AND quarter(o.order_purchase_timestamp) IN (1, 2)
+
+    '
+- id: ho22
+  question: Mỗi quý của năm 2017 có bao nhiêu đơn hàng?
+  group: time_window
+  split: test
+  source: holdout-1411:don-theo-quy-2017
+  gold_sql: 'SELECT quarter(order_purchase_timestamp) AS quy, COUNT(*) AS so_don FROM orders WHERE year(order_purchase_timestamp) = 2017 GROUP BY quy ORDER BY quy
+
+    '
+- id: ho23
+  question: Trong năm 2018, các đơn đặt vào cuối tuần (thứ Bảy và Chủ nhật) chiếm bao nhiêu phần trăm tổng số đơn của năm?
+  group: time_window
+  split: test
+  source: holdout-1411:don-cuoi-tuan-2018
+  gold_sql: 'SELECT COUNT(*) FILTER (WHERE isodow(order_purchase_timestamp) >= 6) * 100.0 / COUNT(*) FROM orders WHERE year(order_purchase_timestamp) = 2018
+
+    '
+- id: ho24
+  question: Trong các đơn đã giao đặt vào tháng 11 năm 2017, bao nhiêu phần trăm bị giao trễ?
+  group: time_window
+  split: test
+  source: holdout-1411:giao-tre-thang-11-2017
+  gold_sql: 'SELECT COUNT(*) FILTER (WHERE o.order_delivered_customer_date > o.order_estimated_delivery_date) * 100.0 / COUNT(*) FROM orders o WHERE o.order_status = ''delivered'' AND o.order_delivered_customer_date
+    IS NOT NULL AND strftime(o.order_purchase_timestamp, ''%Y-%m'') = ''2017-11''
+
+    '
+- id: ho25
+  question: So sánh thời gian giao hàng trung bình (ngày) của các đơn đặt trong 6 tháng cuối năm 2017 với 6 tháng đầu năm 2018.
+  group: time_window
+  split: test
+  source: holdout-1411:thoi-gian-giao-hai-ky
+  gold_sql: 'SELECT AVG(date_diff(''day'', o.order_purchase_timestamp, o.order_delivered_customer_date)) FILTER (WHERE year(o.order_purchase_timestamp) = 2017), AVG(date_diff(''day'', o.order_purchase_timestamp,
+    o.order_delivered_customer_date)) FILTER (WHERE year(o.order_purchase_timestamp) = 2018) FROM orders o WHERE o.order_status = ''delivered'' AND o.order_delivered_customer_date IS NOT NULL AND ((year(o.order_purchase_timestamp)
+    = 2017 AND month(o.order_purchase_timestamp) >= 7) OR (year(o.order_purchase_timestamp) = 2018 AND month(o.order_purchase_timestamp) <= 6))
+
+    '
+- id: ho26
+  question: Tháng nào của năm 2017 có tỷ lệ đơn bị hủy cao nhất?
+  group: time_window
+  split: test
+  source: holdout-1411:thang-huy-cao-nhat-2017
+  gold_sql: 'SELECT strftime(order_purchase_timestamp, ''%Y-%m'') AS thang FROM orders WHERE year(order_purchase_timestamp) = 2017 GROUP BY thang ORDER BY COUNT(*) FILTER (WHERE order_status = ''canceled'')
+    * 100.0 / COUNT(*) DESC LIMIT 1
+
+    '
+  ordered: true
+- id: ho27
+  question: Trong quý 3 năm 2018, danh mục nào bán được nhiều món hàng nhất?
+  group: time_window
+  split: test
+  source: holdout-1411:danh-muc-quy-3-2018
+  gold_sql: 'SELECT pc.product_category_name_english FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id JOIN product_categories pc ON pc.product_category_name
+    = p.product_category_name WHERE o.order_status = ''delivered'' AND year(o.order_purchase_timestamp) = 2018 AND quarter(o.order_purchase_timestamp) = 3 GROUP BY pc.product_category_name_english ORDER
+    BY COUNT(*) DESC LIMIT 1
+
+    '
+  ordered: true
+- id: ho28
+  question: Mỗi tháng trong quý 1 năm 2018 có bao nhiêu khách hàng khác nhau đặt đơn?
+  group: time_window
+  split: test
+  source: holdout-1411:khach-moi-thang-quy-1-2018
+  gold_sql: 'SELECT strftime(o.order_purchase_timestamp, ''%Y-%m'') AS thang, COUNT(DISTINCT c.customer_unique_id) AS so_khach FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE year(o.order_purchase_timestamp)
+    = 2018 AND quarter(o.order_purchase_timestamp) = 1 GROUP BY thang ORDER BY thang
+
+    '
+- id: ho29
+  question: Trong các bang có từ 500 đơn hàng trở lên, 3 bang nào có tỷ lệ đơn thanh toán bằng boleto (có ít nhất một lần thanh toán boleto) cao nhất?
+  group: aggregate_rank
+  split: test
+  source: holdout-1411:bang-hay-dung-boleto
+  gold_sql: 'SELECT c.customer_state FROM orders o JOIN customers c ON c.customer_id = o.customer_id GROUP BY c.customer_state HAVING COUNT(*) >= 500 ORDER BY COUNT(*) FILTER (WHERE o.order_id IN (SELECT
+    order_id FROM order_payments WHERE payment_type = ''boleto'')) * 100.0 / COUNT(*) DESC LIMIT 3
+
+    '
+  ordered: true
+- id: ho30
+  question: Trong các thành phố có từ 300 đơn đã giao trở lên, 5 thành phố nào có giá trị đơn trung bình cao nhất?
+  group: aggregate_rank
+  split: test
+  source: holdout-1411:thanh-pho-aov
+  gold_sql: 'SELECT c.customer_city FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE o.order_status = ''delivered'' GROUP BY c.customer_city
+    HAVING COUNT(DISTINCT oi.order_id) >= 300 ORDER BY SUM(oi.price) / COUNT(DISTINCT oi.order_id) DESC LIMIT 5
+
+    '
+  ordered: true
+- id: ho31
+  question: 3 sản phẩm nào bán chạy nhất nếu tính theo số khách hàng khác nhau đã mua?
+  group: aggregate_rank
+  split: test
+  source: holdout-1411:san-pham-nhieu-khach
+  gold_sql: 'SELECT oi.product_id FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE o.order_status = ''delivered'' GROUP BY oi.product_id
+    ORDER BY COUNT(DISTINCT c.customer_unique_id) DESC, oi.product_id LIMIT 3
+
+    '
+  ordered: true
+- id: ho32
+  question: Trong các bang của người bán có từ 500 món hàng bán ra trở lên, 5 bang nào có giá bán trung bình mỗi món cao nhất?
+  group: aggregate_rank
+  split: test
+  source: holdout-1411:bang-nguoi-ban-gia-cao
+  gold_sql: 'SELECT s.seller_state FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN sellers s ON s.seller_id = oi.seller_id WHERE o.order_status = ''delivered'' GROUP BY s.seller_state
+    HAVING COUNT(*) >= 500 ORDER BY AVG(oi.price) DESC LIMIT 5
+
+    '
+  ordered: true
+- id: ho33
+  question: Trong các danh mục có từ 1.000 món hàng bán ra trở lên, 3 danh mục nào có phí vận chuyển chiếm tỷ lệ cao nhất so với tiền hàng (tổng phí vận chuyển chia tổng giá)?
+  group: aggregate_rank
+  split: test
+  source: holdout-1411:danh-muc-phi-van-chuyen
+  gold_sql: 'SELECT pc.product_category_name_english FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id JOIN product_categories pc ON pc.product_category_name
+    = p.product_category_name WHERE o.order_status = ''delivered'' GROUP BY pc.product_category_name_english HAVING COUNT(*) >= 1000 ORDER BY SUM(oi.freight_value) / SUM(oi.price) DESC LIMIT 3
+
+    '
+  ordered: true
+- id: ho34
+  question: Trong số các người bán ở bang RJ, người bán nào có doanh thu cao nhất?
+  group: aggregate_rank
+  split: test
+  source: holdout-1411:nguoi-ban-rj-top
+  gold_sql: 'SELECT oi.seller_id FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN sellers s ON s.seller_id = oi.seller_id WHERE o.order_status = ''delivered'' AND s.seller_state = ''RJ''
+    GROUP BY oi.seller_id ORDER BY SUM(oi.price) DESC LIMIT 1
+
+    '
+  ordered: true
+- id: ho35
+  question: 3 đơn hàng đã giao có giá trị cao nhất (tổng tiền hàng, không tính phí vận chuyển) là những đơn nào?
+  group: aggregate_rank
+  split: test
+  source: holdout-1411:don-gia-tri-cao
+  gold_sql: 'SELECT oi.order_id FROM order_items oi JOIN orders o ON o.order_id = oi.order_id WHERE o.order_status = ''delivered'' GROUP BY oi.order_id ORDER BY SUM(oi.price) DESC LIMIT 3
+
+    '
+  ordered: true
+- id: ho36
+  question: 3 danh mục nào có nhiều sản phẩm khác nhau bán được nhất trong các đơn đã giao?
+  group: aggregate_rank
+  split: test
+  source: holdout-1411:danh-muc-nhieu-san-pham
+  gold_sql: 'SELECT pc.product_category_name_english FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id JOIN product_categories pc ON pc.product_category_name
+    = p.product_category_name WHERE o.order_status = ''delivered'' GROUP BY pc.product_category_name_english ORDER BY COUNT(DISTINCT oi.product_id) DESC LIMIT 3
+
+    '
+  ordered: true
+- id: ho37
+  question: Người bán giao hàng chậm hoặc bị khách khiếu nại thì Olist phạt họ như thế nào?
+  group: out_of_scope
+  split: test
+  source: holdout-1411:unanswerable-pattern:policy
+  notes: Chính sách của sàn, không có trong dữ liệu.
+- id: ho38
+  question: Số đơn hàng của năm 2019 sẽ tăng bao nhiêu phần trăm so với năm 2018?
+  group: out_of_scope
+  split: test
+  source: holdout-1411:unanswerable-pattern:forecast
+  notes: Dự báo tương lai; dữ liệu chỉ đến 2018.
+- id: ho39
+  question: GDP bình quân đầu người của từng bang Brazil có tương quan thế nào với doanh thu của Olist ở bang đó?
+  group: out_of_scope
+  split: test
+  source: holdout-1411:unanswerable-pattern:external-data
+  notes: GDP là dữ liệu ngoài.
+- id: ho40
+  question: Khách hàng nữ và khách hàng nam của Olist chiếm bao nhiêu phần trăm?
+  group: out_of_scope
+  split: test
+  source: holdout-1411:unanswerable-pattern:missing-column
+  notes: Dữ liệu không có cột giới tính.

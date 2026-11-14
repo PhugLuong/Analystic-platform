@@ -1,7 +1,7 @@
 # ruff: noqa: E501  (case table: one question and its gold SQL per line)
 """Regenerate bench/bird/<db>/cases.yaml (T03b). Needs data/bird/<db>.duckdb from `python -m viqa.datasets.bird`.
 
-T03b: Vietnamese BIRD-derived test cases for superstore and car_retails, gold SQL written for the
+T03b/T30: Vietnamese BIRD-derived test cases for superstore, car_retails and regional_sales, gold SQL written for the
 normalized names of the upload path (DuckDB). Every gold query is executed here; empty/NULL results fail."""
 from __future__ import annotations
 
@@ -168,12 +168,92 @@ CAR = [
 ]
 
 
+# T30: held-out set on regional_sales (never used to tune the system; see SOURCES.md).
+SO = "sales_orders s"
+UP = "CAST(REPLACE(s.unit_price, ',', '') AS DOUBLE)"
+UC = "CAST(REPLACE(s.unit_cost, ',', '') AS DOUBLE)"
+NET = f"({UP} - {UC})"
+TM = "JOIN sales_team t ON t.sales_team_id = s.sales_team_id"
+CU = "JOIN customers c ON c.customer_id = s.customer_id"
+PRD = "JOIN products p ON p.product_id = s.product_id"
+ST = "JOIN store_locations l ON l.store_id = s.store_id"
+REV = f"{UP} * s.order_quantity * (1 - s.discount_applied)"
+
+REGIONAL_SALES = [
+    # single_table
+    ("bird:2", "Thu nhập trung vị (median income) trung bình của các cửa hàng loại City là bao nhiêu?",
+     "SELECT AVG(median_income) FROM store_locations WHERE type = 'City'"),
+    ("bird:34", "Có bao nhiêu bang thuộc khu vực Midwest?",
+     "SELECT COUNT(*) FROM regions WHERE region = 'Midwest'"),
+    ("bird:51", "Ở bang California có bao nhiêu cửa hàng loại CDP?",
+     "SELECT COUNT(*) FROM store_locations WHERE state = 'California' AND type = 'CDP'"),
+    ("bird:86", "Số đơn hàng xuất từ kho WARE-MKL1006 nhiều hơn số đơn hàng xuất từ kho WARE-NBV1002 bao nhiêu đơn?",
+     "SELECT COUNT(*) FILTER (WHERE warehouse_code = 'WARE-MKL1006') - COUNT(*) FILTER (WHERE warehouse_code = 'WARE-NBV1002') FROM sales_orders"),
+    # multi_table
+    ("bird:3", "Đơn hàng SO - 000137 do đội bán hàng nào phụ trách, và đội đó thuộc khu vực nào?",
+     f"SELECT t.sales_team, t.region FROM {SO} {TM} WHERE s.order_number = 'SO - 000137'"),
+    ("bird:11", "Lợi nhuận ròng trung bình mỗi đơn của sản phẩm Bakeware là bao nhiêu? (Lợi nhuận ròng của một đơn là đơn giá trừ giá vốn.)",
+     f"SELECT AVG({NET}) FROM {SO} {PRD} WHERE p.product_name = 'Bakeware'"),
+    ("bird:22", "Trong các đơn của khách hàng Medline, bao nhiêu phần trăm đơn được bán qua kênh In-Store?",
+     f"SELECT AVG(CASE WHEN s.sales_channel = 'In-Store' THEN 100.0 ELSE 0 END) FROM {SO} {CU} WHERE TRIM(c.customer_names) = 'Medline'"),
+    ("bird:26", "Đội bán hàng Carlos Miller phụ trách bao nhiêu phần trăm tổng số đơn hàng?",
+     f"SELECT AVG(CASE WHEN t.sales_team = 'Carlos Miller' THEN 100.0 ELSE 0 END) FROM {SO} {TM}"),
+    ("bird:27", "So sánh số đơn hàng của hai sản phẩm Platters và Serveware: mỗi sản phẩm có bao nhiêu đơn?",
+     f"SELECT COUNT(*) FILTER (WHERE p.product_name = 'Platters'), COUNT(*) FILTER (WHERE p.product_name = 'Serveware') FROM {SO} {PRD}"),
+    ("bird:39", "Lợi nhuận ròng trung bình mỗi đơn của sản phẩm Phones bán qua kênh Distributor là bao nhiêu? (Lợi nhuận ròng của một đơn là đơn giá trừ giá vốn.)",
+     f"SELECT AVG({NET}) FROM {SO} {PRD} WHERE p.product_name = 'Phones' AND s.sales_channel = 'Distributor'"),
+    ("bird:43", "Khách hàng Medsep Group đã đặt bao nhiêu đơn hàng?",
+     f"SELECT COUNT(*) FROM {SO} {CU} WHERE c.customer_names = 'Medsep Group'"),
+    ("bird:75", "Đội bán hàng Adam Hernandez đã bán được tổng cộng bao nhiêu sản phẩm (cộng số lượng đặt của các đơn)?",
+     f"SELECT SUM(s.order_quantity) FROM {SO} {TM} WHERE t.sales_team = 'Adam Hernandez'"),
+    ("bird:47", "Trong các đơn của khách hàng Pacific Ltd, có bao nhiêu đơn được giảm giá 5%?",
+     f"SELECT COUNT(*) FROM {SO} {CU} WHERE c.customer_names = 'Pacific Ltd' AND s.discount_applied = 0.05"),
+    ("bird:68", "Trong các đơn của đội bán hàng Stephen Payne, bao nhiêu phần trăm đơn có lợi nhuận ròng trên 1000? (Lợi nhuận ròng của một đơn là đơn giá trừ giá vốn.)",
+     f"SELECT AVG(CASE WHEN {NET} > 1000 THEN 100.0 ELSE 0 END) FROM {SO} {TM} WHERE t.sales_team = 'Stephen Payne'"),
+    ("bird:29", "Trong các đội bán hàng thuộc khu vực South, những đội có mã từ 1 đến 9 đã nhận tổng cộng bao nhiêu đơn hàng?",
+     f"SELECT COUNT(*) FROM {SO} {TM} WHERE t.region = 'South' AND t.sales_team_id BETWEEN 1 AND 9"),
+    ("bird:76", "Có bao nhiêu đơn hàng được xuất từ các cửa hàng ở thành phố Daly City?",
+     f"SELECT COUNT(*) FROM {SO} {ST} WHERE l.city_name = 'Daly City'"),
+    # aggregate_rank
+    ("bird:0", "Khu vực nào có nhiều đội bán hàng nhất?",
+     "SELECT region FROM sales_team GROUP BY region ORDER BY COUNT(*) DESC LIMIT 1"),
+    ("bird:18", "Thành phố đông dân nhất trong các cửa hàng ở bang Florida là thành phố nào, và thu nhập trung vị ở đó là bao nhiêu?",
+     "SELECT city_name, median_income FROM store_locations WHERE state = 'Florida' ORDER BY population DESC LIMIT 1"),
+    ("bird:50", "Thành phố nào có dân số lớn nhất trong các cửa hàng?",
+     "SELECT city_name FROM store_locations ORDER BY population DESC LIMIT 1"),
+    ("bird:81", "Trong các sản phẩm bán tại các cửa hàng ở Maricopa County, sản phẩm nào có tổng số lượng bán ra thấp nhất?",
+     f"SELECT p.product_name FROM {SO} {PRD} {ST} WHERE l.county = 'Maricopa County' GROUP BY p.product_name ORDER BY SUM(s.order_quantity), p.product_name LIMIT 1"),
+    ("pattern:topn", "Sản phẩm nào mang lại tổng lợi nhuận ròng cao nhất? (Lợi nhuận ròng của một đơn là đơn giá trừ giá vốn.)",
+     f"SELECT p.product_name FROM {SO} {PRD} GROUP BY p.product_name ORDER BY SUM({NET}) DESC LIMIT 1"),
+    ("pattern:group", "Doanh thu theo từng kênh bán hàng, xếp từ cao xuống thấp. (Doanh thu của một đơn là đơn giá nhân số lượng nhân (1 trừ mức giảm giá).)",
+     f"SELECT s.sales_channel, SUM({REV}) AS doanh_thu FROM {SO} GROUP BY s.sales_channel ORDER BY doanh_thu DESC"),
+    ("pattern:topn", "5 khách hàng có tổng số lượng đặt hàng lớn nhất là ai?",
+     f"SELECT c.customer_names, SUM(s.order_quantity) AS so_luong FROM {SO} {CU} GROUP BY c.customer_names ORDER BY so_luong DESC LIMIT 5"),
+    ("pattern:group", "Số đơn hàng theo từng khu vực (Region) của bang nơi đặt cửa hàng, xếp từ nhiều xuống ít.",
+     f"SELECT r.region, COUNT(*) AS so_don FROM {SO} {ST} JOIN regions r ON r.state_code = l.state_code GROUP BY r.region ORDER BY so_don DESC"),
+    # time_window
+    ("bird:83", "Trong tháng 12 năm 2018 có bao nhiêu đơn hàng sản phẩm Baseball?",
+     f"SELECT COUNT(*) FROM {SO} {PRD} WHERE p.product_name = 'Baseball' AND year(s.order_date) = 2018 AND month(s.order_date) = 12"),
+    ("bird:84", "Trung bình mỗi tháng của năm 2018 bán được bao nhiêu sản phẩm Ornaments? (Lấy tổng số lượng đặt của năm 2018 chia cho 12.)",
+     f"SELECT SUM(s.order_quantity) / 12.0 FROM {SO} {PRD} WHERE p.product_name = 'Ornaments' AND year(s.order_date) = 2018"),
+    ("bird:58", "Trong năm 2018, các đơn hàng từ cửa hàng ở Orange County chiếm bao nhiêu phần trăm tổng số đơn của năm đó?",
+     f"SELECT AVG(CASE WHEN l.county = 'Orange County' THEN 100.0 ELSE 0 END) FROM {SO} {ST} WHERE year(s.order_date) = 2018"),
+    ("bird:56", "Trong năm 2019, đội bán hàng nào có ít đơn hàng nhất?",
+     f"SELECT t.sales_team FROM {SO} {TM} WHERE year(s.order_date) = 2019 GROUP BY t.sales_team ORDER BY COUNT(*), t.sales_team LIMIT 1"),
+    ("pattern:ratio", "Tỷ lệ phần trăm đơn hàng bán qua kênh Online của từng năm đặt hàng.",
+     f"SELECT year(s.order_date) AS nam, AVG(CASE WHEN s.sales_channel = 'Online' THEN 100.0 ELSE 0 END) AS ty_le FROM {SO} GROUP BY nam ORDER BY nam"),
+    ("pattern:trend", "Số đơn hàng và tổng số lượng đặt theo từng năm đặt hàng.",
+     f"SELECT year(s.order_date) AS nam, COUNT(*) AS so_don, SUM(s.order_quantity) AS so_luong FROM {SO} GROUP BY nam ORDER BY nam"),
+]
+
+
 def db_path(name: str) -> Path:
     return BIRD / f"{name}.duckdb"
 
 
 failures = 0
-for name, items, prefix in [("superstore", SUPERSTORE, "ss"), ("car_retails", CAR, "cr")]:
+for name, items, prefix in [("superstore", SUPERSTORE, "ss"), ("car_retails", CAR, "cr"),
+                            ("regional_sales", REGIONAL_SALES, "rs")]:
     con = duckdb.connect(str(db_path(name)), read_only=True)
     cases = []
     for index, (source, question, sql) in enumerate(items, 1):

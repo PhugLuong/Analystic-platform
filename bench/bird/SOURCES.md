@@ -1,6 +1,6 @@
 # Bộ câu hỏi BIRD Việt hóa (T03b): nguồn, giấy phép, cách xây dựng
 
-Hai bộ câu hỏi này đo khả năng của hệ thống **trên dữ liệu lạ, đi qua đúng đường tải lên**. Trên dữ liệu này hệ thống không có quy ước viết tay, chỉ có lược đồ, khóa và mô tả tự suy khi nạp file.
+Ba bộ câu hỏi này đo khả năng của hệ thống **trên dữ liệu lạ, đi qua đúng đường tải lên**. Trên dữ liệu này hệ thống không có quy ước viết tay, chỉ có lược đồ, khóa và mô tả tự suy khi nạp file.
 
 **Chỉ dùng làm test.** Không tinh chỉnh prompt hay tri thức dựa trên các câu này.
 
@@ -8,6 +8,9 @@ Hai bộ câu hỏi này đo khả năng của hệ thống **trên dữ liệu 
 |---|---|---|
 | `superstore` (Kaggle Superstore, 4 bảng đơn theo vùng + khách + sản phẩm) | 30 (`ss01`–`ss30`) | `superstore/cases.yaml`, `superstore/manifest.yaml` |
 | `car_retails` (kiểu classicmodels: khách, đơn, chi tiết đơn, sản phẩm, thanh toán, nhân viên, văn phòng) | 31 (`cr01`–`cr31`) | `car_retails/cases.yaml`, `car_retails/manifest.yaml` |
+| `regional_sales` (bộ **giữ kín T30**: khách, sản phẩm, đơn hàng, đội bán hàng, cửa hàng, bang/khu vực) | 30 (`rs01`–`rs30`) | `regional_sales/cases.yaml`, `regional_sales/manifest.yaml` |
+
+`regional_sales` được thêm ngày 14/11/2026 (T30) làm bộ **giữ kín**: soạn sau khi các bộ trên đã dùng để chỉnh hệ thống, đóng băng ngay khi tạo, chỉ xem số tổng, không dùng để chỉnh prompt hay tri thức.
 
 Phiên bản 1, ngày 11/11/2026. Người soạn: Opus (trợ lý AI của đồ án).
 
@@ -32,6 +35,7 @@ D8 dự kiến dùng `retail_world`. Nhưng trong bản dữ liệu này, 330/37
    |---|---|
    | `superstore` | 106/116 |
    | `car_retails` | 121/126 |
+   | `regional_sales` | 134/164 |
 
    Chỉ chọn câu có gộp số liệu và kết quả tối đa 50 dòng.
 3. **Việt hóa và viết lại SQL chuẩn.** Câu hỏi được viết lại cho tự đứng được: các giải thích ở trường `evidence` của BIRD (ví dụ "giao chậm nhất nghĩa là Standard Class") được đưa thẳng vào câu. Tên riêng (sản phẩm, khách, thành phố) giữ nguyên tiếng Anh.
@@ -50,6 +54,18 @@ Trong `superstore`, bảng `people` và `product` có **một dòng cho mỗi c�
 | `cr09`, `cr11` (BIRD 19, 26) Giá trị trung bình mỗi đơn | Chia cho số dòng hàng | Chia cho số đơn khác nhau |
 | `cr08` (BIRD 17) Số đơn có hàng Planes | Đếm dòng hàng | Đếm đơn khác nhau |
 | `cr25` (BIRD 113) Xe máy bán năm 2004 | `'motorcycles'` viết thường, ra NULL | `'Motorcycles'` |
+
+Với `regional_sales` (T30) thêm các điểm sau. Dữ liệu gốc lưu `Unit Price`, `Unit Cost` dạng chuỗi có dấu phẩy ngăn nghìn (`'1,963.10'`), nên SQL chuẩn dùng `CAST(REPLACE(cột, ',', '') AS DOUBLE)`; ngày gốc dạng chuỗi `M/D/YY` được đường tải lên suy thành `DATE`, nên các điều kiện `LIKE '%/%/18'` của BIRD được viết lại bằng `year()` và `month()`. Tên khách có khoảng trắng thừa ở cuối (`'Medline '`, `'Ei '`) được giữ nguyên.
+
+| Câu | SQL gốc BIRD | Sửa |
+|---|---|---|
+| `rs12` (BIRD 75) "Đội Adam Hernandez bán bao nhiêu sản phẩm" | Đếm số dòng đơn (`SUM(CASE … THEN 1)`), trái với gợi ý `SUM(Order Quantity)` | Cộng `order_quantity` |
+| `rs25` (BIRD 83) Đơn hàng Baseball tháng 12 | Câu nói tháng 12/2017 nhưng SQL lọc `'12/%/18'`; dữ liệu chỉ bắt đầu từ 31/05/2018, nên 2017 cho 0 | Hỏi và lọc tháng 12/2018 |
+| `rs15` (BIRD 29) Đơn của các đội South có mã 1 đến 9 | `GROUP BY` mã đội, ra một dòng cho mỗi đội | Một tổng duy nhất, đúng câu hỏi "tổng cộng" |
+| `rs20` (BIRD 81) Sản phẩm bán ít nhất ở Maricopa County | Lấy dòng đơn có số lượng nhỏ nhất, không gộp theo sản phẩm | Gộp theo sản phẩm, tổng số lượng thấp nhất (có điều kiện phụ theo tên) |
+| `rs16` (BIRD 76) Đơn xuất từ Daly City | Liệt kê mã đơn | Đếm số đơn (câu hỏi dạng "có bao nhiêu") |
+| `rs07` (BIRD 22) Tỷ lệ đơn In-Store của Medline | Khớp tên `'Medline '` (có khoảng trắng cuối) | `TRIM(customer_names) = 'Medline'` để câu hỏi tiếng Việt không phải gõ khoảng trắng thừa |
+| `rs28` (BIRD 56) Đội ít đơn nhất năm 2019 | Không có điều kiện phụ | Thêm `ORDER BY …, sales_team` (không hòa trong dữ liệu hiện tại) |
 
 ## 5. Giới hạn
 - **`superstore` không có khóa nối nào được tự suy**, vì khóa của nó gồm 2 cột (mã, vùng) mà hệ thống hiện chỉ suy khóa một cột. Đây là dạng dữ liệu "bẩn" thực tế. Tầng B (T22) có thể đề xuất quy tắc nối theo (mã, vùng); đồ án đo cả khi bật lẫn khi tắt tầng B.
