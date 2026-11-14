@@ -1,14 +1,17 @@
-"""T29b: post-generation SQL lint. Finds join conditions that match no known key and status filters the question
-never asked for. `lint` returns one Vietnamese message for the repair loop, or None; it never raises."""
+"""T29b/T29c: post-generation SQL lint. Finds join conditions that match no known key, joins of same-structure
+(partitioned) tables, and status filters the question never asked for. Every SELECT scope (CTE, derived table,
+IN subquery, UNION branch) is checked with its own aliases. `lint` returns a `LintFinding` (a message for the repair
+loop and one for the user), or None; it never raises."""
 from __future__ import annotations
 
 import re
 import unicodedata
+from dataclasses import dataclass
 
 import sqlglot
 from sqlglot import expressions as exp
 
-from viqa.contracts import ForeignKey, SchemaContext
+from viqa.contracts import ForeignKey, SchemaContext, partition_groups
 
 _STATUS_WORDS = (
     "trang thai", "giao", "huy", "hoan tat", "thanh cong", "doanh thu", "doanh so", "chi tieu", "gia tri",
@@ -18,8 +21,19 @@ _STATUS_WORDS = (
 )
 _MAX_FKS_SHOWN = 6
 
+_USER_JOIN = "Truy vấn nối hai bảng bằng cột không phải khóa nối đã biết; hãy kiểm lại kết quả."
+_USER_COMPOSITE = "Truy vấn nối hai bảng chưa đủ các cột khóa; số liệu có thể bị nhân đôi."
+_USER_STATUS = "Truy vấn có lọc theo trạng thái mà câu hỏi không nêu; hãy kiểm lại phạm vi số liệu."
+_USER_PARTITION = "Truy vấn nối các bảng cùng cấu trúc với nhau thay vì gộp; kết quả có thể sai."
 
-def lint(sql: str, schema: SchemaContext, question: str) -> str | None:
+
+@dataclass(frozen=True)
+class LintFinding:
+    message: str  # for the repair prompt
+    user_message: str  # for answer.warnings
+
+
+def lint(sql: str, schema: SchemaContext, question: str) -> LintFinding | None:
     try:
         tree = sqlglot.parse_one(sql, read="duckdb")
     except Exception:  # noqa: BLE001 - unparseable SQL is the safety check's business
@@ -27,7 +41,14 @@ def lint(sql: str, schema: SchemaContext, question: str) -> str | None:
     if tree is None:
         return None
     try:
-        return _join_message(tree, schema) or _status_message(tree, question)
+        message = _partition_message(tree, schema)
+        if message:
+            return LintFinding(message, _USER_PARTITION)
+        message, user_message = _join_message(tree, schema)
+        if message:
+            return LintFinding(message, user_message)
+        message = _status_message(tree, question)
+        return LintFinding(message, _USER_STATUS) if message else None
     except Exception:  # noqa: BLE001 - a lint bug must never block an answer
         return None
 
@@ -37,16 +58,104 @@ def _normalize(text: str) -> str:
     return "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
 
 
+# ---- scopes ------------------------------------------------------------------------------------------------------
+
+def _selects(tree: exp.Expression) -> list[exp.Select]:
+    """Every SELECT scope of the statement: the outer query, CTEs, derived tables, subqueries, UNION branches."""
+    return list(tree.find_all(exp.Select))
+
+
+def _outer_scope(select: exp.Select) -> exp.Select | None:
+    """The SELECT whose aliases `select` may see (correlated subquery); CTEs and derived tables see none."""
+    node: exp.Expression | None = select.parent
+    while node is not None:
+        if isinstance(node, exp.CTE):
+            return None
+        if isinstance(node, exp.Subquery) and isinstance(node.parent, (exp.From, exp.Join)):
+            return None
+        if isinstance(node, exp.Select):
+            return node
+        node = node.parent
+    return None
+
+
+def _direct(select: exp.Select, node_type: type[exp.Expression]) -> list[exp.Expression]:
+    """Nodes of `node_type` that belong to this scope, not to a nested one."""
+    return [node for node in select.find_all(node_type) if node.find_ancestor(exp.Select) is select]
+
+
+def _cte_names(tree: exp.Expression) -> set[str]:
+    return {cte.alias.lower() for cte in tree.find_all(exp.CTE)}
+
+
+# ---- same-structure (partitioned) tables ---------------------------------------------------------------------------
+
+def _direct_links(select: exp.Select, schema: SchemaContext) -> list[tuple[str, str]]:
+    """Table pairs this SELECT equates column-to-column in ON or WHERE."""
+    known = {table.name.lower() for table in schema.tables}
+    schema_cols = {table.name.lower(): {c.name.lower() for c in table.columns} for table in schema.tables}
+    links: list[tuple[str, str]] = []
+    for node in _direct(select, exp.EQ):
+        if not (isinstance(node.left, exp.Column) and isinstance(node.right, exp.Column)):
+            continue
+        if node.find_ancestor(exp.Join, exp.Where) is None:
+            continue
+        left = _resolve(node.left, select, schema_cols, known)
+        right = _resolve(node.right, select, schema_cols, known)
+        if left and right and left[0] != right[0]:
+            links.append((left[0], right[0]))
+    return links
+
+
+def _partition_message(tree: exp.Expression, schema: SchemaContext) -> str | None:
+    group_of = {name.lower(): index for index, names in enumerate(partition_groups(schema.tables)) for name in names}
+    if not group_of:
+        return None
+    ctes = _cte_names(tree)
+    for select in _selects(tree):
+        seen: dict[int, list[str]] = {}
+        for table in _direct(select, exp.Table):
+            name = table.name.lower()
+            index = group_of.get(name)
+            if index is None or name in ctes:
+                continue
+            names = seen.setdefault(index, [])
+            if name not in names:
+                names.append(name)
+        for names in seen.values():
+            if len(names) < 2:
+                continue
+            parent = {name: name for name in names}
+
+            def find(name: str, parent: dict[str, str] = parent) -> str:
+                while parent[name] != name:
+                    name = parent[name]
+                return name
+
+            for left, right in _direct_links(select, schema):
+                if left in parent and right in parent:
+                    parent[find(left)] = find(right)
+            first = names[0]
+            second = next((name for name in names if find(name) != find(first)), None)
+            if second is None:
+                continue
+            return (
+                f"Các bảng {first}, {second} cùng cấu trúc (các phần của cùng một dữ liệu) nhưng đang được nối "
+                f"qua bảng khác, nên số dòng bị nhân chéo. Câu hỏi về toàn bộ dữ liệu thì gộp bằng "
+                f"(SELECT * FROM {first} UNION ALL SELECT * FROM {second} …) rồi mới nối với bảng khác."
+            )
+    return None
+
+
 # ---- column resolution -------------------------------------------------------------------------------------------
 
 def _scope_tables(select: exp.Select, known: set[str]) -> dict[str, str]:
     """alias (or table name) -> real table name for the tables this SELECT reads directly."""
     found: dict[str, str] = {}
-    for table in select.find_all(exp.Table):
-        if table.find_ancestor(exp.Select) is not select:
-            continue
+    ctes = _cte_names(select.root())
+    for table in _direct(select, exp.Table):
         name = table.name.lower()
-        if name in known:
+        if name in known and name not in ctes:
             found[(table.alias or table.name).lower()] = name
     return found
 
@@ -65,7 +174,7 @@ def _resolve(column: exp.Column, select: exp.Select | None, schema_cols: dict[st
             owners = {table for table in tables.values() if name in schema_cols.get(table, set())}
             if len(owners) == 1:
                 return next(iter(owners)), name
-        scope = scope.find_ancestor(exp.Select)
+        scope = _outer_scope(scope)
     return None
 
 
@@ -87,30 +196,30 @@ def _collect_pairs(tree: exp.Expression, schema: SchemaContext) -> list[tuple[in
     known = {table.name.lower() for table in schema.tables}
     schema_cols = {table.name.lower(): {c.name.lower() for c in table.columns} for table in schema.tables}
     pairs: list[tuple[int, tuple[str, str], tuple[str, str]]] = []
-    for node in tree.find_all(exp.EQ):
-        if not (isinstance(node.left, exp.Column) and isinstance(node.right, exp.Column)):
-            continue
-        if node.find_ancestor(exp.Join, exp.Where) is None:
-            continue
-        select = node.find_ancestor(exp.Select)
-        left = _resolve(node.left, select, schema_cols, known)
-        right = _resolve(node.right, select, schema_cols, known)
-        if left and right and left[0] != right[0] and (_key_like(left, schema) or _key_like(right, schema)):
-            pairs.append((id(select), left, right))
-    for node in tree.find_all(exp.In):
-        query = node.args.get("query")
-        if not isinstance(node.this, exp.Column) or not isinstance(query, exp.Subquery):
-            continue
-        inner = query.this
-        if not isinstance(inner, exp.Select) or len(inner.expressions) != 1:
-            continue
-        item = inner.expressions[0]
-        if not isinstance(item, exp.Column):
-            continue
-        outer = _resolve(node.this, node.find_ancestor(exp.Select), schema_cols, known)
-        right = _resolve(item, inner, schema_cols, known)
-        if outer and right and outer[0] != right[0] and (_key_like(outer, schema) or _key_like(right, schema)):
-            pairs.append((id(inner), outer, right))
+    for select in _selects(tree):
+        for node in _direct(select, exp.EQ):
+            if not (isinstance(node.left, exp.Column) and isinstance(node.right, exp.Column)):
+                continue
+            if node.find_ancestor(exp.Join, exp.Where) is None:
+                continue
+            left = _resolve(node.left, select, schema_cols, known)
+            right = _resolve(node.right, select, schema_cols, known)
+            if left and right and left[0] != right[0] and (_key_like(left, schema) or _key_like(right, schema)):
+                pairs.append((id(select), left, right))
+        for node in _direct(select, exp.In):
+            query = node.args.get("query")
+            if not isinstance(node.this, exp.Column) or not isinstance(query, exp.Subquery):
+                continue
+            inner = query.this
+            if not isinstance(inner, exp.Select) or len(inner.expressions) != 1:
+                continue
+            item = inner.expressions[0]
+            if not isinstance(item, exp.Column):
+                continue
+            outer = _resolve(node.this, select, schema_cols, known)
+            right = _resolve(item, inner, schema_cols, known)
+            if outer and right and outer[0] != right[0] and (_key_like(outer, schema) or _key_like(right, schema)):
+                pairs.append((id(inner), outer, right))
     return pairs
 
 
@@ -138,9 +247,9 @@ def _known_pair(a: tuple[str, str], b: tuple[str, str], schema: SchemaContext) -
     return False
 
 
-def _join_message(tree: exp.Expression, schema: SchemaContext) -> str | None:
+def _join_message(tree: exp.Expression, schema: SchemaContext) -> tuple[str | None, str]:
     if not schema.foreign_keys:
-        return None
+        return None, ""
     pairs = _collect_pairs(tree, schema)
     for _, left, right in pairs:
         if _known_pair(left, right, schema):
@@ -153,7 +262,7 @@ def _join_message(tree: exp.Expression, schema: SchemaContext) -> str | None:
             f"Phép nối {left[0]}.{left[1]} = {right[0]}.{right[1]} không khớp khóa nào đã biết. "
             f"Các khóa nối hợp lệ liên quan: {'; '.join(related)}. "
             "Viết lại truy vấn nối theo đúng các khóa này (qua bảng trung gian nếu cần)."
-        )
+        ), _USER_JOIN
     for fk in schema.foreign_keys:
         fk_pairs = _fk_pairs(fk)
         if len(fk_pairs) < 2:
@@ -169,8 +278,8 @@ def _join_message(tree: exp.Expression, schema: SchemaContext) -> str | None:
                         used.add(col.lower())
             if used and len(used) < len(fk_pairs):
                 full = " AND ".join(f"{fk.table}.{c} = {fk.ref_table}.{r}" for c, r in fk_pairs)
-                return f"Phép nối {fk.table} với {fk.ref_table} phải đủ: {full}."
-    return None
+                return f"Phép nối {fk.table} với {fk.ref_table} phải đủ: {full}.", _USER_COMPOSITE
+    return None, ""
 
 
 # ---- status filters -------------------------------------------------------------------------------------------------

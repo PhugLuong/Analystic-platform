@@ -22,6 +22,7 @@ from viqa.catalog import Catalog
 from viqa.manifest import load_manifest
 
 FK_MIN_COVERAGE = 0.95
+FK_SUFFIX_MIN_KEY = 6  # T29c: a key name shorter than this is too generic for the "<prefix>_<key>" rule
 _SUPPORTED = {".csv", ".tsv", ".json", ".xlsx"}
 _COMPLEX_TYPES = ("STRUCT", "LIST", "MAP", "UNION")
 
@@ -419,6 +420,7 @@ def _composite_foreign_keys(
 def infer_foreign_keys(con: duckdb.DuckDBPyConnection, tables: dict[str, Any]) -> list[dict[str, Any]]:
     types = {table: _column_types(con, table) for table in tables}
     foreign_keys: list[dict[str, Any]] = []
+    candidates: list[dict[str, Any]] = []
     for parent, parent_meta in tables.items():
         primary = parent_meta.get("primary_key", [])
         if len(primary) == 2:
@@ -426,6 +428,7 @@ def infer_foreign_keys(con: duckdb.DuckDBPyConnection, tables: dict[str, Any]) -
         if len(primary) != 1:
             continue
         key = primary[0]
+        suffix = f"_{key}" if key not in ("id", "ma") and len(key) >= FK_SUFFIX_MIN_KEY else None
         for child, child_meta in tables.items():
             if child == parent:
                 continue
@@ -435,7 +438,9 @@ def infer_foreign_keys(con: duckdb.DuckDBPyConnection, tables: dict[str, Any]) -
             elif key == "ma":
                 expected.update({f"ma_{parent}", f"ma_{parent.removesuffix('s')}"})
             for column in child_meta["columns"]:
-                if column not in expected or _type_family(types[child][column]) != _type_family(types[parent][key]):
+                if column not in expected and not (suffix and column.endswith(suffix)):
+                    continue
+                if _type_family(types[child][column]) != _type_family(types[parent][key]):
                     continue
                 total, matched = con.execute(
                     f"SELECT COUNT(*), COUNT(*) FILTER (WHERE p.{_quote(key)} IS NOT NULL) "
@@ -443,7 +448,19 @@ def infer_foreign_keys(con: duckdb.DuckDBPyConnection, tables: dict[str, Any]) -
                     f"WHERE c.{_quote(column)} IS NOT NULL"
                 ).fetchone()
                 if total and matched / total >= FK_MIN_COVERAGE:
-                    foreign_keys.append({"table": child, "column": column, "ref_table": parent, "ref_column": key})
+                    candidates.append({
+                        "table": child, "column": column, "ref_table": parent, "ref_column": key,
+                        "_coverage": matched / total,
+                    })
+    # A child column that fits several parents keeps one: best coverage, then longest key name, then table name.
+    best: dict[tuple[str, str], dict[str, Any]] = {}
+    for item in candidates:
+        slot = (item["table"], item["column"])
+        rank = (-item["_coverage"], -len(item["ref_column"]), item["ref_table"])
+        held = best.get(slot)
+        if held is None or rank < (-held["_coverage"], -len(held["ref_column"]), held["ref_table"]):
+            best[slot] = item
+    foreign_keys.extend({k: v for k, v in item.items() if k != "_coverage"} for item in best.values())
     return sorted(foreign_keys, key=lambda item: (item["table"], item["column"], item["ref_table"]))
 
 

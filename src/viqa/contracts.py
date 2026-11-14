@@ -34,6 +34,16 @@ class ForeignKey(BaseModel):
     ref_columns: list[str] = Field(default_factory=list)
 
 
+def partition_groups(tables: list[TableInfo]) -> list[list[str]]:
+    """T29c: groups of >= 2 tables with the same column names in the same order (>= 3 columns): parts of one dataset."""
+    by_shape: dict[tuple[str, ...], list[str]] = {}
+    for table in tables:
+        shape = tuple(column.name.lower() for column in table.columns)
+        if len(shape) >= 3:
+            by_shape.setdefault(shape, []).append(table.name)
+    return sorted(sorted(names) for names in by_shape.values() if len(names) >= 2)
+
+
 class SchemaContext(BaseModel):
     tables: list[TableInfo]
     foreign_keys: list[ForeignKey] = Field(default_factory=list)
@@ -61,6 +71,12 @@ class SchemaContext(BaseModel):
                 if c.samples:
                     line += f" | ví dụ: {', '.join(repr(s) for s in c.samples)}"
                 lines.append(line)
+        for group in partition_groups(self.tables):
+            lines.append(
+                f"Các bảng cùng cấu trúc (các phần của cùng một dữ liệu): {', '.join(group)}. "
+                "Câu hỏi về toàn bộ dữ liệu thì gộp bằng UNION ALL các bảng này trước rồi mới nối hoặc lọc; "
+                "chỉ nối trực tiếp các bảng này với nhau khi câu hỏi so sánh hoặc tìm điểm chung giữa các phần."
+            )
         if self.foreign_keys:
             lines.append("Khóa ngoại:")
             for fk in self.foreign_keys:

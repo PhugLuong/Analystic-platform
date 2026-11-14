@@ -43,7 +43,9 @@ tables:
       profit: Cột "Profit"
   people:
     description_vi: Dữ liệu tải lên từ file "people.csv"
-    primary_key: []
+    primary_key:
+    - customer_id
+    - region
     columns:
       customer_id: Cột "Customer ID"
       customer_name: Cột "Customer Name"
@@ -55,7 +57,9 @@ tables:
       region: Cột "Region"
   product:
     description_vi: Dữ liệu tải lên từ file "product.csv"
-    primary_key: []
+    primary_key:
+    - product_id
+    - region
     columns:
       product_id: Cột "Product ID"
       product_name: Cột "Product Name"
@@ -96,4 +100,84 @@ tables:
       quantity: Cột "Quantity"
       discount: Cột "Discount"
       profit: Cột "Profit"
-foreign_keys: []
+foreign_keys:
+- table: central_superstore
+  column: customer_id
+  ref_table: people
+  ref_column: customer_id
+  columns:
+  - customer_id
+  - region
+  ref_columns:
+  - customer_id
+  - region
+- table: central_superstore
+  column: product_id
+  ref_table: product
+  ref_column: product_id
+  columns:
+  - product_id
+  - region
+  ref_columns:
+  - product_id
+  - region
+- table: east_superstore
+  column: customer_id
+  ref_table: people
+  ref_column: customer_id
+  columns:
+  - customer_id
+  - region
+  ref_columns:
+  - customer_id
+  - region
+- table: east_superstore
+  column: product_id
+  ref_table: product
+  ref_column: product_id
+  columns:
+  - product_id
+  - region
+  ref_columns:
+  - product_id
+  - region
+- table: south_superstore
+  column: customer_id
+  ref_table: people
+  ref_column: customer_id
+  columns:
+  - customer_id
+  - region
+  ref_columns:
+  - customer_id
+  - region
+- table: south_superstore
+  column: product_id
+  ref_table: product
+  ref_column: product_id
+  columns:
+  - product_id
+  - region
+  ref_columns:
+  - product_id
+  - region
+- table: west_superstore
+  column: customer_id
+  ref_table: people
+  ref_column: customer_id
+  columns:
+  - customer_id
+  - region
+  ref_columns:
+  - customer_id
+  - region
+- table: west_superstore
+  column: product_id
+  ref_table: product
+  ref_column: product_id
+  columns:
+  - product_id
+  - region
+  ref_columns:
+  - product_id
+  - region
