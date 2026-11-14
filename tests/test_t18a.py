@@ -241,7 +241,7 @@ def test_facts_for_two_dimensions_never_read_a_trend_along_the_first_one() -> No
     rows = [["2018-01-01", "AC", 2], ["2018-01-01", "SP", 3253], ["2018-02-01", "TO", 13]]
     facts = compute_facts(_result(["thang", "bang", "so_don"], ["DATE", "VARCHAR", "BIGINT"], rows), None)
     text = " ".join(facts.lines)
-    assert "tăng" not in text and "Cao nhất: 2018-01-01, SP với so_don = 3.253." in facts.lines
+    assert "tăng" not in text and "Cao nhất: 2018-01, SP với so_don = 3.253." in facts.lines
 
 
 def test_facts_treat_a_few_distinct_whole_numbers_as_categories() -> None:

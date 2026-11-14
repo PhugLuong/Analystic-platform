@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Any
 
 from viqa import prompts
@@ -69,8 +70,23 @@ def parse_numbers(text: str) -> list[float]:
     return found
 
 
-def _label(value: Any) -> str:
+_MIDNIGHT = re.compile(r"^(\d{4}-\d{2}-\d{2})[ T]00:00:00$")
+_MONTH_START = re.compile(r"^\d{4}-\d{2}-01$")
+
+
+def _compact(value: Any) -> str:
+    """Date-like values without a meaningless time of day: midnight -> day, otherwise hour and minute only."""
+    if isinstance(value, datetime):
+        return value.strftime("%Y-%m-%d" if not (value.hour or value.minute or value.second) else "%Y-%m-%d %H:%M")
+    if isinstance(value, date):
+        return value.isoformat()
     text = str(value)
+    match = _MIDNIGHT.match(text)
+    return match.group(1) if match else text
+
+
+def _label(value: Any) -> str:
+    text = _compact(value)
     return text if len(text) <= LABEL_CHARS else text[: LABEL_CHARS - 1] + "…"
 
 
@@ -99,7 +115,13 @@ def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None) -> Facts:
         return Facts([f"Kết quả có {fmt(len(rows))} dòng."])
     value = nums[0]
     # Two label columns (state × month): each row is one combination, so no trend is read along the first one.
-    points = [(", ".join(str(row[i]) for i in labels), float(row[value])) for row in rows if row[value] is not None]
+    monthly = {i: all(_MONTH_START.match(_compact(row[i])) for row in rows) for i in labels}
+
+    def name(row: list[Any], i: int) -> str:
+        text = _compact(row[i])
+        return text[:7] if monthly[i] else text
+
+    points = [(", ".join(name(row, i) for i in labels), float(row[value])) for row in rows if row[value] is not None]
     if not points:
         return Facts([f"Kết quả có {fmt(len(rows))} dòng."])
     shape = plan.answer_shape if plan is not None else "other"

@@ -279,6 +279,7 @@ class Answer(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     knowledge_used: list[str] = Field(default_factory=list)
     knowledge_ids: list[str] = Field(default_factory=list)
+    knowledge_top: list[str] = Field(default_factory=list)  # T26g: up to 3 most relevant ids, for display only
     exemplar_ids: list[str] = Field(default_factory=list)  # T23b: few-shot examples shown to the SQL stage
     usage: Usage = Field(default_factory=Usage)
     timings_ms: dict[str, float] = Field(default_factory=dict)

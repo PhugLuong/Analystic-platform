@@ -361,6 +361,7 @@ def _sse(event: str, data: dict[str, object]) -> str:
 
 def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, object]:
     result = answer.result
+    titles = dict(zip(answer.knowledge_ids, answer.knowledge_used, strict=False))
     sql = answer.sql or (answer.attempts[-1].sql if answer.attempts else None)
     blocked = bool(answer.attempts and answer.attempts[-1].safety_rejected)
     if blocked:
@@ -424,6 +425,8 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
         "knowledge_used": list(answer.knowledge_used),
         "knowledge_refs": [{"id": item_id, "title": title}
                            for item_id, title in zip(answer.knowledge_ids, answer.knowledge_used, strict=False)],
+        "knowledge_top_refs": [{"id": item_id, "title": titles.get(item_id, item_id)}
+                               for item_id in answer.knowledge_top],
         "timings_ms": dict(answer.timings_ms),
         "usage": answer.usage.model_dump(mode="json"),
     }

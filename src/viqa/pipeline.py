@@ -78,6 +78,10 @@ class Pipeline:
             if items:
                 answer.knowledge_used = [item.title for item in items]
                 answer.knowledge_ids = [item.id for item in items]
+                ranked = self.knowledge.search(question, tier="domain", k=3, min_score=1.0,
+                                               mode=self.knowledge.ranked_mode())
+                shown = set(answer.knowledge_ids)
+                answer.knowledge_top = [item.id for item, _ in ranked if item.id in shown][:3]
                 model_schema = model_schema.model_copy(update={"knowledge": [item.prompt_line() for item in items]})
                 summary = [{"id": item.id, "title": item.title, "always_apply": item.always_apply} for item in items]
                 yield Event(type="knowledge", payload={"items": summary})
