@@ -13,12 +13,21 @@ export function ChartView({ id, spec, onView, thumbnailKey }: { id: string; spec
     if (!target.current) return;
     let live = true;
     let view: View | undefined;
+    let observer: ResizeObserver | undefined;
     void embed(target.current, spec as VisualizationSpec, vegaOptions).then((result) => {
       if (!live) { result.view.finalize(); return; }
       view = result.view; onView(view);
+      // Vega's container width is only re-read on window resize; follow the pane by setting the width signal ourselves, so only the plot area changes and fonts stay fixed.
+      if (typeof ResizeObserver !== "undefined" && target.current) {
+        observer = new ResizeObserver((entries) => {
+          const width = Math.round(entries[entries.length - 1]?.contentRect.width ?? 0);
+          if (view && width > 0 && width !== Math.round(view.width())) void view.width(width).runAsync();
+        });
+        observer.observe(target.current);
+      }
       void view.toImageURL("png", 1).then((url) => { if (live && thumbnailKey) thumbnailCache.set(thumbnailKey, url); });
     });
-    return () => { live = false; view?.finalize(); };
+    return () => { live = false; observer?.disconnect(); view?.finalize(); };
   }, [id, onView, spec, thumbnailKey]);
   return <div ref={target} className="chart" aria-label={`Biểu đồ ${id}`} />;
 }

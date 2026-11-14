@@ -41,6 +41,21 @@ export function connector(from: Box, to: Box, others: Box[]): Point[] {
   return [{ x: a.x, y: from.top + from.height }, { x: a.x, y: lane }, { x: b.x, y: lane }, { x: b.x, y: to.top + to.height }];
 }
 
+/** Two boxes are on different rows when their vertical extents do not overlap. */
+export const differentRows = (a: Box, b: Box) => a.height > 0 && b.height > 0 && (a.top >= b.top + b.height || b.top >= a.top + a.height);
+
+/** SVG path `d` for a relation: a cubic Bézier from the bottom-centre of the upper box to the top-centre of the lower box when the boxes sit on different rows; the edge-to-edge connector (straight or routed under the row) otherwise. */
+export function relationPath(from: Box, to: Box, others: Box[] = []): string {
+  if (differentRows(from, to)) {
+    const [upper, lower] = from.top < to.top ? [from, to] : [to, from];
+    const start: Point = { x: upper.left + upper.width / 2, y: upper.top + upper.height };
+    const end: Point = { x: lower.left + lower.width / 2, y: lower.top };
+    const middle = (start.y + end.y) / 2;
+    return `M ${start.x} ${start.y} C ${start.x} ${middle}, ${end.x} ${middle}, ${end.x} ${end.y}`;
+  }
+  return connector(from, to, others).map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
+}
+
 export function RelationDiagram({ schema, selected, onSelect }: { schema: WorkspaceSchema; selected?: string; onSelect: (table: string) => void }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const ordered = useMemo(() => orderTables(schema), [schema]);
@@ -70,13 +85,14 @@ export function RelationDiagram({ schema, selected, onSelect }: { schema: Worksp
     const from = boxes[key.table]; const to = boxes[key.ref_table];
     if (!from || !to || key.table === key.ref_table) return [];
     const others = Object.entries(boxes).filter(([name]) => name !== key.table && name !== key.ref_table).map(([, box]) => box);
-    return [{ key, points: connector(from, to, others) }];
+    return [{ key, points: connector(from, to, others), curve: differentRows(from, to) ? relationPath(from, to) : "" }];
   });
   return <section className="relation-diagram" aria-label="Sơ đồ quan hệ" ref={root}>
     {schema.foreign_keys.length === 0 && <><p>Chưa nhận diện được quan hệ giữa các bảng</p><p className="relation-hint">Quan hệ được suy tự động khi nạp dữ liệu.</p></>}
     <svg className="relation-lines" aria-label="Các quan hệ">
-      {links.map(({ key, points }) => {
+      {links.map(({ key, points, curve }) => {
         const active = selected && (key.table === selected || key.ref_table === selected) ? "active" : undefined;
+        if (curve) return <path className={active} fill="none" key={`${key.table}.${key.column}`} d={curve}><title>{key.column}</title></path>;
         return points.length === 2
           ? <line className={active} key={`${key.table}.${key.column}`} x1={points[0].x} y1={points[0].y} x2={points[1].x} y2={points[1].y}><title>{key.column}</title></line>
           : <polyline className={active} fill="none" key={`${key.table}.${key.column}`} points={points.map((point) => `${point.x},${point.y}`).join(" ")}><title>{key.column}</title></polyline>;

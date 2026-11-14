@@ -10,12 +10,13 @@ export function pastSteps(record: ResultRecord): PastStep[] {
   if (record.question_type === "report") {
     const steps: PastStep[] = [];
     if (record.plan) steps.push({ label: "Lập kế hoạch", detail: record.plan.intent, status: "done" });
-    for (const step of record.report_steps ?? []) {
+    const reportSteps = record.report_steps ?? [];
+    reportSteps.forEach((step, index) => {
       steps.push({
-        label: step.question, detail: step.result_id,
+        label: `Phân tích ${index + 1}/${reportSteps.length}: ${step.question}`, detail: step.result_id,
         status: step.status === "ok" ? "done" : step.status === "empty" ? "warning" : "error",
       });
-    }
+    });
     if (record.report) steps.push({ label: "Viết báo cáo", detail: `${record.report.sections.length} mục`, status: "done" });
     return steps;
   }

@@ -7,7 +7,7 @@ import { makeStore } from "../store";
 import { bootstrapped, workspaceChanged } from "../store/appSlice";
 import { DataFlow } from "./DataFlow";
 import { DataScreen } from "./DataScreen";
-import { connector, RelationDiagram } from "./RelationDiagram";
+import { connector, relationPath, RelationDiagram } from "./RelationDiagram";
 import { TableView } from "./TableView";
 
 const columns = [
@@ -91,11 +91,29 @@ describe("workspace panels", () => {
   });
 });
 
+describe("relationPath (T28)", () => {
+  const top = { left: 0, top: 0, width: 100, height: 80 };
+  const lower = { left: 200, top: 200, width: 100, height: 80 };
+
+  it("curves from the bottom edge of the upper box to the top edge of the lower box", () => {
+    for (const d of [relationPath(top, lower), relationPath(lower, top)]) {
+      const numbers = d.match(/-?\d+(\.\d+)?/g)!.map(Number);
+      expect(d).toMatch(/^M .* C /);
+      expect(numbers.slice(0, 2)).toEqual([50, 80]);
+      expect(numbers.slice(-2)).toEqual([250, 200]);
+    }
+  });
+
+  it("keeps same-row relations as a straight edge-to-edge line", () => {
+    expect(relationPath(top, { left: 200, top: 0, width: 100, height: 80 })).toBe("M 100 40 L 200 40");
+  });
+});
+
 describe("RelationDiagram connectors (T25l)", () => {
   it("draws no line when one end of a relation is missing", () => {
     const dangling = { ...schema, foreign_keys: [{ table: "orders", column: "id", ref_table: "ghost", ref_column: "id" }, schema.foreign_keys[1]] };
     const { container } = render(<RelationDiagram schema={dangling} onSelect={() => undefined} />);
-    expect(container.querySelectorAll("line, polyline")).toHaveLength(1);
+    expect(container.querySelectorAll(".relation-lines > :not(title)")).toHaveLength(1);
   });
 
   it("connects the facing edges of two boxes instead of their centres", () => {

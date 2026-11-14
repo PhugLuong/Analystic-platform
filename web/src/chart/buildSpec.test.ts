@@ -52,6 +52,9 @@ describe("buildSpec", () => {
 
   it("sets the distinguishing Vega-Lite properties", () => {
     expect(buildSpec(enc("stackedBar", { x: "category", y: "value", color: "group" }), columns, rows)?.encoding.y).toMatchObject({ stack: "zero" });
+    const spec = buildSpec(enc("barV", { x: "category", y: "value" }), columns, rows)!;
+    expect(spec).toMatchObject({ width: "container", autosize: { type: "fit", contains: "padding" } });
+    expect(JSON.stringify(spec)).not.toMatch(/FontSize/);
     expect(buildSpec(enc("groupedBar", { x: "category", y: "value", color: "group" }), columns, rows)?.encoding.xOffset).toMatchObject({ field: "group" });
     expect(buildSpec(enc("histogram", { x: "value" }), columns, rows)?.encoding.x).toMatchObject({ bin: { maxbins: 20 } });
     expect(buildSpec(enc("histogram", { x: "value" }), columns, rows)?.encoding.y).toMatchObject({ aggregate: "count" });

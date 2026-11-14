@@ -110,8 +110,8 @@ describe("report records", () => {
   it("rebuilds report steps and summarizes a successful report", () => {
     expect(pastSteps(report)).toEqual([
       { label: "Lập kế hoạch", detail: "Tính doanh thu", status: "done" },
-      { label: "Xu hướng?", detail: "kq_2", status: "done" },
-      { label: "Bất thường?", detail: "kq_3", status: "error" },
+      { label: "Phân tích 1/2: Xu hướng?", detail: "kq_2", status: "done" },
+      { label: "Phân tích 2/2: Bất thường?", detail: "kq_3", status: "error" },
       { label: "Viết báo cáo", detail: "1 mục", status: "done" },
     ]);
     expect(answerText(report)).toBe('Báo cáo "Tổng quan đơn hàng": 1 mục.');

@@ -141,9 +141,25 @@ def test_page_report_is_refused_when_the_session_has_too_little_room(catalog, mo
         sid = create_session(client)
         assert client.post(f"/api/sessions/{sid}/ask", json={"question": "Đếm"}).status_code == 200
         cards = [{"session_id": sid, "result_id": "kq_1"}]
-        # 2 free places, but 2 steps + the report itself need 3
-        response = client.post(f"/api/sessions/{sid}/report", json={"cards": cards, "focus": "Tổng quan"})
+        # 2 free places, but 2 extra steps + the report itself need 3
+        response = client.post(f"/api/sessions/{sid}/report", json={"cards": cards, "focus": "Tổng quan", "extra": 2})
         assert response.status_code == 409 and "Phiên đã đủ 3 kết quả" in response.json()["detail"]
+
+
+def test_page_report_checks_room_for_the_requested_extra_only(catalog, monkeypatch, tmp_path) -> None:
+    def factory(_):
+        return FakeLLM([SQLCandidate(sql=COUNT_SQL), report_output()])
+
+    settings = Settings(row_limit=100, max_repairs=0, planner=False, knowledge=False, report_steps=2)
+    with make_client(catalog, monkeypatch, tmp_path, factory, settings=settings, session_max_results=2) as client:
+        sid = create_session(client)
+        assert client.post(f"/api/sessions/{sid}/ask", json={"question": "Đếm"}).status_code == 200
+        cards = [{"session_id": sid, "result_id": "kq_1"}]
+        # exactly 1 free place: extra=1 needs 2 -> refused, extra=0 needs 1 -> runs
+        refused = client.post(f"/api/sessions/{sid}/report", json={"cards": cards, "extra": 1})
+        assert refused.status_code == 409
+        stream = events(client.post(f"/api/sessions/{sid}/report", json={"cards": cards, "extra": 0}))
+        assert [name for name, _ in stream][-2:] == ["answer", "end"]
 
 
 def test_health_hides_numbers_before_login(apps) -> None:  # noqa: F811

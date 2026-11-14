@@ -132,13 +132,16 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
     if (!app.session.sid || app.ask.status === "running") return;
     const question = body.focus || "Báo cáo từ Page View";
     lastQuestion.current = question; dispatch(questionStarted(question)); controller.current = new AbortController();
+    let failed = false;
     try {
       await postSSE(`/api/sessions/${encodeURIComponent(app.session.sid)}/report`, { ...body, model_id: app.selectedModel }, (message) => dispatch(eventReceived(message)), controller.current.signal);
     } catch (error) {
+      failed = true;
       if (!controller.current.signal.aborted) dispatch(questionFailed(error instanceof ApiError ? error.detail : error instanceof Error ? error.message : "Lỗi mạng"));
     } finally {
       try { dispatch(resultsMerged(await api.results(app.session.sid))); } catch { /* keep streamed records */ }
     }
+    if (failed) return;
     window.location.hash = routeHref({ kind: "session", wid, sid: app.session.sid, screen: "data" });
   }, [app.ask.status, app.selectedModel, app.session.sid, dispatch, wid]);
   if (!ready || !workspaceSchema) return <p className="loading-page"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải workspace…</p>;

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -265,5 +265,33 @@ describe("App", () => {
 
     fireEvent.click(await screen.findByTestId("question-bubble"));
     await waitFor(() => expect(window.location.hash).toBe("#/w/olist/s/s1"));
+  });
+
+  it.each([
+    ["a 400 refusal", () => json({ detail: "Kết quả kq_1 không dùng được" }, 400), "Kết quả kq_1 không dùng được"],
+    ["a 409 refusal", () => json({ detail: "Phiên đã đủ 3 kết quả, hãy tạo phiên mới" }, 409), "Phiên đã đủ 3 kết quả, hãy tạo phiên mới"],
+    ["a network failure", () => { throw new TypeError("Failed to fetch"); }, "Failed to fetch"],
+  ])("stays on Page View and shows the error when writing a report fails with %s", async (_label, reply, message) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/auth/me") return authOff();
+      if (url === "/api/health") return json({ status: "ok", dataset: "Olist", tables: 1, fake_llm: true });
+      if (url === "/api/workspaces/olist/schema") return json({ ...schema, workspace_id: "olist", readonly: true, edited: { tables: [], columns: [] } });
+      if (url === "/api/models") return json(models);
+      if (url === "/api/sessions?workspace_id=olist") return json([{ id: "s1", workspace_id: "olist", title: "Phiên", created_at: "", updated_at: "", result_count: 1 }]);
+      if (url === "/api/sessions/s1/results") return json([answer]);
+      if (url === "/api/sessions/s1/report") return reply();
+      if (url === "/api/workspaces/olist/page") return json({ title: "Page View", subtitle: "", updated_at: null, items: [{ id: "c1", kind: "table", width: 3, session_id: "s1", result_id: "kq_1", encoding: { chartKind: "table", channels: {}, ordered: false }, missing: false, result: answer }] });
+      if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    renderApp("#/w/olist/s/s1/page");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Viết báo cáo" }));
+    const dialog = screen.getByRole("dialog", { name: "Viết báo cáo" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Viết báo cáo" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(window.location.hash).toBe("#/w/olist/s/s1/page");
+    expect(screen.getByRole("heading", { name: "Page View" })).toBeInTheDocument();
   });
 });

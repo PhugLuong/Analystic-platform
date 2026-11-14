@@ -1243,7 +1243,7 @@ def create_app(
     def page_report(sid: str, request: ReportRequest, http: Request) -> StreamingResponse:
         if not store.has_session(sid):
             raise HTTPException(status_code=404, detail="Không tìm thấy phiên")
-        if store.remaining(sid) < current.report_steps + 1:
+        if store.remaining(sid) < min(request.extra, current.report_steps) + 1:
             raise HTTPException(status_code=409, detail=full_message())
         workspace_id = store.workspace_of(sid)
         findings: list[Finding] = []
