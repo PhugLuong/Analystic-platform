@@ -37,27 +37,27 @@ class Pipeline:
         # so callers without a store (and VIQA_KNOWLEDGE=0) keep the exact pre-T09 prompts.
         self.knowledge = knowledge if self.settings.knowledge else None
 
-    def run(self, question: str) -> Answer:
+    def run(self, question: str, allow_clarify: bool = False) -> Answer:
         """Consume the stream and return the final Answer (used by the benchmark)."""
         answer = Answer(question=question)
-        for _ in self._stream(answer):
+        for _ in self._stream(answer, allow_clarify=allow_clarify):
             pass
         return answer
 
-    def stream(self, question: str) -> Iterator[Event]:
-        yield from self._stream(Answer(question=question))
+    def stream(self, question: str, allow_clarify: bool = False) -> Iterator[Event]:
+        yield from self._stream(Answer(question=question), allow_clarify=allow_clarify)
 
     def stream_into(self, answer: Answer, follow_up: FollowUp | None = None,
-                    stop_on_report: bool = False) -> Iterator[Event]:
+                    stop_on_report: bool = False, allow_clarify: bool = False) -> Iterator[Event]:
         """With `stop_on_report`, a question the planner classes as "report" stops after the plan so the caller
         can hand it to the report agent (T18a); otherwise a report request runs as one analysis."""
-        yield from self._stream(answer, follow_up, stop_on_report)
+        yield from self._stream(answer, follow_up, stop_on_report, allow_clarify)
 
     def _stream(self, answer: Answer, follow_up: FollowUp | None = None,
-                stop_on_report: bool = False) -> Iterator[Event]:
+                stop_on_report: bool = False, allow_clarify: bool = False) -> Iterator[Event]:
         started = time.perf_counter()
         try:
-            yield from self._stages(answer, follow_up, stop_on_report)
+            yield from self._stages(answer, follow_up, stop_on_report, allow_clarify)
         except LLMError as err:
             answer.usage.add(err.usage)
             answer.error = str(err)
@@ -66,7 +66,7 @@ class Pipeline:
         yield Event(type="done", payload={"answer": answer.model_dump(mode="json")})
 
     def _stages(self, answer: Answer, follow_up: FollowUp | None = None,
-                stop_on_report: bool = False) -> Iterator[Event]:
+                stop_on_report: bool = False, allow_clarify: bool = False) -> Iterator[Event]:
         question = answer.question
         schema = self.catalog.schema_context()
         if self.knowledge is not None:  # D17: general field meanings fill only columns the workspace left empty
@@ -87,11 +87,15 @@ class Pipeline:
                 yield Event(type="knowledge", payload={"items": summary})
 
         if self.settings.planner:
-            answer.plan, usage = plan_question(self.llm, question, model_schema, follow_up)
+            # T18c: asking back needs the caller's say-so and the switch; the benchmark and report steps never do.
+            may_clarify = self.settings.clarify and allow_clarify
+            answer.plan, usage = plan_question(self.llm, question, model_schema, follow_up, may_clarify)
             answer.usage.add(usage)
             yield Event(type="plan", payload=answer.plan.model_dump(mode="json"))
             if not answer.plan.in_scope:
                 return
+            if answer.plan.question_type == "clarify":
+                return  # the choices travel in the plan; no SQL and no insight until the user picks one
             if answer.plan.question_type == "describe":
                 # D10: a question about the data itself gets the description document, not SQL or a chart.
                 answer.document = describe_data(self.catalog, schema, answer.plan.tables)

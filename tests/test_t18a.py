@@ -6,6 +6,7 @@ from viqa.api.devfake import REPORT_QUESTIONS, REPORT_REQUEST, ScriptedLLM
 from viqa.config import Settings
 from viqa.contracts import (
     Answer,
+    ClarifyPlannerOutput,
     PlannerOutput,
     ReportOutput,
     ReportPlanOutput,
@@ -25,7 +26,7 @@ Q1, Q2, Q3 = "Số lần đặt của từng sản phẩm", "Tổng số đơn h
 
 
 def planner(kind: str = "analyze") -> PlannerOutput:
-    return PlannerOutput(question_type=kind, scope_reason="" if kind != "out_of_scope" else "Không có dữ liệu",
+    return ClarifyPlannerOutput(question_type=kind, scope_reason="" if kind != "out_of_scope" else "Không có dữ liệu",
                          intent="i", tables=[], metrics=[], dimensions=[], filters=[], answer_shape="other",
                          suggestions=[])
 

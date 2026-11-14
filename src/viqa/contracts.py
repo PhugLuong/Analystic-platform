@@ -78,6 +78,8 @@ class SchemaContext(BaseModel):
 
 
 QuestionType = Literal["describe", "analyze", "report", "out_of_scope"]
+# T18c: the planner may also ask back; only the interactive API turns this on, the benchmark keeps QuestionType.
+ClarifyQuestionType = Literal["describe", "analyze", "report", "out_of_scope", "clarify"]
 AnswerShape = Literal["single_value", "list", "ranking", "trend", "comparison", "other"]
 # Fields the planner adds for routing only (T21a); kept out of the SQL prompt so analysis prompts stay unchanged.
 ROUTING_FIELDS = frozenset({"question_type", "suggestions"})
@@ -86,7 +88,7 @@ ROUTING_FIELDS = frozenset({"question_type", "suggestions"})
 class AnalysisPlan(BaseModel):
     # Derived from question_type by the planner stage (T21a); kept so benchmark records and old sessions still read.
     in_scope: bool = True
-    question_type: QuestionType = "analyze"
+    question_type: ClarifyQuestionType = "analyze"
     scope_reason: str = ""
     intent: str = ""
     tables: list[str] = Field(default_factory=list)
@@ -108,6 +110,11 @@ class PlannerOutput(BaseModel):
     filters: list[str]
     answer_shape: AnswerShape
     suggestions: list[str]
+
+
+class ClarifyPlannerOutput(PlannerOutput):
+    """T18c: PlannerOutput whose question_type also accepts "clarify" (used only when the switch is on)."""
+    question_type: ClarifyQuestionType  # type: ignore[assignment]
 
 
 class InsightOutput(BaseModel):

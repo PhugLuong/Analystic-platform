@@ -126,7 +126,7 @@ const slice = createSlice({
           state.ask.steps.push({
             id: "plan",
             label: data.intent ? `Lập kế hoạch — ${clip(data.intent)}` : "Lập kế hoạch",
-            detail: ({ describe: "mô tả dữ liệu", report: "báo cáo", out_of_scope: "ngoài phạm vi" } as Record<string, string>)[String(data.question_type)]
+            detail: ({ describe: "mô tả dữ liệu", report: "báo cáo", out_of_scope: "ngoài phạm vi", clarify: "cần làm rõ" } as Record<string, string>)[String(data.question_type)]
               ?? ({ single_value: "một giá trị", list: "danh sách", ranking: "xếp hạng", trend: "xu hướng", comparison: "so sánh", other: "khác" } as Record<string, string>)[String(data.answer_shape)] ?? "khác",
             status: "done",
           });
@@ -199,7 +199,8 @@ const slice = createSlice({
           state.session.results.push(record); state.session.records[record.id] = record;
           const summary = state.session.sessions.find((session) => session.id === state.session.sid);
           if (summary) summary.result_count += 1;
-          state.view = { kind: "result", id: record.id }; openTab(state, record.id);
+          // A clarifying answer lives in the chat only; the result tab opens when the user asks for it.
+          if (record.status !== "clarify") { state.view = { kind: "result", id: record.id }; openTab(state, record.id); }
           if (record.status === "ok" && record.question_type !== "report") state.encodings[record.id] = initialEncoding(record);
           break;
         }

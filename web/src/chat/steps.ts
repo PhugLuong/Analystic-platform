@@ -61,6 +61,7 @@ export function answerText(record: ResultRecord): string {
     case "empty": return "Truy vấn chạy được nhưng không có dòng nào.";
     case "blocked": return "Câu lệnh bị chặn: chỉ cho phép truy vấn đọc dữ liệu.";
     case "out_of_scope": return record.plan?.scope_reason || "Câu hỏi nằm ngoài phạm vi dữ liệu.";
+    case "clarify": return record.plan?.scope_reason || "Cần làm rõ câu hỏi.";
     case "error": return record.error || "Không thể hoàn tất câu hỏi.";
   }
 }

@@ -80,7 +80,7 @@ export interface Attempt {
   shape_rejected?: boolean;
 }
 
-export type ResultStatus = "ok" | "empty" | "error" | "blocked" | "out_of_scope";
+export type ResultStatus = "ok" | "empty" | "error" | "blocked" | "out_of_scope" | "clarify";
 
 export type ReportSource = "llm" | "facts" | "user";
 export interface ReportSection {
@@ -103,7 +103,13 @@ export interface ReportRequestBody {
   focus: string;
 }
 
-export type QuestionType = "describe" | "analyze" | "report" | "out_of_scope";
+export type QuestionType = "describe" | "analyze" | "report" | "out_of_scope" | "clarify";
+
+/** Body of POST /api/sessions/{sid}/ask; `no_clarify` marks a pick among clarifying choices (T18c). */
+export interface AskRequest { question: string; model_id?: string; parent_id?: string; no_clarify?: boolean }
+
+/** Ask a question; `noClarify` is set when the question is one of the choices offered by a clarifying answer. */
+export type AskFn = (question: string, parentId?: string, noClarify?: boolean) => void;
 
 export interface ColumnProfile {
   name: string; duckdb_type: string; kind: string; meaning: string;

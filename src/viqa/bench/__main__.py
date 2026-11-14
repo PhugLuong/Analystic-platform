@@ -186,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
                 except ImportError:
                     pass
             # The benchmark scores SQL only: the insight call (T17b) would cost a call per case and change nothing.
-            settings = dataclasses.replace(Settings(db_path=args.db), insight=False)
+            settings = dataclasses.replace(Settings(db_path=args.db), insight=False, clarify=False)
             if args.command == "check-gold":
                 issues = check_gold(cases, catalog, settings)
                 if issues:

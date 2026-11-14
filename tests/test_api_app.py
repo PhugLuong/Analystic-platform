@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from viqa.api.app import create_app
 from viqa.api.models import ModelRegistry
 from viqa.config import Settings
-from viqa.contracts import PlannerOutput, SQLCandidate
+from viqa.contracts import ClarifyPlannerOutput, SQLCandidate
 from viqa.llm import FakeLLM
 
 
@@ -315,7 +315,7 @@ def test_ask_returns_conflict_when_session_is_full(catalog, monkeypatch, tmp_pat
 
 def test_ask_out_of_scope_streams_plan_and_stores_reason(catalog, monkeypatch, tmp_path):
     def factory(_):
-        return FakeLLM([PlannerOutput(
+        return FakeLLM([ClarifyPlannerOutput(
             question_type="out_of_scope", scope_reason="Không có dữ liệu chính sách", intent="", tables=[],
             metrics=[], dimensions=[], filters=[], answer_shape="other", suggestions=["Số đơn theo trạng thái"],
         )])

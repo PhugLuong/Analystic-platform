@@ -4,7 +4,7 @@ import { thumbnailCache } from "./chart/thumbnailCache";
 import { Loader2 } from "lucide-react";
 
 import { ApiError, api, setUnauthorizedHandler } from "./api/client";
-import type { AuthMe, ModelInfo, ReportRequestBody, ResultRecord, WorkspaceSchema } from "./api/types";
+import type { AskRequest, AuthMe, ModelInfo, ReportRequestBody, ResultRecord, WorkspaceSchema } from "./api/types";
 import { postSSE } from "./api/sse";
 import { Assistant } from "./components/Assistant";
 import { DataLoader } from "./components/DataLoader";
@@ -120,11 +120,11 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
     return () => { active = false; controller.current?.abort(); };
   }, [dispatch, initialScreen, loadPage, loadPreview, onMissing, onSessionMissing, sid, wid]);
   useEffect(() => { if (app.selectedModel) storageSet(localStorage, "viqa.model", app.selectedModel); }, [app.selectedModel]);
-  const ask = useCallback(async (question: string, parentId?: string) => {
+  const ask = useCallback(async (question: string, parentId?: string, noClarify?: boolean) => {
     if (!app.session.sid || app.ask.status === "running") return;
     lastQuestion.current = question; dispatch(questionStarted(question)); controller.current = new AbortController();
     let finalAnswer: ResultRecord | undefined;
-    try { await postSSE(`/api/sessions/${encodeURIComponent(app.session.sid)}/ask`, { question, model_id: app.selectedModel, ...(parentId ? { parent_id: parentId } : {}) }, (message) => { if (message.event === "answer") finalAnswer = message.data as unknown as ResultRecord; dispatch(eventReceived(message)); }, controller.current.signal); }
+    try { await postSSE(`/api/sessions/${encodeURIComponent(app.session.sid)}/ask`, { question, model_id: app.selectedModel, ...(parentId ? { parent_id: parentId } : {}), ...(noClarify ? { no_clarify: true } : {}) } satisfies AskRequest, (message) => { if (message.event === "answer") finalAnswer = message.data as unknown as ResultRecord; dispatch(eventReceived(message)); }, controller.current.signal); }
     catch (error) { if (!controller.current.signal.aborted) dispatch(questionFailed(error instanceof ApiError && error.status === 409 && error.detail === "Mô hình chưa sẵn sàng" ? "Mô hình chưa được cấu hình trên máy chủ" : error instanceof Error ? error.message : "Lỗi mạng")); }
     finally { if (finalAnswer?.question_type === "report" || controller.current.signal.aborted) { try { dispatch(resultsMerged(await api.results(app.session.sid))); } catch { /* keep streamed records */ } } }
   }, [app.ask.status, app.selectedModel, app.session.sid, dispatch]);
@@ -157,7 +157,8 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   };
   const screenContent = screen === "data" ? <DataScreen wid={wid} workspaceSchema={workspaceSchema} flowOpen={flowOpen}
     onFlowOpenChange={(open) => { setFlowOpen(open); storageSet(localStorage, "viqa.flow-open", open ? "1" : ""); }}
-    onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={loadResult} />
+    onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={loadResult}
+    onAsk={(question, parentId, noClarify) => void ask(question, parentId, noClarify)} />
     : screen === "model" ? <main className="screen-content"><ScreenHead title="Model View" description="Quan hệ giữa các bảng trong workspace" /><ModelScreen wid={wid} sid={sid} schema={workspaceSchema} onViewData={navigateToData} /></main>
     : screen === "page" ? <PageScreen wid={wid} presenting={presenting} onExitPresenting={() => setPresenting(false)} loadError={pageLoadError} onRetry={() => void loadPage()} onReport={writeReport} />
       : <CatalogScreen wid={wid} schema={workspaceSchema} onSchemaReload={reloadSchema} modelId={app.selectedModel || undefined} />;
@@ -165,7 +166,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   return <div className={assistantVisible ? "app-shell" : "app-shell assistant-hidden"}>
     <Rail wid={wid} sid={sid} screen={screen} />
     <section className="workspace-center"><TopBar wid={wid} screen={screen} assistantHidden={assistantHidden} onAssistantHiddenChange={setAssistantHidden} onPresent={() => setPresenting(true)} /><div className="screen-scroll">{screenContent}</div></section>
-    {assistantVisible && <div className="assistant-column"><Assistant onAsk={(question, parentId) => void ask(question, parentId)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={() => void ask(lastQuestion.current)} onResult={loadResult} onOpen={openResult} /></div>}
+    {assistantVisible && <div className="assistant-column"><Assistant onAsk={(question, parentId, noClarify) => void ask(question, parentId, noClarify)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={() => void ask(lastQuestion.current)} onResult={loadResult} onOpen={openResult} /></div>}
   </div>;
 }
 

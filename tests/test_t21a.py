@@ -10,7 +10,7 @@ from viqa.bench.metrics import summarize
 from viqa.bench.runner import _record
 from viqa.catalog import Catalog
 from viqa.config import Settings
-from viqa.contracts import Answer, PlannerOutput, SQLCandidate
+from viqa.contracts import Answer, ClarifyPlannerOutput, PlannerOutput, SQLCandidate
 from viqa.describe import describe_data, document_result
 from viqa.executor import execute
 from viqa.knowledge.fields import GENERAL_MARK
@@ -58,7 +58,7 @@ def planner(**updates) -> PlannerOutput:
         "dimensions": [], "filters": [], "answer_shape": "other", "suggestions": [],
     }
     values.update(updates)
-    return PlannerOutput(**values)
+    return ClarifyPlannerOutput(**values)  # T18c: valid for both planner schemas
 
 
 def test_planner_prompt_is_neutral_to_any_dataset():
