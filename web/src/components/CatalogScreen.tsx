@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { BookOpen, ChevronRight, Download, ListChecks, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 
 import { ApiError, api } from "../api/client";
@@ -67,7 +67,7 @@ function CatalogRow({ target, readonly, editing, edited, onEdit, onCancel, onSav
   const keys = (event: KeyboardEvent) => { if (event.key === "Escape") onCancel(); else if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void save(); } };
   const open = readonly ? undefined : onEdit;
   const first = column
-    ? <td className="cat-field"><KindIcon kind={column.kind} /><code>{column.name}</code>{edited && <span className="edited">đã sửa</span>}</td>
+    ? <td className="cat-field"><KindIcon kind={column.kind} /><code>{column.name.split(/(?<=_)/).map((part, index) => <Fragment key={index}>{index > 0 && <wbr />}{part}</Fragment>)}</code>{edited && <span className="edited">đã sửa</span>}</td>
     : <th className="cat-table-name" colSpan={2} scope="row"><code>{table.name}</code>{edited && <span className="edited">đã sửa</span>}</th>;
   const type = column ? <td className="cat-type">{column.duckdb_type}</td> : null;
   if (editing) {

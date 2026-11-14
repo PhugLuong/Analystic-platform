@@ -51,3 +51,13 @@ it("preserves the page screen when selecting another session", () => {
 
   expect(window.location.hash).toBe("#/w/ws/s/s1/page");
 });
+
+it("shows no visible 'Phiên' label in the top bar but keeps an accessible name on the trigger", () => {
+  render(<SessionMenu wid="ws" sid="s2" sessions={sessions} />);
+
+  expect(screen.queryByText("Phiên")).not.toBeInTheDocument();
+  const trigger = screen.getByRole("button", { name: /^Phiên:/ });
+  expect(trigger).toHaveAttribute("aria-label", "Phiên: Phiên hiện tại");
+  expect(trigger).toHaveTextContent("Phiên hiện tại");
+  expect(document.querySelector(".section-label")).not.toBeInTheDocument();
+});

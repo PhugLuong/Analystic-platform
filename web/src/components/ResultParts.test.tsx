@@ -18,7 +18,7 @@ const base: ResultRecord = {
   columns: [{ name: "n", duckdb_type: "BIGINT", kind: "num" }], rows: [[1]], row_count: 1, truncated: false, ordered: false,
   sql: null, attempts: [], error: null, plan: null, warnings: [], timings_ms: {}, usage: {},
 };
-const props = { encoding: { chartKind: "table", channels: {}, ordered: false } as ChartEncoding, onEncoding: vi.fn(), showEncoding: false, onShowEncoding: vi.fn(), onView: vi.fn() };
+const props = { encoding: { chartKind: "table", channels: {}, ordered: false } as ChartEncoding, onEncoding: vi.fn(), showEncoding: false, showSql: false, onView: vi.fn() };
 
 function renderResult(record: ResultRecord, overrides: Partial<typeof props> = {}) {
   const store = makeStore();
@@ -33,25 +33,27 @@ function renderResult(record: ResultRecord, overrides: Partial<typeof props> = {
 }
 
 describe("ResultBody", () => {
-  it("shows only the data document, without chart customization or SQL tab, for describe records", () => {
-    renderResult({ ...base, question_type: "describe", document: document_ });
+  it("shows only the data document, without drawers or a data table, for describe records", () => {
+    const { container } = renderResult({ ...base, question_type: "describe", document: document_ }, { showSql: true, showEncoding: true });
     expect(screen.getByText("Tổng quan")).toBeInTheDocument();
-    expect(screen.queryByText("Tùy chỉnh biểu đồ")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "SQL" })).not.toBeInTheDocument();
+    expect(container.querySelector(".sql-pane, .encoding-drawer, .result-table")).toBeNull();
   });
 
-  it("keeps chart customization for ordinary analysis records", () => {
-    renderResult(base);
-    expect(screen.getByText("Tùy chỉnh biểu đồ")).toBeInTheDocument();
+  it("puts the question as the stage title, the table under the chart, and no facts box above the chart", () => {
+    const { container } = renderResult({ ...base, facts: ["Doanh thu đạt 42 triệu"], insight: "Doanh thu đạt 42 triệu.", insight_source: "facts" });
+    expect(container.querySelector(".stage-title")).toHaveTextContent("Hỏi");
+    expect(container.querySelector(".insight-text")).toBeNull();
+    expect(screen.queryByText("Số liệu chính")).not.toBeInTheDocument();
+    expect(container.querySelector(".chart-row")!.compareDocumentPosition(container.querySelector(".result-table")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector(".result-table-head")).toHaveTextContent("kq_1 · 1 dòng × 1 cột");
   });
 
-  it("shows a facts insight above the chart for an ordinary successful record", () => {
-    const { container } = renderResult({ ...base, insight: "Doanh thu đạt 42 triệu.", insight_source: "facts" });
-    const insight = container.querySelector(".insight-text");
-    expect(insight).not.toBeNull();
-    expect(insight).toHaveTextContent("Số liệu chính");
-    expect(insight).toHaveTextContent("Doanh thu đạt 42 triệu.");
-    expect(insight!.compareDocumentPosition(screen.getByText("Tùy chỉnh biểu đồ")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it("shows the key facts only inside the SQL pane", () => {
+    const { container } = renderResult({ ...base, sql: "SELECT 1", facts: ["Doanh thu đạt 42 triệu"] }, { showSql: true });
+    const pane = container.querySelector<HTMLElement>(".sql-pane")!;
+    expect(pane.querySelector(".sql-view")).not.toBeNull();
+    expect(pane).toHaveTextContent("Số liệu chính");
+    expect(pane).toHaveTextContent("Doanh thu đạt 42 triệu");
   });
 
   it("applies a chart edit using the current encoding and shows its explanation", async () => {
@@ -93,8 +95,7 @@ describe("ResultBody", () => {
   it("explains SQL on demand and renders the ordered steps", async () => {
     vi.spyOn(api, "explainSql").mockResolvedValue({ id: base.id, explanation: { summary: "Truy vấn tổng hợp doanh thu.", steps: ["Đọc bảng đơn hàng", "Nhóm theo tháng"] }, cached: false });
     const record = { ...base, sql: "SELECT sum(n) FROM orders" };
-    const { store } = renderResult(record);
-    fireEvent.click(screen.getByRole("button", { name: "SQL" }));
+    const { store } = renderResult(record, { showSql: true });
     fireEvent.click(screen.getByRole("button", { name: "Giải thích" }));
 
     expect(await screen.findByText("Truy vấn tổng hợp doanh thu.")).toBeInTheDocument();
@@ -105,8 +106,7 @@ describe("ResultBody", () => {
 
   it("shows a stored SQL explanation without calling the API", () => {
     const explainSql = vi.spyOn(api, "explainSql").mockClear();
-    renderResult({ ...base, sql: "SELECT n FROM orders", explanation: { summary: "Lấy số đơn.", steps: ["Đọc cột số đơn"] } });
-    fireEvent.click(screen.getByRole("button", { name: "SQL" }));
+    renderResult({ ...base, sql: "SELECT n FROM orders", explanation: { summary: "Lấy số đơn.", steps: ["Đọc cột số đơn"] } }, { showSql: true });
 
     expect(screen.getByText("Lấy số đơn.")).toBeInTheDocument();
     expect(screen.getByText("Đọc cột số đơn")).toBeInTheDocument();

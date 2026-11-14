@@ -11,7 +11,6 @@ import { initialEncoding } from "../chart/initialEncoding";
 import { useAddToPage } from "../page/useAddToPage";
 import { useAppDispatch, useAppSelector } from "../store";
 import { modelSelected, viewSource, type AskStep } from "../store/appSlice";
-import { InsightText } from "./ResultParts";
 import { MiniChart } from "./MiniChart";
 
 export const SAMPLES = [
@@ -20,6 +19,15 @@ export const SAMPLES = [
   "Giá trị trung bình của một đơn hàng đã giao",
   "Số đơn theo trạng thái",
 ];
+
+export const MAX_CONTEXT_CHIPS = 3;
+
+/** Prose answer: the insight when present, otherwise the first two facts joined into one paragraph. */
+function proseOf(record: ResultRecord): string {
+  if (record.insight) return record.insight;
+  return (record.facts ?? []).slice(0, 2).map((fact) => fact.trim()).filter(Boolean)
+    .map((fact) => (/[.!?…]$/.test(fact) ? fact : `${fact}.`)).join(" ");
+}
 
 type Step = PastStep | AskStep;
 type StarterState = { status: "done" | "failed"; questions: string[] };
@@ -76,6 +84,11 @@ function KnowledgeChip({ item }: { item: KnowledgeRef }) {
   </span>;
 }
 
+function MoreChip({ hidden, expanded, onToggle }: { hidden: number; expanded: boolean; onToggle: () => void }) {
+  if (hidden <= 0) return null;
+  return <button type="button" className="more-chip" aria-expanded={expanded} title={expanded ? "Thu gọn" : `Hiện thêm ${hidden} mục`} onClick={onToggle}>{expanded ? "Thu gọn" : `+${hidden}`}</button>;
+}
+
 function ResultMessage({ record, selected, running, pageReady, added, onAsk, onEdit, onOpen, onResult, onAdd }: {
   record: ResultRecord;
   selected: boolean;
@@ -91,7 +104,14 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
   const dispatch = useAppDispatch();
   const encoding = useAppSelector((state) => state.app.encodings[record.id]) ?? initialEncoding(record);
   const [open, setOpen] = useState(false);
+  const [refsExpanded, setRefsExpanded] = useState(false);
+  const [tablesExpanded, setTablesExpanded] = useState(false);
   const steps = pastSteps(record);
+  const allRefs = record.knowledge_refs?.length ? record.knowledge_refs : (record.knowledge_top_refs ?? []);
+  const topRefs = (record.knowledge_top_refs?.length ? record.knowledge_top_refs : allRefs).slice(0, MAX_CONTEXT_CHIPS);
+  const shownRefs = refsExpanded ? allRefs : topRefs;
+  const shownTables = tablesExpanded ? record.tables_used : record.tables_used.slice(0, MAX_CONTEXT_CHIPS);
+  const prose = proseOf(record);
   const dangerous = record.status !== "ok" && record.status !== "empty";
   if (record.question_type === "report") {
     const reportSteps = record.report_steps ?? [];
@@ -115,7 +135,7 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
     </button>
     {open && <StepList steps={steps} />}
     <button type="button" className={`answer-text${dangerous ? " error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>
-    {record.insight && <InsightText text={record.insight} source={record.insight_source} />}
+    {prose && <p className="insight-prose">{prose}</p>}
     <MiniChart record={record} encoding={encoding} selected={selected} onOpen={onOpen} onResult={onResult} />
     {record.next_questions?.length ? <div className="suggestion-chips">
       {record.next_questions.map((text) => <button type="button" key={text} disabled={running} onClick={() => onAsk(text)}>{text}</button>)}
@@ -123,11 +143,13 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
     {record.status === "out_of_scope" && record.plan?.suggestions?.length ? <div className="suggestion-chips">
       {record.plan.suggestions.map((text) => <button type="button" key={text} disabled={running} onClick={() => onAsk(text)}>{text}</button>)}
     </div> : null}
-    {(record.knowledge_refs?.length || record.knowledge_used?.length || record.tables_used.length > 0) && <div className="message-chips">
+    {(allRefs.length || record.knowledge_used?.length || record.tables_used.length > 0) && <div className="message-chips">
       <span className="section-label">Ngữ cảnh đã dùng</span>
-      {record.knowledge_refs?.length ? record.knowledge_refs.map((item) => <KnowledgeChip key={item.id} item={item} />)
+      {allRefs.length ? shownRefs.map((item) => <KnowledgeChip key={item.id} item={item} />)
         : record.knowledge_used?.map((item) => <span className="knowledge-chip" key={item}><i aria-hidden />{item}</span>)}
-      {record.tables_used.map((name) => <button type="button" className="table-chip" key={name} aria-label={`Xem bảng ${name}`} onClick={() => dispatch(viewSource(name))}><Table2 size={12} strokeWidth={1.75} aria-hidden />{name}</button>)}
+      <MoreChip hidden={allRefs.length - topRefs.length} expanded={refsExpanded} onToggle={() => setRefsExpanded((value) => !value)} />
+      {shownTables.map((name) => <button type="button" className="table-chip" key={name} aria-label={`Xem bảng ${name}`} onClick={() => dispatch(viewSource(name))}><Table2 size={12} strokeWidth={1.75} aria-hidden />{name}</button>)}
+      <MoreChip hidden={record.tables_used.length - MAX_CONTEXT_CHIPS} expanded={tablesExpanded} onToggle={() => setTablesExpanded((value) => !value)} />
     </div>}
     <div className="message-actions">
       <button type="button" aria-label="Xem kết quả" title="Xem kết quả" onClick={() => onOpen(record.id)}><Eye size={14} strokeWidth={1.75} /></button>
@@ -151,7 +173,7 @@ export function Assistant({ onAsk, onStop, onRetry, onResult, onOpen }: Props) {
   const requestedStarterWorkspaces = useRef(new Set<string>());
   const textarea = useRef<HTMLTextAreaElement>(null);
   const scrollArea = useRef<HTMLDivElement>(null);
-  const parent = viewed?.status === "ok" && dismissedParent !== viewed.id ? viewed : undefined;
+  const parent = viewed?.status === "ok" && viewed.sql && viewed.question_type !== "report" && !viewed.document && dismissedParent !== viewed.id ? viewed : undefined;
   const running = ask.status === "running";
   const empty = session.results.length === 0 && !running;
   const attachedReportResults = new Set(session.results.flatMap((record) => record.question_type === "report" ? (record.report_steps ?? []).map((step) => step.result_id) : []));
@@ -199,8 +221,8 @@ export function Assistant({ onAsk, onStop, onRetry, onResult, onOpen }: Props) {
     <div className="assistant-scroll" ref={scrollArea}>
       <h2>Trợ lý</h2>
       <div className="message-list">
-        {visibleResults.map((record) => <ResultMessage key={record.id} record={record} selected={view.kind === "result" && view.id === record.id}
-          running={running} pageReady={pageActions.ready} added={pageActions.added(session.sid, record.id)} onAsk={onAsk} onEdit={edit} onOpen={onOpen} onResult={onResult} onAdd={pageActions.add} />)}
+        {visibleResults.map((summary) => { const record = session.records[summary.id] ?? summary; return <ResultMessage key={record.id} record={record} selected={view.kind === "result" && view.id === record.id}
+          running={running} pageReady={pageActions.ready} added={pageActions.added(session.sid, record.id)} onAsk={onAsk} onEdit={edit} onOpen={onOpen} onResult={onResult} onAdd={pageActions.add} />; })}
         {running && <div className="live-message"><div className="question-bubble">{ask.question}</div><StepList steps={ask.steps} /></div>}
         {ask.stopped && <div className="notice">Đã dừng</div>}
         {ask.error && !ask.stopped && <div className="notice error"><CircleAlert size={16} strokeWidth={1.75} aria-hidden />{ask.error}{ask.retryable && <button type="button" onClick={onRetry}><RotateCcw size={14} strokeWidth={1.75} aria-hidden />Thử lại</button>}</div>}

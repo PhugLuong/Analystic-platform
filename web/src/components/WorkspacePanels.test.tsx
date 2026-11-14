@@ -7,7 +7,7 @@ import { makeStore } from "../store";
 import { bootstrapped, workspaceChanged } from "../store/appSlice";
 import { DataFlow } from "./DataFlow";
 import { DataScreen } from "./DataScreen";
-import { RelationDiagram } from "./RelationDiagram";
+import { connector, RelationDiagram } from "./RelationDiagram";
 import { TableView } from "./TableView";
 
 const columns = [
@@ -88,5 +88,33 @@ describe("workspace panels", () => {
 
     expect(screen.queryByRole("button", { name: "Quan hệ" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mô tả & quy tắc" })).not.toBeInTheDocument();
+  });
+});
+
+describe("RelationDiagram connectors (T25l)", () => {
+  it("draws no line when one end of a relation is missing", () => {
+    const dangling = { ...schema, foreign_keys: [{ table: "orders", column: "id", ref_table: "ghost", ref_column: "id" }, schema.foreign_keys[1]] };
+    const { container } = render(<RelationDiagram schema={dangling} onSelect={() => undefined} />);
+    expect(container.querySelectorAll("line, polyline")).toHaveLength(1);
+  });
+
+  it("connects the facing edges of two boxes instead of their centres", () => {
+    const from = { left: 0, top: 0, width: 100, height: 80 };
+    const to = { left: 200, top: 0, width: 100, height: 80 };
+    expect(connector(from, to, [])).toEqual([{ x: 100, y: 40 }, { x: 200, y: 40 }]);
+    expect(connector(to, from, [])).toEqual([{ x: 200, y: 40 }, { x: 100, y: 40 }]);
+    const below = { left: 0, top: 200, width: 100, height: 80 };
+    expect(connector(from, below, [])).toEqual([{ x: 50, y: 80 }, { x: 50, y: 200 }]);
+  });
+
+  it("routes under the row when a straight line would cross a box in between", () => {
+    const from = { left: 0, top: 0, width: 100, height: 80 };
+    const middle = { left: 130, top: 0, width: 100, height: 80 };
+    const to = { left: 260, top: 0, width: 100, height: 80 };
+    const points = connector(from, to, [middle]);
+    expect(points).toHaveLength(4);
+    expect(points[0].y).toBe(80);
+    expect(points[1].y).toBeGreaterThan(80);
+    expect(points[3]).toEqual({ x: 310, y: 80 });
   });
 });

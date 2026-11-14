@@ -30,7 +30,9 @@ export function ReportView({ record, sid }: { record: ResultRecord; sid: string 
   const dispatch = useAppDispatch();
   const report = record.report;
   const [loaded, setLoaded] = useState<Record<string, LoadedResult>>(() => Object.fromEntries((report?.sections ?? []).map((section) => [`${section.session_id}/${section.result_id}`, { status: "loading" as const }])));
-  const requested = useRef(new Set<string>());
+  // Keys whose result already arrived. Never mark a key before its response is applied: React.StrictMode
+  // runs the effect, cleans it up and runs it again, so an in-flight marker would swallow the second run.
+  const settled = useRef(new Set<string>());
   const chartViews = useRef(new Map<string, View>());
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(() => report ? draftOf(report) : null);
@@ -40,9 +42,9 @@ export function ReportView({ record, sid }: { record: ResultRecord; sid: string 
 
   const retryResult = useCallback((sessionId: string, resultId: string) => {
     const key = `${sessionId}/${resultId}`;
-    requested.current.add(key); setLoaded((current) => ({ ...current, [key]: { status: "loading" } }));
+    settled.current.delete(key); setLoaded((current) => ({ ...current, [key]: { status: "loading" } }));
     void api.result(sessionId, resultId).then(
-      (value) => setLoaded((current) => ({ ...current, [key]: { status: "done", record: value } })),
+      (value) => { settled.current.add(key); setLoaded((current) => ({ ...current, [key]: { status: "done", record: value } })); },
       () => setLoaded((current) => ({ ...current, [key]: { status: "error" } })),
     );
   }, []);
@@ -50,10 +52,9 @@ export function ReportView({ record, sid }: { record: ResultRecord; sid: string 
     let active = true;
     for (const section of report?.sections ?? []) {
       const key = `${section.session_id}/${section.result_id}`;
-      if (requested.current.has(key)) continue;
-      requested.current.add(key);
+      if (settled.current.has(key)) continue;
       void api.result(section.session_id, section.result_id).then(
-        (value) => { if (active) setLoaded((current) => ({ ...current, [key]: { status: "done", record: value } })); },
+        (value) => { if (active) { settled.current.add(key); setLoaded((current) => ({ ...current, [key]: { status: "done", record: value } })); } },
         () => { if (active) setLoaded((current) => ({ ...current, [key]: { status: "error" } })); },
       );
     }
