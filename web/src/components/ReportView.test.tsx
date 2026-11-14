@@ -47,6 +47,17 @@ describe("ReportView", () => {
     }));
   });
 
+  it("shows no empty context paragraph and tolerates duplicate list lines", () => {
+    const duplicate = { ...reportRecord, report: { ...reportRecord.report!, context: "   ", checks: ["Giống", "Giống"] } };
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [duplicate] }));
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { container } = render(<Provider store={store}><ReportView record={duplicate} sid="s1" /></Provider>);
+    expect(container.querySelector(".report-context")).toBeNull();
+    expect(screen.getAllByText("Giống")).toHaveLength(2);
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it("renders report sections and source labels while hiding empty lists", async () => {
     setup();
     expect(screen.getByRole("heading", { name: "Báo cáo đơn hàng" })).toBeInTheDocument();

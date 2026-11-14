@@ -106,7 +106,7 @@ export function ReportView({ record, sid }: { record: ResultRecord; sid: string 
       {editing ? <><input aria-label="Tiêu đề báo cáo" maxLength={200} value={draft.title} onChange={(event) => { setDraft({ ...draft, title: event.target.value }); if (event.target.value.trim()) setTitleError(""); }} />{titleError && <span className="field-error">{titleError}</span>}</> : <h1>{report.title}</h1>}
       <p className="report-meta">{record.id} · {shownSections.length} mục{report.edited && <span>Đã sửa</span>}</p>
     </header>
-    {editing ? <textarea aria-label="Bối cảnh" value={draft.context} onChange={(event) => setDraft({ ...draft, context: event.target.value })} /> : <p className="report-context">{report.context}</p>}
+    {editing ? <textarea aria-label="Bối cảnh" value={draft.context} onChange={(event) => setDraft({ ...draft, context: event.target.value })} /> : (report.context ?? "").trim() ? <p className="report-context">{report.context}</p> : null}
     <ReportList title="Tóm tắt" value={editing ? draft.summary : report.summary} editing={editing} onChange={(value) => setDraft({ ...draft, summary: value })} />
     <div className="report-sections">{shownSections.map((section, index) => {
       const original = report.sections.find((item) => item.session_id === section.session_id && item.result_id === section.result_id);
@@ -128,7 +128,7 @@ export function ReportView({ record, sid }: { record: ResultRecord; sid: string 
 function ReportList({ title, value, editing, onChange }: { title: string; value: string | string[]; editing: boolean; onChange: (value: string) => void }) {
   const values = Array.isArray(value) ? value : lines(value);
   if (!editing && values.length === 0) return null;
-  return <section className="report-list"><h2>{title}</h2>{editing ? <textarea aria-label={title} value={String(value)} onChange={(event) => onChange(event.target.value)} /> : <ul>{values.map((item) => <li key={item}>{item}</li>)}</ul>}</section>;
+  return <section className="report-list"><h2>{title}</h2>{editing ? <textarea aria-label={title} value={String(value)} onChange={(event) => onChange(event.target.value)} /> : <ul>{values.map((item, index) => <li key={`${index}:${item}`}>{item}</li>)}</ul>}</section>;
 }
 
 function SectionVisual({ state, id, resultKey, onView, onRetry }: { state?: LoadedResult; id: string; resultKey: string; onView: (view: View) => void; onRetry: () => void }) {

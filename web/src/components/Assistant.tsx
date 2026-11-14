@@ -124,7 +124,7 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
         <button type="button" onClick={() => onOpen(step.result_id)}><span className="step-icon" aria-hidden><StepIcon status={step.status === "ok" ? "done" : step.status === "empty" ? "warning" : "error"} /></span><span><strong>{step.question}</strong><small>{step.result_id}</small></span></button>
       </li>)}</ol>}
       <button type="button" className={`answer-text${dangerous ? " error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>
-      {record.report?.summary.length ? <ul className="report-summary">{record.report.summary.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul> : null}
+      {record.report?.summary.length ? <ul className="report-summary">{record.report.summary.slice(0, 3).map((item, index) => <li key={`${index}:${item}`}>{item}</li>)}</ul> : null}
       <div className="message-actions report-actions"><button type="button" className="open-report" onClick={() => onOpen(record.id)}><FileText size={14} strokeWidth={1.75} aria-hidden />Mở báo cáo</button></div>
     </article>;
   }
