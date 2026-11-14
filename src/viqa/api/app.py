@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from viqa.api.devfake import ScriptedLLM
 from viqa.api.models import ModelRegistry
 from viqa.api.serialize import column_kind, computed_columns, jsonable
-from viqa.api.store import SessionStore
+from viqa.api.store import SessionLimitError, SessionStore
 from viqa.auth import COOKIE, AuthError, AuthStore, Role, User
 from viqa.bench.linking import extract_schema_refs
 from viqa.catalog import Catalog
@@ -654,7 +654,9 @@ def create_app(
         return Response(status_code=204)
 
     @app.get("/api/health")
-    def health() -> dict[str, object]:
+    def health(request: Request) -> dict[str, object]:
+        if current.auth and auth.user_for_token(request.cookies.get(COOKIE)) is None:
+            return {"status": "ok"}
         return {
             "status": "ok",
             "dataset": _dataset(catalog),
@@ -1208,6 +1210,9 @@ def create_app(
 
         return analyze
 
+    def full_message() -> str:
+        return f"Phiên đã đủ {store.max_results} kết quả, hãy tạo phiên mới"
+
     def report_events(answer: Answer, fields: dict[str, object], sid: str, workspace_id: str,
                       question_catalog: Catalog, llm: LLMClient, model_id: str, findings: list[Finding],
                       extra: int | None) -> Iterator[str]:
@@ -1238,8 +1243,8 @@ def create_app(
     def page_report(sid: str, request: ReportRequest, http: Request) -> StreamingResponse:
         if not store.has_session(sid):
             raise HTTPException(status_code=404, detail="Không tìm thấy phiên")
-        if store.is_full(sid):
-            raise HTTPException(status_code=409, detail=f"Phiên đã đủ {store.max_results} kết quả, hãy tạo phiên mới")
+        if store.remaining(sid) < current.report_steps + 1:
+            raise HTTPException(status_code=409, detail=full_message())
         workspace_id = store.workspace_of(sid)
         findings: list[Finding] = []
         for card in request.cards:
@@ -1269,7 +1274,12 @@ def create_app(
             record.update(fields)
             record["question_type"] = "report"
             record["workspace_id"] = workspace_id
-            result_id = store.add(sid, record)
+            try:
+                result_id = store.add(sid, record)
+            except SessionLimitError:
+                yield _sse("error", {"message": full_message(), "internal": False})
+                yield _sse("end", {})
+                return
             record["id"] = result_id
             yield _sse("answer", record)
             yield _sse("end", {})
@@ -1348,6 +1358,10 @@ def create_app(
                     if converted is not None:
                         yield _sse(event.type, converted)
                 if _wants_report(answer):
+                    if store.remaining(sid) < current.report_steps + 1:
+                        yield _sse("error", {"message": full_message(), "internal": False})
+                        yield _sse("end", {})
+                        return
                     yield from report_events(answer, fields, sid, workspace_id, question_catalog, llm, model_id,
                                              [], None)
             except Exception as error:  # noqa: BLE001 - the SSE contract converts all failures
@@ -1356,7 +1370,12 @@ def create_app(
             record = _answer_record(answer, request.question, model_id)
             record.update(fields)
             record["workspace_id"] = workspace_id
-            result_id = store.add(sid, record)
+            try:
+                result_id = store.add(sid, record)
+            except SessionLimitError:
+                yield _sse("error", {"message": full_message(), "internal": False})
+                yield _sse("end", {})
+                return
             record["id"] = result_id
             yield _sse("answer", record)
             yield _sse("end", {})
