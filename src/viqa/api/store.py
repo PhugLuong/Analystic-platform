@@ -233,6 +233,14 @@ class SessionStore:
             ).fetchone()[0]
             return int(count) >= self.max_results
 
+    def remaining(self, session_id: str) -> int:
+        with self._lock:
+            self._session_row(session_id)
+            count = self._connection.execute(
+                "SELECT COUNT(*) FROM results WHERE session_id = ?", (session_id,)
+            ).fetchone()[0]
+            return max(0, self.max_results - int(count))
+
     def add(self, session_id: str, record: dict[str, object]) -> str:
         with self._lock, self._connection:
             session = self._session_row(session_id)

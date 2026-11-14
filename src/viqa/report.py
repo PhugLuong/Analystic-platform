@@ -196,9 +196,12 @@ def compose_report(output: ReportOutput | None, findings: Sequence[Finding], req
     context = output.context.strip() if output is not None else ""
     if not context or not numbers_supported(context, merged, request):
         context = f"Báo cáo trả lời yêu cầu: {request}"
-    heading = (output.title.strip() if output is not None else "") or title or request
-    if not numbers_supported(heading, merged, request):
-        heading = title or request
+    heading = request
+    for candidate in ((output.title if output is not None else ""), title, request):
+        candidate = candidate.strip()
+        if candidate and numbers_supported(candidate, merged, request):
+            heading = candidate
+            break
     return {
         "title": heading[:TITLE_CHARS],
         "context": context,
@@ -253,7 +256,8 @@ class ReportAgent:
         plan, usage = plan_report(self.llm, request, self.schema, self.methods,
                                   [finding.question for finding in chosen], limit)
         self.usage.add(usage)
-        yield Event(type="report_plan", payload={"title": plan.title, "questions": plan.questions,
+        shown = plan.title if numbers_supported(plan.title, Facts([]), request) else ""  # no number beyond the request
+        yield Event(type="report_plan", payload={"title": shown, "questions": plan.questions,
                                                  "chosen": len(chosen)})
         for index, question in enumerate(plan.questions):
             yield Event(type="report_step", payload={"index": index, "question": question, "status": "running"})

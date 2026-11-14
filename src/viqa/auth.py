@@ -120,6 +120,10 @@ class AuthStore:
                 return int(self._connection.execute("SELECT COUNT(*) FROM users").fetchone()[0])
             return int(self._connection.execute("SELECT COUNT(*) FROM users WHERE role = ?", (role,)).fetchone()[0])
 
+    def _admins(self) -> int:
+        """Admin count for callers that already hold the lock."""
+        return int(self._connection.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'").fetchone()[0])
+
     def add_user(self, username: str, password: str, role: Role = "user") -> User:
         name, secret = check_username(username), check_password(password)
         if role not in ROLES:
@@ -157,12 +161,14 @@ class AuthStore:
         return User(row["id"], row["username"], row["role"])
 
     def update_user(self, user_id: str, role: Role | None = None, password: str | None = None) -> User:
-        user = self.get_user(user_id)
         if role is not None and role not in ROLES:
             raise AuthError("Vai trò không hợp lệ")
-        if role == "user" and user.is_admin and self.count("admin") <= 1:
-            raise AuthError("Hệ thống cần ít nhất một quản trị viên")
-        with self._lock, self._connection:
+        with self._lock, self._connection:  # the last-admin check and the write share one lock and transaction
+            row = self._connection.execute("SELECT role FROM users WHERE id = ?", (user_id,)).fetchone()
+            if row is None:
+                raise KeyError(user_id)
+            if role == "user" and row["role"] == "admin" and self._admins() <= 1:
+                raise AuthError("Hệ thống cần ít nhất một quản trị viên")
             if role is not None:
                 self._connection.execute("UPDATE users SET role = ? WHERE id = ?", (role, user_id))
             if password is not None:
@@ -172,10 +178,12 @@ class AuthStore:
         return self.get_user(user_id)
 
     def remove_user(self, user_id: str) -> None:
-        user = self.get_user(user_id)
-        if user.is_admin and self.count("admin") <= 1:
-            raise AuthError("Hệ thống cần ít nhất một quản trị viên")
-        with self._lock, self._connection:
+        with self._lock, self._connection:  # the last-admin check and the delete share one lock and transaction
+            row = self._connection.execute("SELECT role FROM users WHERE id = ?", (user_id,)).fetchone()
+            if row is None:
+                raise KeyError(user_id)
+            if row["role"] == "admin" and self._admins() <= 1:
+                raise AuthError("Hệ thống cần ít nhất một quản trị viên")
             self._connection.execute("DELETE FROM auth_tokens WHERE user_id = ?", (user_id,))
             self._connection.execute("DELETE FROM workspace_owners WHERE user_id = ?", (user_id,))
             self._connection.execute("DELETE FROM users WHERE id = ?", (user_id,))
