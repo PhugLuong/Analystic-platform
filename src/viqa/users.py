@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Đã tạo {user.username} ({user.role}).")
         elif args.command == "list":
             for row in auth.list_users():
-                print(f"{row['username']}\t{row['role']}\t{row['created_at']}")
+                print(f"{row['username']}\t{row['role']}\t{row['status']}\t{row['created_at']}")
         elif args.command == "passwd":
             user = auth.find_user(args.username)
             auth.update_user(user.id, password=_password())

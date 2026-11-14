@@ -241,6 +241,9 @@ export interface NotesBody { tables?: Record<string, { description_vi?: string; 
 
 export type UserRole = "admin" | "user";
 export interface AuthMe { username: string | null; role: UserRole; auth: boolean }
-export interface UserRow { id: string; username: string; role: UserRole; created_at: string }
+export type UserStatus = "pending" | "active";
+export interface UserRow { id: string; username: string; role: UserRole; created_at: string; status: UserStatus; reset_requested_at: string | null }
 export interface UserCreateBody { username: string; password: string; role: UserRole }
-export interface UserUpdateBody { role?: UserRole; password?: string }
+export interface UserUpdateBody { role?: UserRole; password?: string; status?: "active" }
+export interface RegisterResult { username: string; status: UserStatus }
+export interface ResetRequestResult { message: string }

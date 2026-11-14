@@ -15,7 +15,7 @@ const destinations: Array<{ screen: Screen; label: string; icon: typeof Database
 ];
 
 function UserMenu() {
-  const dispatch = useAppDispatch(); const auth = useAppSelector((state) => state.app.auth);
+  const dispatch = useAppDispatch(); const auth = useAppSelector((state) => state.app.auth); const pending = useAppSelector((state) => state.app.pendingUsers);
   const [open, setOpen] = useState(false); const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -27,7 +27,7 @@ function UserMenu() {
   if (auth.status !== "signed_in" || !auth.username) return null;
   const signOut = async () => { try { await api.logout(); } catch { /* leave anyway */ } thumbnailCache.clear(); dispatch(signedOut()); window.location.hash = "#/"; };
   return <div className="rail-user" ref={box}>
-    <button className="user-avatar" type="button" aria-label={`Tài khoản ${auth.username}`} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}>{auth.username.charAt(0).toUpperCase()}</button>
+    <button className="user-avatar" type="button" aria-label={`Tài khoản ${auth.username}`} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}>{auth.username.charAt(0).toUpperCase()}{auth.role === "admin" && pending > 0 && <span className="user-dot" role="status" aria-label="Có việc chờ xử lý" />}</button>
     {open && <div className="user-menu">
       <div className="user-menu-head"><strong>{auth.username}</strong><span className="muted">{auth.role === "admin" ? "Quản trị viên" : "Người dùng"}</span></div>
       {auth.role === "admin" && <a href="#/users" onClick={() => setOpen(false)}><Users size={14} strokeWidth={1.75} aria-hidden />Quản lý người dùng</a>}

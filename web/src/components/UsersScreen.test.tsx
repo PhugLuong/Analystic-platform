@@ -10,12 +10,12 @@ import { jsonResponse } from "../test/auth";
 import { UsersScreen } from "./UsersScreen";
 
 const rows: UserRow[] = [
-  { id: "u1", username: "boss", role: "admin", created_at: "2026-11-02T10:00:00" },
-  { id: "u2", username: "an.user", role: "user", created_at: "2026-11-05T10:00:00" },
+  { id: "u1", username: "boss", role: "admin", created_at: "2026-11-02T10:00:00", status: "active", reset_requested_at: null },
+  { id: "u2", username: "an.user", role: "user", created_at: "2026-11-05T10:00:00", status: "active", reset_requested_at: null },
 ];
 
 let lastStore = makeStore();
-function setup(failWith?: { status: number; detail: string }, revokeAfterPatch = false) {
+function setup(failWith?: { status: number; detail: string }, revokeAfterPatch = false, listing: UserRow[] = rows) {
   let revoked = false;
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -24,9 +24,9 @@ function setup(failWith?: { status: number; detail: string }, revokeAfterPatch =
     if (revoked) return jsonResponse({ detail: "Chưa đăng nhập" }, 401);
     if (method !== "GET" && failWith) return jsonResponse({ detail: failWith.detail }, failWith.status);
     if (method === "DELETE") return new Response(null, { status: 204 });
-    if (method === "POST") return jsonResponse({ id: "u3", username: "binh", role: "user", created_at: "2026-11-14T10:00:00" }, 201);
+    if (method === "POST") return jsonResponse({ id: "u3", username: "binh", role: "user", created_at: "2026-11-14T10:00:00", status: "active", reset_requested_at: null }, 201);
     if (method === "PATCH") { revoked = revokeAfterPatch; return jsonResponse(rows[1]); }
-    return jsonResponse(rows);
+    return jsonResponse(listing);
   });
   const store = makeStore(); store.dispatch(authResolved({ username: "boss", role: "admin", auth: true }));
   render(<Provider store={store}><UsersScreen /></Provider>);
@@ -144,5 +144,54 @@ describe("UsersScreen", () => {
     fireEvent.change(select, { target: { value: "admin" } });
     expect(await screen.findByRole("alert")).toHaveTextContent("Hệ thống cần ít nhất một quản trị viên");
     await waitFor(() => expect(select).toHaveValue("user"));
+  });
+
+  describe("pending work", () => {
+    const queue: UserRow[] = [...rows,
+      { id: "u4", username: "cho.duyet", role: "user", created_at: "2026-11-13T10:00:00", status: "pending", reset_requested_at: null },
+      { id: "u5", username: "quen.mk", role: "user", created_at: "2026-11-01T10:00:00", status: "active", reset_requested_at: "2026-11-14T09:05:00" }];
+
+    it("lists pending sign-ups and reset requests above the table, and keeps pending accounts out of the table", async () => {
+      setup(undefined, false, queue);
+      const box = await screen.findByRole("region", { name: "Chờ xử lý" });
+      expect(within(box).getByText("cho.duyet")).toBeInTheDocument();
+      expect(within(box).getByText(/14\/11\/2026 09:05/)).toBeInTheDocument();
+      expect(within(box).getByText("Báo mật khẩu mới cho người dùng qua kênh nội bộ.")).toBeInTheDocument();
+      const table = screen.getByRole("table");
+      expect(within(table).queryByText("cho.duyet")).not.toBeInTheDocument();
+      expect(within(within(table).getByText("quen.mk").closest("tr")!).getByText("Yêu cầu đặt lại")).toBeInTheDocument();
+      await waitFor(() => expect(lastStore.getState().app.pendingUsers).toBe(2));
+    });
+
+    it("has no pending block when nothing waits", async () => {
+      setup();
+      await screen.findByText("boss");
+      expect(screen.queryByRole("region", { name: "Chờ xử lý" })).not.toBeInTheDocument();
+    });
+
+    it("approves with PATCH {status: active}", async () => {
+      const calls = setup(undefined, false, queue);
+      const box = await screen.findByRole("region", { name: "Chờ xử lý" });
+      fireEvent.click(within(box).getByRole("button", { name: "Duyệt" }));
+      await waitFor(() => expect(writes(calls)).toEqual([{ url: "/api/users/u4", method: "PATCH", body: { status: "active" } }]));
+    });
+
+    it("asks before rejecting and then sends DELETE", async () => {
+      const calls = setup(undefined, false, queue);
+      const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+      const box = await screen.findByRole("region", { name: "Chờ xử lý" });
+      fireEvent.click(within(box).getByRole("button", { name: "Từ chối" }));
+      expect(writes(calls)).toEqual([]);
+      fireEvent.click(within(box).getByRole("button", { name: "Từ chối" }));
+      await waitFor(() => expect(writes(calls)).toEqual([{ url: "/api/users/u4", method: "DELETE", body: undefined }]));
+      expect(confirm).toHaveBeenCalledTimes(2);
+    });
+
+    it("opens the row's password field from Đặt mật khẩu mới", async () => {
+      setup(undefined, false, queue);
+      const box = await screen.findByRole("region", { name: "Chờ xử lý" });
+      fireEvent.click(within(box).getByRole("button", { name: "Đặt mật khẩu mới" }));
+      expect(screen.getByLabelText("Mật khẩu mới của quen.mk")).toBeInTheDocument();
+    });
   });
 });

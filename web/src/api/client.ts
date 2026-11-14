@@ -1,4 +1,4 @@
-import type { ApplyProposalsBody, CatalogUploadResult, ChartEditResponse, HealthResponse, AuthMe, KnowledgeItem, NotesBody, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ReportSaveBody, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, SqlExplanation, StartersResponse, UserCreateBody, UserRow, UserUpdateBody, WorkspaceSchema, WorkspaceSummary } from "./types";
+import type { ApplyProposalsBody, CatalogUploadResult, ChartEditResponse, HealthResponse, AuthMe, KnowledgeItem, NotesBody, RegisterResult, ResetRequestResult, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ReportSaveBody, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, SqlExplanation, StartersResponse, UserCreateBody, UserRow, UserUpdateBody, WorkspaceSchema, WorkspaceSummary } from "./types";
 import type { ChartEncoding } from "../chart/chartTypes";
 
 export class ApiError extends Error {
@@ -8,7 +8,7 @@ export class ApiError extends Error {
 let onUnauthorized: (() => void) | null = null;
 export function setUnauthorizedHandler(handler: (() => void) | null): void { onUnauthorized = handler; }
 // The login screen handles these two itself, so a 401 there must not read as an expired session.
-const AUTH_SELF_HANDLED = new Set(["/api/auth/login", "/api/auth/me"]);
+const AUTH_SELF_HANDLED = new Set(["/api/auth/login", "/api/auth/me", "/api/auth/register", "/api/auth/reset-request"]);
 
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, init);
@@ -30,6 +30,12 @@ export const api = {
   me: () => request<AuthMe>("/api/auth/me"),
   login: (username: string, password: string) => request<AuthMe>("/api/auth/login", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }),
+  }),
+  register: (username: string, password: string) => request<RegisterResult>("/api/auth/register", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }),
+  }),
+  resetRequest: (username: string) => request<ResetRequestResult>("/api/auth/reset-request", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username }),
   }),
   logout: () => request<void>("/api/auth/logout", { method: "POST" }),
   users: () => request<UserRow[]>("/api/users"),
