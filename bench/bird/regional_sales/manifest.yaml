@@ -1,0 +1,101 @@
+dataset:
+  name: BIRD regional_sales
+  source: Người dùng tải lên
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "BIRD regional_sales" gồm 6 bảng: customers,
+    products, regions, sales_orders, sales_team, store_locations'
+conventions_vi: []
+tables:
+  customers:
+    description_vi: Dữ liệu tải lên từ file "Customers.csv"
+    primary_key:
+    - customer_id
+    columns:
+      customer_id: Cột "CustomerID"
+      customer_names: Cột "Customer Names"
+  products:
+    description_vi: Dữ liệu tải lên từ file "Products.csv"
+    primary_key:
+    - product_id
+    columns:
+      product_id: Cột "ProductID"
+      product_name: Cột "Product Name"
+  regions:
+    description_vi: Dữ liệu tải lên từ file "Regions.csv"
+    primary_key:
+    - state_code
+    columns:
+      state_code: Cột "StateCode"
+      state: Cột "State"
+      region: Cột "Region"
+  sales_orders:
+    description_vi: Dữ liệu tải lên từ file "Sales Orders.csv"
+    primary_key:
+    - order_number
+    columns:
+      order_number: Cột "OrderNumber"
+      sales_channel: Cột "Sales Channel"
+      warehouse_code: Cột "WarehouseCode"
+      procured_date: Cột "ProcuredDate"
+      order_date: Cột "OrderDate"
+      ship_date: Cột "ShipDate"
+      delivery_date: Cột "DeliveryDate"
+      currency_code: Cột "CurrencyCode"
+      sales_team_id: Cột "_SalesTeamID"
+      customer_id: Cột "_CustomerID"
+      store_id: Cột "_StoreID"
+      product_id: Cột "_ProductID"
+      order_quantity: Cột "Order Quantity"
+      discount_applied: Cột "Discount Applied"
+      unit_price: Cột "Unit Price"
+      unit_cost: Cột "Unit Cost"
+  sales_team:
+    description_vi: Dữ liệu tải lên từ file "Sales Team.csv"
+    primary_key:
+    - sales_team_id
+    columns:
+      sales_team_id: Cột "SalesTeamID"
+      sales_team: Cột "Sales Team"
+      region: Cột "Region"
+  store_locations:
+    description_vi: Dữ liệu tải lên từ file "Store Locations.csv"
+    primary_key:
+    - store_id
+    columns:
+      store_id: Cột "StoreID"
+      city_name: Cột "City Name"
+      county: Cột "County"
+      state_code: Cột "StateCode"
+      state: Cột "State"
+      type: Cột "Type"
+      latitude: Cột "Latitude"
+      longitude: Cột "Longitude"
+      area_code: Cột "AreaCode"
+      population: Cột "Population"
+      household_income: Cột "Household Income"
+      median_income: Cột "Median Income"
+      land_area: Cột "Land Area"
+      water_area: Cột "Water Area"
+      time_zone: Cột "Time Zone"
+foreign_keys:
+- table: sales_orders
+  column: customer_id
+  ref_table: customers
+  ref_column: customer_id
+- table: sales_orders
+  column: product_id
+  ref_table: products
+  ref_column: product_id
+- table: sales_orders
+  column: sales_team_id
+  ref_table: sales_team
+  ref_column: sales_team_id
+- table: sales_orders
+  column: store_id
+  ref_table: store_locations
+  ref_column: store_id
+- table: store_locations
+  column: state_code
+  ref_table: regions
+  ref_column: state_code

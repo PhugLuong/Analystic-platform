@@ -1,0 +1,250 @@
+# Bộ câu hỏi BIRD (train, CC BY-SA 4.0) Việt hóa cho CSDL regional_sales, task T03b. CHỈ dùng làm test.
+# SQL chuẩn viết lại trên tên cột đã chuẩn hóa của đường tải lên; câu gốc sai đã sửa (xem SOURCES.md).
+version: 1
+cases:
+- id: rs01
+  question: Thu nhập trung vị (median income) trung bình của các cửa hàng loại City là bao nhiêu?
+  group: single_table
+  split: test
+  source: bird-train/regional_sales/2
+  gold_sql: 'SELECT AVG(median_income) FROM store_locations WHERE type = ''City''
+
+    '
+- id: rs02
+  question: Có bao nhiêu bang thuộc khu vực Midwest?
+  group: single_table
+  split: test
+  source: bird-train/regional_sales/34
+  gold_sql: 'SELECT COUNT(*) FROM regions WHERE region = ''Midwest''
+
+    '
+- id: rs03
+  question: Ở bang California có bao nhiêu cửa hàng loại CDP?
+  group: single_table
+  split: test
+  source: bird-train/regional_sales/51
+  gold_sql: 'SELECT COUNT(*) FROM store_locations WHERE state = ''California'' AND type = ''CDP''
+
+    '
+- id: rs04
+  question: Số đơn hàng xuất từ kho WARE-MKL1006 nhiều hơn số đơn hàng xuất từ kho WARE-NBV1002 bao nhiêu đơn?
+  group: single_table
+  split: test
+  source: bird-train/regional_sales/86
+  gold_sql: 'SELECT COUNT(*) FILTER (WHERE warehouse_code = ''WARE-MKL1006'') - COUNT(*) FILTER (WHERE warehouse_code = ''WARE-NBV1002'') FROM sales_orders
+
+    '
+- id: rs05
+  question: Đơn hàng SO - 000137 do đội bán hàng nào phụ trách, và đội đó thuộc khu vực nào?
+  group: multi_table
+  split: test
+  source: bird-train/regional_sales/3
+  gold_sql: 'SELECT t.sales_team, t.region FROM sales_orders s JOIN sales_team t ON t.sales_team_id = s.sales_team_id WHERE s.order_number = ''SO - 000137''
+
+    '
+- id: rs06
+  question: Lợi nhuận ròng trung bình mỗi đơn của sản phẩm Bakeware là bao nhiêu? (Lợi nhuận ròng của một đơn là đơn giá trừ giá vốn.)
+  group: multi_table
+  split: test
+  source: bird-train/regional_sales/11
+  gold_sql: 'SELECT AVG((CAST(REPLACE(s.unit_price, '','', '''') AS DOUBLE) - CAST(REPLACE(s.unit_cost, '','', '''') AS DOUBLE))) FROM sales_orders s JOIN products p ON p.product_id = s.product_id WHERE
+    p.product_name = ''Bakeware''
+
+    '
+- id: rs07
+  question: Trong các đơn của khách hàng Medline, bao nhiêu phần trăm đơn được bán qua kênh In-Store?
+  group: multi_table
+  split: test
+  source: bird-train/regional_sales/22
+  gold_sql: 'SELECT AVG(CASE WHEN s.sales_channel = ''In-Store'' THEN 100.0 ELSE 0 END) FROM sales_orders s JOIN customers c ON c.customer_id = s.customer_id WHERE TRIM(c.customer_names) = ''Medline''
+
+    '
+- id: rs08
+  question: Đội bán hàng Carlos Miller phụ trách bao nhiêu phần trăm tổng số đơn hàng?
+  group: multi_table
+  split: test
+  source: bird-train/regional_sales/26
+  gold_sql: 'SELECT AVG(CASE WHEN t.sales_team = ''Carlos Miller'' THEN 100.0 ELSE 0 END) FROM sales_orders s JOIN sales_team t ON t.sales_team_id = s.sales_team_id
+
+    '
+- id: rs09
+  question: 'So sánh số đơn hàng của hai sản phẩm Platters và Serveware: mỗi sản phẩm có bao nhiêu đơn?'
+  group: multi_table
+  split: test
+  source: bird-train/regional_sales/27
+  gold_sql: 'SELECT COUNT(*) FILTER (WHERE p.product_name = ''Platters''), COUNT(*) FILTER (WHERE p.product_name = ''Serveware'') FROM sales_orders s JOIN products p ON p.product_id = s.product_id
+
+    '
+- id: rs10
+  question: Lợi nhuận ròng trung bình mỗi đơn của sản phẩm Phones bán qua kênh Distributor là bao nhiêu? (Lợi nhuận ròng của một đơn là đơn giá trừ giá vốn.)
+  group: multi_table
+  split: test
+  source: bird-train/regional_sales/39
+  gold_sql: 'SELECT AVG((CAST(REPLACE(s.unit_price, '','', '''') AS DOUBLE) - CAST(REPLACE(s.unit_cost, '','', '''') AS DOUBLE))) FROM sales_orders s JOIN products p ON p.product_id = s.product_id WHERE
+    p.product_name = ''Phones'' AND s.sales_channel = ''Distributor''
+
+    '
+- id: rs11
+  question: Khách hàng Medsep Group đã đặt bao nhiêu đơn hàng?
+  group: multi_table
+  split: test
+  source: bird-train/regional_sales/43
+  gold_sql: 'SELECT COUNT(*) FROM sales_orders s JOIN customers c ON c.customer_id = s.customer_id WHERE c.customer_names = ''Medsep Group''
+
+    '
+- id: rs12
+  question: Đội bán hàng Adam Hernandez đã bán được tổng cộng bao nhiêu sản phẩm (cộng số lượng đặt của các đơn)?
+  group: multi_table
+  split: test
+  source: bird-train/regional_sales/75
+  gold_sql: 'SELECT SUM(s.order_quantity) FROM sales_orders s JOIN sales_team t ON t.sales_team_id = s.sales_team_id WHERE t.sales_team = ''Adam Hernandez''
+
+    '
+- id: rs13
+  question: Trong các đơn của khách hàng Pacific Ltd, có bao nhiêu đơn được giảm giá 5%?
+  group: multi_table
+  split: test
+  source: bird-train/regional_sales/47
+  gold_sql: 'SELECT COUNT(*) FROM sales_orders s JOIN customers c ON c.customer_id = s.customer_id WHERE c.customer_names = ''Pacific Ltd'' AND s.discount_applied = 0.05
+
+    '
+- id: rs14
+  question: Trong các đơn của đội bán hàng Stephen Payne, bao nhiêu phần trăm đơn có lợi nhuận ròng trên 1000? (Lợi nhuận ròng của một đơn là đơn giá trừ giá vốn.)
+  group: multi_table
+  split: test
+  source: bird-train/regional_sales/68
+  gold_sql: 'SELECT AVG(CASE WHEN (CAST(REPLACE(s.unit_price, '','', '''') AS DOUBLE) - CAST(REPLACE(s.unit_cost, '','', '''') AS DOUBLE)) > 1000 THEN 100.0 ELSE 0 END) FROM sales_orders s JOIN sales_team
+    t ON t.sales_team_id = s.sales_team_id WHERE t.sales_team = ''Stephen Payne''
+
+    '
+- id: rs15
+  question: Trong các đội bán hàng thuộc khu vực South, những đội có mã từ 1 đến 9 đã nhận tổng cộng bao nhiêu đơn hàng?
+  group: multi_table
+  split: test
+  source: bird-train/regional_sales/29
+  gold_sql: 'SELECT COUNT(*) FROM sales_orders s JOIN sales_team t ON t.sales_team_id = s.sales_team_id WHERE t.region = ''South'' AND t.sales_team_id BETWEEN 1 AND 9
+
+    '
+- id: rs16
+  question: Có bao nhiêu đơn hàng được xuất từ các cửa hàng ở thành phố Daly City?
+  group: multi_table
+  split: test
+  source: bird-train/regional_sales/76
+  gold_sql: 'SELECT COUNT(*) FROM sales_orders s JOIN store_locations l ON l.store_id = s.store_id WHERE l.city_name = ''Daly City''
+
+    '
+- id: rs17
+  question: Khu vực nào có nhiều đội bán hàng nhất?
+  group: aggregate_rank
+  split: test
+  source: bird-train/regional_sales/0
+  gold_sql: 'SELECT region FROM sales_team GROUP BY region ORDER BY COUNT(*) DESC LIMIT 1
+
+    '
+- id: rs18
+  question: Thành phố đông dân nhất trong các cửa hàng ở bang Florida là thành phố nào, và thu nhập trung vị ở đó là bao nhiêu?
+  group: aggregate_rank
+  split: test
+  source: bird-train/regional_sales/18
+  gold_sql: 'SELECT city_name, median_income FROM store_locations WHERE state = ''Florida'' ORDER BY population DESC LIMIT 1
+
+    '
+- id: rs19
+  question: Thành phố nào có dân số lớn nhất trong các cửa hàng?
+  group: aggregate_rank
+  split: test
+  source: bird-train/regional_sales/50
+  gold_sql: 'SELECT city_name FROM store_locations ORDER BY population DESC LIMIT 1
+
+    '
+- id: rs20
+  question: Trong các sản phẩm bán tại các cửa hàng ở Maricopa County, sản phẩm nào có tổng số lượng bán ra thấp nhất?
+  group: aggregate_rank
+  split: test
+  source: bird-train/regional_sales/81
+  gold_sql: 'SELECT p.product_name FROM sales_orders s JOIN products p ON p.product_id = s.product_id JOIN store_locations l ON l.store_id = s.store_id WHERE l.county = ''Maricopa County'' GROUP BY p.product_name
+    ORDER BY SUM(s.order_quantity), p.product_name LIMIT 1
+
+    '
+- id: rs21
+  question: Sản phẩm nào mang lại tổng lợi nhuận ròng cao nhất? (Lợi nhuận ròng của một đơn là đơn giá trừ giá vốn.)
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT p.product_name FROM sales_orders s JOIN products p ON p.product_id = s.product_id GROUP BY p.product_name ORDER BY SUM((CAST(REPLACE(s.unit_price, '','', '''') AS DOUBLE) - CAST(REPLACE(s.unit_cost,
+    '','', '''') AS DOUBLE))) DESC LIMIT 1
+
+    '
+- id: rs22
+  question: Doanh thu theo từng kênh bán hàng, xếp từ cao xuống thấp. (Doanh thu của một đơn là đơn giá nhân số lượng nhân (1 trừ mức giảm giá).)
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT s.sales_channel, SUM(CAST(REPLACE(s.unit_price, '','', '''') AS DOUBLE) * s.order_quantity * (1 - s.discount_applied)) AS doanh_thu FROM sales_orders s GROUP BY s.sales_channel ORDER
+    BY doanh_thu DESC
+
+    '
+- id: rs23
+  question: 5 khách hàng có tổng số lượng đặt hàng lớn nhất là ai?
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT c.customer_names, SUM(s.order_quantity) AS so_luong FROM sales_orders s JOIN customers c ON c.customer_id = s.customer_id GROUP BY c.customer_names ORDER BY so_luong DESC LIMIT 5
+
+    '
+- id: rs24
+  question: Số đơn hàng theo từng khu vực (Region) của bang nơi đặt cửa hàng, xếp từ nhiều xuống ít.
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT r.region, COUNT(*) AS so_don FROM sales_orders s JOIN store_locations l ON l.store_id = s.store_id JOIN regions r ON r.state_code = l.state_code GROUP BY r.region ORDER BY so_don DESC
+
+    '
+- id: rs25
+  question: Trong tháng 12 năm 2018 có bao nhiêu đơn hàng sản phẩm Baseball?
+  group: time_window
+  split: test
+  source: bird-train/regional_sales/83
+  gold_sql: 'SELECT COUNT(*) FROM sales_orders s JOIN products p ON p.product_id = s.product_id WHERE p.product_name = ''Baseball'' AND year(s.order_date) = 2018 AND month(s.order_date) = 12
+
+    '
+- id: rs26
+  question: Trung bình mỗi tháng của năm 2018 bán được bao nhiêu sản phẩm Ornaments? (Lấy tổng số lượng đặt của năm 2018 chia cho 12.)
+  group: time_window
+  split: test
+  source: bird-train/regional_sales/84
+  gold_sql: 'SELECT SUM(s.order_quantity) / 12.0 FROM sales_orders s JOIN products p ON p.product_id = s.product_id WHERE p.product_name = ''Ornaments'' AND year(s.order_date) = 2018
+
+    '
+- id: rs27
+  question: Trong năm 2018, các đơn hàng từ cửa hàng ở Orange County chiếm bao nhiêu phần trăm tổng số đơn của năm đó?
+  group: time_window
+  split: test
+  source: bird-train/regional_sales/58
+  gold_sql: 'SELECT AVG(CASE WHEN l.county = ''Orange County'' THEN 100.0 ELSE 0 END) FROM sales_orders s JOIN store_locations l ON l.store_id = s.store_id WHERE year(s.order_date) = 2018
+
+    '
+- id: rs28
+  question: Trong năm 2019, đội bán hàng nào có ít đơn hàng nhất?
+  group: time_window
+  split: test
+  source: bird-train/regional_sales/56
+  gold_sql: 'SELECT t.sales_team FROM sales_orders s JOIN sales_team t ON t.sales_team_id = s.sales_team_id WHERE year(s.order_date) = 2019 GROUP BY t.sales_team ORDER BY COUNT(*), t.sales_team LIMIT 1
+
+    '
+- id: rs29
+  question: Tỷ lệ phần trăm đơn hàng bán qua kênh Online của từng năm đặt hàng.
+  group: time_window
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT year(s.order_date) AS nam, AVG(CASE WHEN s.sales_channel = ''Online'' THEN 100.0 ELSE 0 END) AS ty_le FROM sales_orders s GROUP BY nam ORDER BY nam
+
+    '
+- id: rs30
+  question: Số đơn hàng và tổng số lượng đặt theo từng năm đặt hàng.
+  group: time_window
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT year(s.order_date) AS nam, COUNT(*) AS so_don, SUM(s.order_quantity) AS so_luong FROM sales_orders s GROUP BY nam ORDER BY nam
+
+    '

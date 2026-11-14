@@ -47,3 +47,18 @@ Dữ liệu Olist: Kaggle `olistbr/brazilian-ecommerce`, giấy phép CC BY-NC-S
 | out_of_scope | 5 | 7 |
 
 `cases.sample.yaml` (8 câu s01–s08) chỉ để kiểm thông đường ống, không thuộc bộ đo.
+
+## 5. Bộ giữ kín T30 (`cases_holdout.yaml`)
+**Vì sao có.** Mọi bộ đo ở trên đã được dùng để chỉnh hệ thống: cả tập test của `cases.yaml` đã gián tiếp dùng để chỉnh từ khóa của bước kiểm SQL (T29b). Cần một bộ mới, soạn độc lập, để xem con số độ chính xác thật. Bộ này gồm 40 câu `ho01`–`ho40` (đơn bảng 8, nhiều bảng 12, theo thời gian 8, xếp hạng 8, ngoài phạm vi 4), tất cả `split: test`, `source: holdout-1411:<chủ đề>`.
+
+**Cách soạn (14/11/2026).**
+- Chỉ dựa vào lược đồ và 16 quy ước trong `manifest.yaml` cùng định nghĩa chỉ số trong `src/viqa/knowledge/builtin/`. Người soạn không xem kết quả đo, câu sai hay phân tích lỗi nào, và không đọc SQL vàng của `cases.yaml`.
+- Chỉ đọc trường `question` của `cases.yaml` để tránh trùng chủ đề; chủ đề, ngưỡng và cách chia nhóm đều mới (ví dụ so sánh quý với quý, tỷ lệ cuối tuần, người bán bán cho nhiều bang, danh mục có phí vận chuyển/tiền hàng cao nhất).
+- Giữ các nguyên tắc ở mục 2: đáp án duy nhất, từ đời thường ("bán chạy", "khách ruột", "ế") luôn được định nghĩa ngay trong câu, câu nêu ngưỡng ("trên 3", "từ 100", "ít nhất 500"), câu so sánh hai kỳ, câu tỷ lệ phần trăm.
+- `build_holdout.py` chạy mọi `gold_sql` trên `data/olist.duckdb`; không chấp nhận kết quả rỗng, NULL, hay 0 ở câu một dòng; với câu top N thì kiểm giá trị thứ N khác giá trị thứ N+1 (không hòa ở ranh giới). `python -m viqa.bench check-gold --cases bench/retail/cases_holdout.yaml …` báo 0 vấn đề.
+
+**Quy tắc đóng băng.**
+1. Không sửa `question`, `gold_sql` hay `group` của bộ này sau khi đã chạy đo lần đầu. Nếu phát hiện SQL vàng sai thì ghi vào báo cáo và loại câu khỏi mẫu số, không thay bằng câu khác.
+2. Chỉ xem số tổng (EA toàn bộ và theo nhóm). Không đọc từng câu sai, không dùng để chọn few-shot, chỉnh prompt, tri thức hay từ khóa.
+3. Muốn kiểm tra thêm thì soạn một bộ giữ kín mới, không mở lại bộ này.
+4. Chạy phải thêm `--allow-test`; chỉ chạy cho báo cáo cuối hoặc mốc phát hành.
