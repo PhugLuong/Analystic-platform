@@ -7,7 +7,7 @@ from typing import Any
 
 import duckdb
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_serializer, model_validator
 
 
 class ManifestError(ValueError):
@@ -49,6 +49,16 @@ class _ForeignKey(_StrictModel):
     column: str
     ref_table: str
     ref_column: str
+    columns: list[str] = Field(default_factory=list)
+    ref_columns: list[str] = Field(default_factory=list)
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_composite(self, handler: Any) -> dict[str, Any]:
+        data = handler(self)
+        for key in ("columns", "ref_columns"):
+            if not data.get(key):
+                data.pop(key, None)
+        return data
 
 
 class _Manifest(_StrictModel):
@@ -68,6 +78,14 @@ class _Manifest(_StrictModel):
                 raise ValueError(f"Khóa ngoại nhắc cột chưa khai báo: {foreign_key.table}.{foreign_key.column}")
             if foreign_key.ref_column not in self.tables[foreign_key.ref_table].columns:
                 raise ValueError(f"Khóa ngoại nhắc cột chưa khai báo: {foreign_key.ref_table}.{foreign_key.ref_column}")
+            if len(foreign_key.columns) != len(foreign_key.ref_columns):
+                raise ValueError(f"Khóa ngoại ghép lệch số cột: {foreign_key.table} -> {foreign_key.ref_table}")
+            for column in foreign_key.columns:
+                if column not in self.tables[foreign_key.table].columns:
+                    raise ValueError(f"Khóa ngoại nhắc cột chưa khai báo: {foreign_key.table}.{column}")
+            for column in foreign_key.ref_columns:
+                if column not in self.tables[foreign_key.ref_table].columns:
+                    raise ValueError(f"Khóa ngoại nhắc cột chưa khai báo: {foreign_key.ref_table}.{column}")
         return self
 
 

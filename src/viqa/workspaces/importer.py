@@ -285,6 +285,8 @@ def _column_types(con: duckdb.DuckDBPyConnection, table: str) -> dict[str, str]:
 # First-column key names: `_id`, `_ma`, `_code`, and since T15d also `_number`/`_no`/`_num`/`_key`
 # (order_number, customer_no…: found with the BIRD car_retails import, T03b).
 _KEY_SUFFIX = re.compile(r"(_id|_ma|_code|_number|_no|_num|_key)$")
+_PAIR_MAX_DISTINCT = 50  # T29a: second column of a composite key may be categorical up to this many values
+_PAIR_MAX_TRIES = 20
 
 
 def _primary_keys(con: duckdb.DuckDBPyConnection, tables: dict[str, Any], only: set[str] | None = None) -> None:
@@ -304,15 +306,80 @@ def _primary_keys(con: duckdb.DuckDBPyConnection, tables: dict[str, Any], only: 
             )
         ]
         metadata["primary_key"] = []
+        row_count = con.execute(f"SELECT COUNT(*) FROM {_quote(table)}").fetchone()[0]
         for column in candidates:
             total, distinct_count = con.execute(
                 f"SELECT COUNT(*), COUNT(DISTINCT {_quote(column)}) FROM {_quote(table)} "
                 f"WHERE {_quote(column)} IS NOT NULL"
             ).fetchone()
-            row_count = con.execute(f"SELECT COUNT(*) FROM {_quote(table)}").fetchone()[0]
             if total == row_count and distinct_count == row_count:
                 metadata["primary_key"] = [column]
                 break
+        if not metadata["primary_key"] and row_count:
+            metadata["primary_key"] = _composite_key(con, table, columns, row_count, _other_tables(con, tables, table))
+
+
+def _other_tables(con: duckdb.DuckDBPyConnection, tables: dict[str, Any], table: str) -> dict[str, dict[str, str]]:
+    """Column -> type family of every other table (used to prefer pairs that recur elsewhere, T29a round 2)."""
+    return {
+        other: {name: _type_family(dtype) for name, dtype in _column_types(con, other).items()}
+        for other in tables if other != table
+    }
+
+
+def _is_key_like(column: str) -> bool:
+    return column in {"id", "ma"} or column.startswith("ma_") or _KEY_SUFFIX.search(column) is not None
+
+
+def _composite_key(
+    con: duckdb.DuckDBPyConnection, table: str, columns: list[str], row_count: int,
+    others: dict[str, dict[str, str]],
+) -> list[str]:
+    """Valid (key-like column, key-like or low-cardinality column) pair, T29a; [] when none.
+
+    Prefers the first valid pair whose two columns also appear together (same type family) in another table,
+    since that is what foreign keys can use; otherwise the first valid pair.
+    """
+    categorical: dict[str, bool] = {}
+
+    def second_ok(column: str) -> bool:
+        if _is_key_like(column):
+            return True
+        if column not in categorical:
+            nulls, distinct_count = con.execute(
+                f"SELECT COUNT(*) FILTER (WHERE {_quote(column)} IS NULL), COUNT(DISTINCT {_quote(column)}) "
+                f"FROM {_quote(table)}"
+            ).fetchone()
+            categorical[column] = nulls == 0 and distinct_count <= _PAIR_MAX_DISTINCT
+        return categorical[column]
+
+    seen: set[frozenset[str]] = set()
+    tried = 0
+    valid: list[list[str]] = []
+    own_types = {name: _type_family(dtype) for name, dtype in _column_types(con, table).items()}
+    for first in columns:
+        if not _is_key_like(first):
+            continue
+        for second in columns:
+            if second == first or frozenset((first, second)) in seen or not second_ok(second):
+                continue
+            seen.add(frozenset((first, second)))
+            if tried >= _PAIR_MAX_TRIES:
+                break
+            tried += 1
+            a, b = _quote(first), _quote(second)
+            complete, distinct_count = con.execute(
+                f"SELECT COUNT(*) FILTER (WHERE {a} IS NOT NULL AND {b} IS NOT NULL), COUNT(DISTINCT ({a}, {b})) "
+                f"FROM {_quote(table)}"
+            ).fetchone()
+            if complete == row_count and distinct_count == row_count:
+                valid.append([first, second] if columns.index(first) < columns.index(second) else [second, first])
+        if tried >= _PAIR_MAX_TRIES:
+            break
+    for pair in valid:
+        if any(all(other.get(name, "") == own_types[name] for name in pair) for other in others.values()):
+            return pair
+    return valid[0] if valid else []
 
 
 def _type_family(dtype: str) -> str:
@@ -324,11 +391,38 @@ def _type_family(dtype: str) -> str:
     return upper
 
 
-def infer_foreign_keys(con: duckdb.DuckDBPyConnection, tables: dict[str, Any]) -> list[dict[str, str]]:
+def _composite_foreign_keys(
+    con: duckdb.DuckDBPyConnection, tables: dict[str, Any], types: dict[str, dict[str, str]], parent: str,
+    primary: list[str],
+) -> list[dict[str, Any]]:
+    first, second = primary
+    found: list[dict[str, Any]] = []
+    for child, child_meta in tables.items():
+        if child == parent or first not in child_meta["columns"] or second not in child_meta["columns"]:
+            continue
+        if any(_type_family(types[child][name]) != _type_family(types[parent][name]) for name in primary):
+            continue
+        a, b = _quote(first), _quote(second)
+        total, matched = con.execute(
+            f"SELECT COUNT(*), COUNT(*) FILTER (WHERE p.{a} IS NOT NULL) "
+            f"FROM {_quote(child)} c LEFT JOIN {_quote(parent)} p ON c.{a} = p.{a} AND c.{b} = p.{b} "
+            f"WHERE c.{a} IS NOT NULL AND c.{b} IS NOT NULL"
+        ).fetchone()
+        if total and matched == total:
+            found.append({
+                "table": child, "column": first, "ref_table": parent, "ref_column": first,
+                "columns": list(primary), "ref_columns": list(primary),
+            })
+    return found
+
+
+def infer_foreign_keys(con: duckdb.DuckDBPyConnection, tables: dict[str, Any]) -> list[dict[str, Any]]:
     types = {table: _column_types(con, table) for table in tables}
-    foreign_keys: list[dict[str, str]] = []
+    foreign_keys: list[dict[str, Any]] = []
     for parent, parent_meta in tables.items():
         primary = parent_meta.get("primary_key", [])
+        if len(primary) == 2:
+            foreign_keys.extend(_composite_foreign_keys(con, tables, types, parent, primary))
         if len(primary) != 1:
             continue
         key = primary[0]
@@ -378,6 +472,50 @@ def _write_yaml(path: Path, value: dict[str, Any]) -> None:
 
 def _write_json(path: Path, value: dict[str, Any]) -> None:
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _key_summary(manifest: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "primary_keys": {name: list(meta.get("primary_key", [])) for name, meta in manifest["tables"].items()},
+        "foreign_keys": [
+            f"{fk['table']}.({', '.join(fk.get('columns') or [fk['column']])}) -> "
+            f"{fk['ref_table']}.({', '.join(fk.get('ref_columns') or [fk['ref_column']])})"
+            for fk in manifest["foreign_keys"]
+        ],
+    }
+
+
+def refresh_keys(directory: Path) -> dict[str, Any]:
+    """Recompute primary and foreign keys of an existing workspace (T29a); descriptions stay untouched.
+
+    Only upload workspaces (a workspace.json of origin "upload") are written; samples are read-only.
+    """
+    manifest = load_manifest(directory / "manifest.yaml")
+    before = _key_summary(manifest)
+    metadata_path = directory / "workspace.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8")) if metadata_path.is_file() else None
+    con = duckdb.connect(str(directory / "data.duckdb"), read_only=True)
+    try:
+        _primary_keys(con, manifest["tables"])
+        manifest["foreign_keys"] = infer_foreign_keys(con, manifest["tables"])
+    finally:
+        con.close()
+    after = _key_summary(manifest)
+    changed = {
+        "primary_keys": {
+            name: {"before": before["primary_keys"].get(name), "after": keys}
+            for name, keys in after["primary_keys"].items() if before["primary_keys"].get(name) != keys
+        },
+        "foreign_keys_added": [fk for fk in after["foreign_keys"] if fk not in before["foreign_keys"]],
+        "foreign_keys_removed": [fk for fk in before["foreign_keys"] if fk not in after["foreign_keys"]],
+    }
+    written = metadata is not None and metadata.get("origin") == "upload"
+    if written:
+        _write_yaml(directory / "manifest.yaml", manifest)
+        metadata["foreign_keys"] = manifest["foreign_keys"]
+        _write_json(metadata_path, metadata)
+        validate_workspace(directory)
+    return {"written": written, "before": before, "after": after, "changed": changed}
 
 
 def validate_workspace(directory: Path) -> None:
