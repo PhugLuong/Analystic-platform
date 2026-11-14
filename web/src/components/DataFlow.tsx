@@ -8,7 +8,7 @@ import { initialEncoding } from "../chart/initialEncoding";
 import { thumbnailCache } from "../chart/thumbnailCache";
 import { Plus, Table2, Trash2 } from "lucide-react";
 
-const statusText = { blocked: "Bị chặn", error: "Lỗi", empty: "Rỗng", out_of_scope: "Ngoài phạm vi", ok: "" };
+const statusText = { blocked: "Bị chặn", error: "Lỗi", empty: "Rỗng", out_of_scope: "Ngoài phạm vi", clarify: "Cần làm rõ", ok: "" };
 
 function treeRows(results: import("../api/types").ResultRecord[]) {
   const ids = new Set(results.map((result) => result.id));
@@ -54,7 +54,7 @@ export function DataFlow({ wid, onSchemaReload, onSource, onResult }: { wid?: st
         <button type="button" onClick={() => { dispatch(viewResult(result.id)); onResult(result.id); }}
           className={view.kind === "result" && view.id === result.id ? "result-card active" : `result-card ${result.status}`}>
           <strong>{result.id}</strong>
-          {!(["out_of_scope", "blocked", "error"] as const).includes(result.status as "out_of_scope" | "blocked" | "error") && <span>{result.row_count} dòng × {result.columns.length} cột</span>}
+          {!(["out_of_scope", "blocked", "error", "clarify"] as const).includes(result.status as "out_of_scope" | "blocked" | "error" | "clarify") && <span>{result.row_count} dòng × {result.columns.length} cột</span>}
           {result.status !== "ok" && <em>{statusText[result.status]}</em>}
           {result.status === "ok" && encodingFor(result).chartKind === "kpi" && <span className="mini-kpi">{displayValue(result.rows?.[0]?.[result.columns.findIndex((column) => column.name === encodingFor(result).channels.y?.field)], "num").text}</span>}
           {result.status === "ok" && !["kpi", "table"].includes(encodingFor(result).chartKind) && (thumbnailCache.get(`${session.sid}/${result.id}`) ? <img className="thumbnail" src={thumbnailCache.get(`${session.sid}/${result.id}`)} alt="" /> : <span className="mini-chart" aria-hidden><i /><i /><i /><i /></span>)}

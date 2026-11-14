@@ -4,6 +4,7 @@ import json
 import os
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -237,7 +238,9 @@ def run_benchmark(
                 attempts[item.id] += 1
                 started = time.perf_counter()
                 try:
-                    answer = Pipeline(catalog, llm_factory(item), settings, knowledge).run(item.question)
+                    # T18c: the benchmark never asks back, whatever VIQA_CLARIFY says
+                    bench_settings = replace(settings, clarify=False)
+                    answer = Pipeline(catalog, llm_factory(item), bench_settings, knowledge).run(item.question)
                     exception_error = None
                     provider_exception = False
                     internal_error = False

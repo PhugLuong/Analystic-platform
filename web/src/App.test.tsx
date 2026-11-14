@@ -95,6 +95,34 @@ describe("App", () => {
     expect((saved[0] as { items: Array<{ kind: string }> }).items[0].kind).toBe("chart");
   });
 
+  it("asks back with choices, opens no tab, and sends the picked choice with no_clarify and no parent_id", async () => {
+    const choices = ["Khách hàng nào có số đơn nhiều nhất?", "Khách hàng nào có doanh thu cao nhất?", "Khách hàng nào mua lại nhiều nhất?"];
+    const clarify: ResultRecord = { ...answer, id: "kq_1", question: "Khách hàng tốt nhất là ai?", status: "clarify", columns: [], rows: [], row_count: 0, sql: null, attempts: [], plan: { in_scope: true, question_type: "clarify", scope_reason: "Bạn muốn xếp theo tiêu chí nào?", intent: "", answer_shape: "other", tables: [], suggestions: choices } };
+    let asks = 0;
+    const fetchMock = mockApi(() => {
+      asks += 1;
+      const record = asks === 1 ? clarify : { ...answer, id: "kq_2" };
+      return new Response(`event: answer
+data: ${JSON.stringify(record)}
+
+event: end
+data: {}
+
+`, { headers: { "Content-Type": "text/event-stream" } });
+    });
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
+    expect((await screen.findAllByText("Bạn muốn xếp theo tiêu chí nào?")).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /^Khách hàng nào/ })).toHaveLength(3);
+    expect(screen.queryByRole("tablist", { name: "Kết quả đang mở" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: choices[1] }));
+    await waitFor(() => expect(asks).toBe(2));
+    const bodies = fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/ask")).map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+    expect(bodies[0]).not.toHaveProperty("no_clarify");
+    expect(bodies[1]).toMatchObject({ question: choices[1], no_clarify: true });
+    expect(bodies[1]).not.toHaveProperty("parent_id");
+  });
+
   it("disables unavailable models", async () => {
     mockApi(); renderApp();
     const option = await screen.findByRole("option", { name: /Offline.*Chưa cấu hình/ });

@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from viqa.contracts import (
     ChartEditOutput,
+    ClarifyPlannerOutput,
     ExplainOutput,
     InsightOutput,
     PlannerOutput,
@@ -63,6 +64,12 @@ WHERE o.order_status = 'delivered'"""
     "Sắp xếp tăng dần theo cột số": ["SELECT * FROM {parent} ORDER BY 2 ASC"],
 }
 REPORT_REQUEST = "Viết báo cáo về đơn hàng"
+CLARIFY_REQUEST = "Khách hàng tốt nhất là ai?"
+CLARIFY_CHOICES = [
+    "Khách hàng nào có số đơn hàng nhiều nhất?",
+    "Tổng doanh thu theo cửa hàng",  # scripted above, so the dev mode shows the whole flow
+    "Khách hàng nào mua lại nhiều lần nhất?",
+]
 REPORT_QUESTIONS = ["Số đơn hàng theo từng tháng năm 2018", "Giá trị trung bình của một đơn hàng đã giao"]
 
 
@@ -82,11 +89,18 @@ class ScriptedLLM:
         content = _normalize(raw_content)
         positions = [(content.rfind(question), question) for question in self._scripts]
         matched = max((item for item in positions if item[0] >= 0), default=(-1, None))[1]
-        if schema is PlannerOutput:
+        if schema is ClarifyPlannerOutput and matched is None and _normalize(CLARIFY_REQUEST) in content:
+            value = ClarifyPlannerOutput(
+                question_type="clarify", scope_reason="Bạn muốn xếp hạng khách hàng tốt nhất theo tiêu chí nào?",
+                intent="", tables=[], metrics=[], dimensions=[], filters=[], answer_shape="other",
+                suggestions=list(CLARIFY_CHOICES),
+            )
+            return cast(T, value), Usage(calls=1)
+        if schema is PlannerOutput or schema is ClarifyPlannerOutput:
             outside = matched == _normalize("Chính sách đổi trả của Olist thế nào")
             describe = matched == _normalize("Mô tả dữ liệu này")
             report = matched is None and _normalize(REPORT_REQUEST) in content
-            value = PlannerOutput(
+            value = schema(
                 question_type="out_of_scope" if outside else "describe" if describe else "report" if report
                 else "analyze",
                 scope_reason="Dữ liệu không có chính sách đổi trả" if outside else "",

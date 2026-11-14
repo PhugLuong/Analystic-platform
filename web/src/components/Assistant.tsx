@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 
 import { api } from "../api/client";
-import type { KnowledgeItem, KnowledgeRef, ResultRecord } from "../api/types";
+import type { AskFn, KnowledgeItem, KnowledgeRef, ResultRecord } from "../api/types";
 import { answerText, pastSteps, type PastStep } from "../chat/steps";
 import { initialEncoding } from "../chart/initialEncoding";
 import { useAddToPage } from "../page/useAddToPage";
@@ -32,7 +32,7 @@ function proseOf(record: ResultRecord): string {
 type Step = PastStep | AskStep;
 type StarterState = { status: "done" | "failed"; questions: string[] };
 type Props = {
-  onAsk: (question: string, parentId?: string) => void;
+  onAsk: AskFn;
   onStop: () => void;
   onRetry: () => void;
   onResult: (id: string) => Promise<ResultRecord | undefined> | ResultRecord | void;
@@ -112,7 +112,8 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
   const shownRefs = refsExpanded ? allRefs : topRefs;
   const shownTables = tablesExpanded ? record.tables_used : record.tables_used.slice(0, MAX_CONTEXT_CHIPS);
   const prose = proseOf(record);
-  const dangerous = record.status !== "ok" && record.status !== "empty";
+  const dangerous = record.status !== "ok" && record.status !== "empty" && record.status !== "clarify";
+  const asking = record.status === "clarify";
   if (record.question_type === "report") {
     const reportSteps = record.report_steps ?? [];
     return <article className={`chat-message report-message${selected ? " selected" : ""}`}>
@@ -134,11 +135,15 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
       <ListChecks size={14} strokeWidth={1.75} aria-hidden />Đã chạy {steps.length} bước<ChevronRight className={open ? "open" : ""} size={14} strokeWidth={1.75} aria-hidden />
     </button>
     {open && <StepList steps={steps} />}
-    <button type="button" className={`answer-text${dangerous ? " error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>
+    {asking ? <p className="insight-prose">{answerText(record)}</p>
+      : <button type="button" className={`answer-text${dangerous ? " error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>}
     {prose && <p className="insight-prose">{prose}</p>}
     <MiniChart record={record} encoding={encoding} selected={selected} onOpen={onOpen} onResult={onResult} />
     {record.next_questions?.length ? <div className="suggestion-chips">
       {record.next_questions.map((text) => <button type="button" key={text} disabled={running} onClick={() => onAsk(text)}>{text}</button>)}
+    </div> : null}
+    {asking && record.plan?.suggestions?.length ? <div className="suggestion-chips">
+      {record.plan.suggestions.map((text) => <button type="button" key={text} disabled={running} onClick={() => onAsk(text, undefined, true)}>{text}</button>)}
     </div> : null}
     {record.status === "out_of_scope" && record.plan?.suggestions?.length ? <div className="suggestion-chips">
       {record.plan.suggestions.map((text) => <button type="button" key={text} disabled={running} onClick={() => onAsk(text)}>{text}</button>)}

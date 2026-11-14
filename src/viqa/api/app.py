@@ -71,6 +71,7 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     model_id: str | None = None
     parent_id: str | None = Field(default=None, pattern=r"^kq_\d+$")
+    no_clarify: bool = False  # T18c: set when the question is the user's pick among clarifying choices
 
 
 MAX_REPORT_CARDS = 12
@@ -369,6 +370,8 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
         status = "blocked"
     elif answer.error:
         status = "error"
+    elif answer.plan is not None and answer.plan.question_type == "clarify":
+        status = "clarify"
     elif answer.plan is not None and not answer.plan.in_scope:
         status = "out_of_scope"
     elif result and result.row_count == 0:
@@ -1353,7 +1356,8 @@ def create_app(
             try:
                 llm = llm_factory(model_id) if llm_factory else LiteLLMClient(registry.settings_for(model_id, current))
                 pipeline = Pipeline(question_catalog, llm, current, knowledge)
-                for event in pipeline.stream_into(answer, follow_up, stop_on_report=follow_up is None):
+                for event in pipeline.stream_into(answer, follow_up, stop_on_report=follow_up is None,
+                                                 allow_clarify=not request.no_clarify):
                     converted = _event_payload(event)
                     if converted is not None:
                         yield _sse(event.type, converted)

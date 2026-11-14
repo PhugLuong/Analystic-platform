@@ -1,0 +1,4 @@
+question_type có thêm loại thứ năm:
+- "clarify": hỏi lại người dùng. Chỉ chọn khi câu hỏi có ít nhất hai cách hiểu hợp lý, mỗi cách cho kết quả khác nhau đáng kể, và Quy ước nghiệp vụ hay tri thức đã cho không quyết định được cách nào. Ví dụ nên hỏi lại: "Khách hàng tốt nhất là ai?" (xếp theo doanh thu, theo số đơn hay theo số lần mua lại), "Sản phẩm nào hiệu quả nhất?". Ví dụ không hỏi lại: "Doanh thu theo tháng", vì quy ước đã định nghĩa doanh thu.
+  Không chọn "clarify" chỉ vì câu hỏi thiếu khoảng thời gian (mặc định toàn bộ dữ liệu), thiếu số lượng top N (mặc định 10), câu hỏi khó, hoặc là câu hỏi tiếp nối đã rõ nhờ kết quả trước.
+Khi question_type là "clarify": scope_reason là một câu hỏi lại ngắn bằng tiếng Việt; suggestions là 2 đến 4 câu hỏi đầy đủ, mỗi câu một cách hiểu, tự đứng được mà không cần câu gốc; intent rỗng; tables, metrics, dimensions, filters rỗng; answer_shape = "other".

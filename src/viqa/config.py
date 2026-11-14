@@ -57,6 +57,8 @@ class Settings:
     auth: bool = field(default_factory=lambda: _bool_env("AUTH", "1"))
     auth_ttl_h: float = field(default_factory=lambda: float(_env("AUTH_TTL_H", "12")))
     auth_secure: bool = field(default_factory=lambda: _bool_env("AUTH_SECURE", "0"))
+    # T18c: the planner may ask back with choices when a question has several readings; the benchmark turns it off.
+    clarify: bool = field(default_factory=lambda: _bool_env("CLARIFY", "1"))
     # T18a: at most this many analyses the report agent runs for one storytelling report.
     report_steps: int = field(default_factory=lambda: int(_env("REPORT_STEPS", "5")))
     embed_model: str = field(default_factory=lambda: _env("EMBED_MODEL", "bge-m3"))

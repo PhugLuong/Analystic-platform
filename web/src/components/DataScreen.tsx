@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "vega";
 import { FileText, Loader2, MessageSquare, NotebookText, PanelLeft, Plus, RotateCcw, Table2, X } from "lucide-react";
 
-import type { ResultRecord, WorkspaceSchema } from "../api/types";
+import type { AskFn, ResultRecord, WorkspaceSchema } from "../api/types";
 import { api } from "../api/client";
 import { buildSpec } from "../chart/buildSpec";
 import { CHART_TYPES } from "../chart/chartTypes";
@@ -26,7 +26,7 @@ type TabState = { tab: Tab; viewKey: string; running: boolean };
 const TAB_LABEL_LENGTH = 28;
 const tabLabel = (question: string) => question.length > TAB_LABEL_LENGTH ? `${question.slice(0, TAB_LABEL_LENGTH)}…` : question;
 
-export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, onSchemaReload, onSource, onResult }: {
+export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, onSchemaReload, onSource, onResult, onAsk }: {
   wid: string;
   workspaceSchema: WorkspaceSchema;
   flowOpen: boolean;
@@ -34,6 +34,7 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
   onSchemaReload: () => void;
   onSource: (name: string) => void;
   onResult: (id: string) => Promise<ResultRecord | undefined> | ResultRecord | void;
+  onAsk?: AskFn;
 }) {
   const dispatch = useAppDispatch();
   const { ask, encodings, openTabs, session, view, workspace } = useAppSelector((state) => state.app);
@@ -62,7 +63,8 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
   const selectedName = view.kind === "source" ? view.table : workspaceSchema.tables[0]?.name;
   const selectedTable = workspaceSchema.tables.find((table) => table.name === selectedName) ?? workspaceSchema.tables[0];
   const selectTable = (name: string) => { dispatch(viewSource(name)); onSource(name); };
-  const newestId = session.results.at(-1)?.id;
+  // A clarifying answer never opens itself as a tab (T18c), so it is not the "newest" result either.
+  const newestId = session.results.filter((record) => record.status !== "clarify").at(-1)?.id;
   // A result view shows its own tab (or nothing once that tab was closed); a source view falls back to the newest open tab.
   const activeId = view.kind === "result" ? (openTabs.includes(view.id) ? view.id : undefined) : openTabs.at(-1) ?? newestId;
   const summary = activeId ? session.results.find((record) => record.id === activeId) : undefined;
@@ -99,7 +101,7 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
             : visibleRecord && (visibleRecord.question_type === "report"
               ? <div className="report-pane"><ReportView key={visibleRecord.id} record={visibleRecord} sid={session.sid} /></div>
               : <AnalysisBlock key={visibleRecord.id} record={visibleRecord} encoding={encodings[visibleRecord.id] ?? initialEncoding(visibleRecord)}
-                requested={requestedResults} onResult={onResult} onSelect={(id) => dispatch(viewResult(id))}
+                requested={requestedResults} onResult={onResult} onSelect={(id) => dispatch(viewResult(id))} onAsk={onAsk}
                 pageReady={pageActions.ready} added={pageActions.added(session.sid, visibleRecord.id)} onAdd={pageActions.add}
                 onEncoding={changeEncoding} />)}
           {!visibleRecord && ask.status !== "running" && <div className="analysis-empty"><NotebookText size={32} strokeWidth={1.75} aria-hidden /><p>Chưa có câu hỏi nào. Đặt câu hỏi ở khung trợ lý bên phải.</p></div>}
@@ -134,7 +136,7 @@ function ResultTabs({ ids, activeId, records, results, encodings, onSelect, onCl
   </div>;
 }
 
-function AnalysisBlock({ record, encoding, requested, pageReady, added, onResult, onSelect, onEncoding, onAdd }: {
+function AnalysisBlock({ record, encoding, requested, pageReady, added, onResult, onSelect, onEncoding, onAdd, onAsk }: {
   record: ResultRecord;
   encoding: ReturnType<typeof defaultEncoding>;
   requested: Set<string>;
@@ -144,6 +146,7 @@ function AnalysisBlock({ record, encoding, requested, pageReady, added, onResult
   pageReady: boolean;
   added: boolean;
   onAdd: (record: ResultRecord, encoding: ReturnType<typeof defaultEncoding>) => Promise<void>;
+  onAsk?: AskFn;
 }) {
   const [customizing, setCustomizing] = useState(false); const [sqlOpen, setSqlOpen] = useState(false);
   const [vegaView, setVegaView] = useState<View | null>(null);
@@ -178,7 +181,7 @@ function AnalysisBlock({ record, encoding, requested, pageReady, added, onResult
       onPng={spec ? () => void png() : undefined} onCsv={() => downloadCsv(record.id, record.columns.map((column) => column.name), rows)} />}
     {loaded
       ? <ResultBody record={record} encoding={encoding} onEncoding={onEncodingChange} showEncoding={customizing} onCloseEncoding={() => setCustomizing(false)}
-        showSql={sqlOpen} onCloseSql={() => setSqlOpen(false)} onOpenParent={onSelect} onView={onView} />
+        showSql={sqlOpen} onCloseSql={() => setSqlOpen(false)} onOpenParent={onSelect} onView={onView} onAsk={onAsk} />
       : loadFailed ? <p className="result-load-error">Không tải được kết quả.<button type="button" onClick={retry}><RotateCcw size={14} strokeWidth={1.75} aria-hidden />Thử lại</button></p>
         : <p className="result-loading"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải kết quả…</p>}
   </article>;

@@ -14,11 +14,12 @@ import { EncodingShelf } from "./EncodingShelf";
 import { KindIcon } from "./KindIcon";
 
 type ResultRecord = import("../api/types").ResultRecord;
+type AskFn = import("../api/types").AskFn;
 const MIN_CHART_HEIGHT = 240;
 const stageLabels: Record<string, string> = { initial: "lần đầu", repair: "tự sửa lỗi" };
 
 /** Body of an analysis result: chart stage, optional right-hand drawers (encoding, SQL) and the data table at the bottom. */
-export function ResultBody({ record, encoding, onEncoding, showEncoding, onCloseEncoding, showSql = false, onCloseSql, onOpenParent, onView }: {
+export function ResultBody({ record, encoding, onEncoding, showEncoding, onCloseEncoding, showSql = false, onCloseSql, onOpenParent, onView, onAsk }: {
   record: ResultRecord;
   encoding: ChartEncoding;
   onEncoding: (value: ChartEncoding) => void;
@@ -28,8 +29,10 @@ export function ResultBody({ record, encoding, onEncoding, showEncoding, onClose
   onCloseSql?: () => void;
   onOpenParent?: (id: string) => void;
   onView: (value: View) => void;
+  onAsk?: AskFn;
 }) {
   const sid = useAppSelector((state) => state.app.session.sid);
+  const running = useAppSelector((state) => state.app.ask.status === "running");
   const [maximized, setMaximized] = useState(false);
   const fillRef = useRef<HTMLDivElement>(null);
   const [fillHeight, setFillHeight] = useState(0);
@@ -47,7 +50,7 @@ export function ResultBody({ record, encoding, onEncoding, showEncoding, onClose
     observer.observe(node);
     return () => observer.disconnect();
   }, [hasChart, maximized]);
-  if (record.status !== "ok") return <StatusCard status={record.status} error={record.error} sql={record.sql} scopeReason={record.plan?.scope_reason} suggestions={record.plan?.suggestions} />;
+  if (record.status !== "ok") return <StatusCard status={record.status} error={record.error} sql={record.sql} scopeReason={record.plan?.scope_reason} suggestions={record.plan?.suggestions} onAsk={onAsk} disabled={running} />;
   if (record.document) return <DataDocumentView document={record.document} />;
   const kpiField = encoding.channels.y?.field;
   const kpiValue = displayValue(rows[0]?.[record.columns.findIndex((column) => column.name === kpiField)]).text;
@@ -162,7 +165,8 @@ export function SqlView({ record }: { record: import("../api/types").ResultRecor
   </div>;
 }
 
-export function StatusCard({ status, error, sql, scopeReason, suggestions }: { status: import("../api/types").ResultStatus; error: string | null; sql: string | null; scopeReason?: string; suggestions?: string[] }) {
+export function StatusCard({ status, error, sql, scopeReason, suggestions, onAsk, disabled }: { status: import("../api/types").ResultStatus; error: string | null; sql: string | null; scopeReason?: string; suggestions?: string[]; onAsk?: AskFn; disabled?: boolean }) {
+  if (status === "clarify") return <section className="status-card clarify"><h2>Cần làm rõ câu hỏi</h2><p>{scopeReason}</p>{suggestions && suggestions.length > 0 && <div className="suggestion-chips">{suggestions.map((item) => <button type="button" key={item} disabled={disabled || !onAsk} onClick={() => onAsk?.(item, undefined, true)}>{item}</button>)}</div>}</section>;
   const message = status === "blocked" ? "Câu lệnh bị chặn: chỉ cho phép truy vấn đọc dữ liệu" : status === "empty" ? "Truy vấn chạy được nhưng không có dòng nào" : status === "out_of_scope" ? "Câu hỏi nằm ngoài phạm vi dữ liệu" : error || "Không thể hoàn tất câu hỏi";
   return <section className={`status-card ${status}`}><h2>{message}</h2>{status === "out_of_scope" && <><p>{scopeReason}</p><p>Hệ thống chỉ trả lời từ các bảng trong workspace này.</p>{suggestions && suggestions.length > 0 && <><h3 className="section-label">Bạn có thể hỏi:</h3><ul>{suggestions.map((item) => <li key={item}>{item}</li>)}</ul></>}</>}{sql && <pre>{sql}</pre>}{status === "error" && <p>Thử diễn đạt lại câu hỏi cụ thể hơn</p>}</section>;
 }
