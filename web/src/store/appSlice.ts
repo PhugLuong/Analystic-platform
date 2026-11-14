@@ -14,6 +14,7 @@ export interface AppState {
   session: { sid: string; sessions: SessionSummary[]; results: ResultRecord[]; records: Record<string, ResultRecord> };
   ask: { status: "idle" | "running" | "done" | "failed"; question: string; steps: AskStep[]; error: string; stopped: boolean; retryable: boolean; reportTotal: number };
   view: { kind: "source"; table: string } | { kind: "result"; id: string };
+  openTabs: string[];
   preview: PreviewResponse | null;
   encodings: Record<string, ChartEncoding>;
   page: PageView | null;
@@ -23,7 +24,7 @@ const initialState: AppState = {
   health: null, schema: null, models: [], selectedModel: "", workspace: null,
   session: { sid: "", sessions: [], results: [], records: {} },
   ask: { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false, reportTotal: 0 },
-  view: { kind: "source", table: "orders" }, preview: null, encodings: {}, page: null,
+  view: { kind: "source", table: "orders" }, openTabs: [], preview: null, encodings: {}, page: null,
 };
 
 const doneRunning = (steps: AskStep[]) => {
@@ -32,6 +33,11 @@ const doneRunning = (steps: AskStep[]) => {
     current.status = current.id.startsWith("repair-") ? "warning" : "done";
     if (current.id.startsWith("sql-")) current.detail = "Đã kiểm an toàn";
   }
+};
+export const MAX_TABS = 6;
+const openTab = (state: AppState, id: string) => {
+  if (!state.openTabs.includes(id)) state.openTabs.push(id);
+  while (state.openTabs.length > MAX_TABS) state.openTabs.shift();
 };
 const clip = (value: unknown) => String(value ?? "").slice(0, 160);
 
@@ -54,11 +60,13 @@ const slice = createSlice({
       state.ask = { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false, reportTotal: 0 };
       state.preview = null;
       state.encodings = {};
+      state.openTabs = [];
       state.page = null;
     },
     sessionLoaded(state, action: PayloadAction<{ sid: string; results: ResultRecord[]; sessions?: SessionSummary[] }>) {
       state.session = { sid: action.payload.sid, sessions: action.payload.sessions ?? state.session.sessions, results: action.payload.results, records: {} };
       for (const record of action.payload.results) state.session.records[record.id] = record;
+      state.openTabs = state.view.kind === "result" && state.session.records[state.view.id] ? [state.view.id] : [];
     },
     previewLoaded(state, action: PayloadAction<PreviewResponse>) { state.preview = action.payload; },
     resultLoaded(state, action: PayloadAction<ResultRecord>) { state.session.records[action.payload.id] = action.payload; },
@@ -72,7 +80,18 @@ const slice = createSlice({
       if (summary) summary.result_count = action.payload.length;
     },
     viewSource(state, action: PayloadAction<string>) { state.view = { kind: "source", table: action.payload }; },
-    viewResult(state, action: PayloadAction<string>) { state.view = { kind: "result", id: action.payload }; },
+    viewResult(state, action: PayloadAction<string>) { state.view = { kind: "result", id: action.payload }; openTab(state, action.payload); },
+    tabOpened(state, action: PayloadAction<string>) { openTab(state, action.payload); },
+    tabClosed(state, action: PayloadAction<string>) {
+      const index = state.openTabs.indexOf(action.payload);
+      if (index < 0) return;
+      state.openTabs.splice(index, 1);
+      // Closing the last tab leaves an empty analysis screen rather than falling back to a newest result.
+      if (!state.openTabs.length && state.view.kind !== "result") state.view = { kind: "result", id: action.payload };
+      if (state.view.kind === "result" && state.view.id === action.payload && state.openTabs.length) {
+        state.view = { kind: "result", id: state.openTabs[Math.min(index, state.openTabs.length - 1)] };
+      }
+    },
     encodingChanged(state, action: PayloadAction<{ id: string; encoding: ChartEncoding }>) { state.encodings[action.payload.id] = action.payload.encoding; },
     pageLoaded(state, action: PayloadAction<PageView>) { state.page = action.payload; },
     questionStarted(state, action: PayloadAction<string>) {
@@ -169,7 +188,7 @@ const slice = createSlice({
           state.session.results.push(record); state.session.records[record.id] = record;
           const summary = state.session.sessions.find((session) => session.id === state.session.sid);
           if (summary) summary.result_count += 1;
-          state.view = { kind: "result", id: record.id };
+          state.view = { kind: "result", id: record.id }; openTab(state, record.id);
           if (record.status === "ok" && record.question_type !== "report") state.encodings[record.id] = initialEncoding(record);
           break;
         }
@@ -179,5 +198,5 @@ const slice = createSlice({
   },
 });
 
-export const { bootstrapped, modelSelected, workspaceChanged, sessionLoaded, previewLoaded, resultLoaded, resultsMerged, viewSource, viewResult, encodingChanged, pageLoaded, questionStarted, questionStopped, questionFailed, eventReceived } = slice.actions;
+export const { bootstrapped, modelSelected, workspaceChanged, sessionLoaded, previewLoaded, resultLoaded, resultsMerged, viewSource, viewResult, tabOpened, tabClosed, encodingChanged, pageLoaded, questionStarted, questionStopped, questionFailed, eventReceived } = slice.actions;
 export const appReducer = slice.reducer;

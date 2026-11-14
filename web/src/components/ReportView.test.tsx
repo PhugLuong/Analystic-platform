@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { Provider } from "react-redux";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -74,5 +75,19 @@ describe("ReportView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
     expect(await screen.findByText("Tiêu đề mục không được để trống")).toBeInTheDocument();
     expect(api.saveReport).not.toHaveBeenCalled();
+  });
+
+  it("loads every section result under React.StrictMode instead of staying on the loading text", async () => {
+    vi.mocked(api.result).mockImplementation(async (_sid, rid) => ({
+      ...source(rid), columns: [{ name: "nhom", duckdb_type: "VARCHAR", kind: "str" }, { name: "so", duckdb_type: "BIGINT", kind: "num" }],
+      rows: [["A", 1], ["B", 2]], row_count: 2,
+    }));
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [reportRecord] }));
+    const { container } = render(<StrictMode><Provider store={store}><ReportView record={reportRecord} sid="s1" /></Provider></StrictMode>);
+
+    await waitFor(() => expect(screen.queryByText(/Đang tải kết quả/)).not.toBeInTheDocument());
+    expect(container.querySelectorAll(".report-visual")).toHaveLength(2);
+    expect(container.querySelector(".chart, table")).not.toBeNull();
   });
 });

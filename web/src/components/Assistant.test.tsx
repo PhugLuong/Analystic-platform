@@ -1,10 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ResultRecord } from "../api/types";
 import { makeStore } from "../store";
-import { sessionLoaded } from "../store/appSlice";
+import { resultLoaded, sessionLoaded, viewResult } from "../store/appSlice";
 import { Assistant } from "./Assistant";
 
 const base = (id: string, question: string): ResultRecord => ({
@@ -36,5 +36,92 @@ describe("Assistant report timeline", () => {
     fireEvent.click(screen.getByRole("button", { name: "Đã chạy 1 phân tích" }));
     fireEvent.click(screen.getByRole("button", { name: /Xu hướng\?/ }));
     expect(onOpen).toHaveBeenCalledWith("kq_2");
+  });
+});
+
+describe("Assistant answer prose and context chips (T25l)", () => {
+  const renderOne = (record: ResultRecord) => {
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [record] }));
+    return render(<Provider store={store}><Assistant onAsk={vi.fn()} onStop={vi.fn()} onRetry={vi.fn()} onResult={vi.fn()} onOpen={vi.fn()} /></Provider>);
+  };
+  const refs = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `k/${index}`, title: `Mục ${index}` }));
+
+  it("shows exactly the three top knowledge refs plus a +32 chip that expands and collapses", () => {
+    const record = { ...base("kq_1", "Hỏi"), knowledge_refs: refs(35), knowledge_top_refs: [refs(35)[10], refs(35)[11], refs(35)[12]] };
+    renderOne(record);
+
+    expect(screen.getAllByRole("button", { name: /^Xem tri thức:/ })).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Xem tri thức: Mục 10" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Xem tri thức: Mục 0" })).not.toBeInTheDocument();
+    const more = screen.getByRole("button", { name: "+32" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(more);
+    expect(screen.getAllByRole("button", { name: /^Xem tri thức:/ })).toHaveLength(35);
+    fireEvent.click(screen.getByRole("button", { name: "Thu gọn" }));
+    expect(screen.getAllByRole("button", { name: /^Xem tri thức:/ })).toHaveLength(3);
+  });
+
+  it("falls back to the first three knowledge_refs for records without knowledge_top_refs and has no +N for three", () => {
+    const record = { ...base("kq_1", "Hỏi"), knowledge_refs: refs(5) };
+    const { unmount } = renderOne(record);
+    expect(screen.getByRole("button", { name: "Xem tri thức: Mục 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Xem tri thức: Mục 3" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+2" })).toBeInTheDocument();
+    unmount();
+    renderOne({ ...base("kq_2", "Hỏi"), knowledge_refs: refs(3) });
+    expect(screen.queryByRole("button", { name: /^\+\d+$/ })).not.toBeInTheDocument();
+  });
+
+  it("limits table chips to three with a +N chip", () => {
+    renderOne({ ...base("kq_1", "Hỏi"), tables_used: ["a", "b", "c", "d", "e"] });
+    expect(screen.getAllByRole("button", { name: /^Xem bảng/ })).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "+2" }));
+    expect(screen.getAllByRole("button", { name: /^Xem bảng/ })).toHaveLength(5);
+  });
+
+  it("answers with only the first two facts as one unframed paragraph when there is no insight", () => {
+    const { container } = renderOne({ ...base("kq_1", "Hỏi"), facts: ["Doanh thu đạt 42 triệu", "Tăng 5% so với tháng trước.", "Dữ kiện thứ ba"], insight: "", insight_source: "" });
+    const prose = container.querySelector(".insight-prose");
+    expect(prose).not.toBeNull();
+    expect(prose).toHaveTextContent("Doanh thu đạt 42 triệu. Tăng 5% so với tháng trước.");
+    expect(prose).not.toHaveTextContent("Dữ kiện thứ ba");
+    expect(container.querySelector(".insight-text")).not.toBeInTheDocument();
+    expect(screen.queryByText("Số liệu chính")).not.toBeInTheDocument();
+  });
+
+  it("prefers the insight over facts and never shows a Số liệu chính box", () => {
+    const { container } = renderOne({ ...base("kq_1", "Hỏi"), facts: ["Một", "Hai"], insight: "Nhận định tổng hợp.", insight_source: "facts" });
+    expect(container.querySelector(".insight-prose")).toHaveTextContent("Nhận định tổng hợp.");
+    expect(container.querySelector(".insight-prose")).not.toHaveTextContent("Một");
+    expect(screen.queryByText("Số liệu chính")).not.toBeInTheDocument();
+  });
+});
+
+describe("Assistant full records and follow-up chip (T25l)", () => {
+  const kpi = { ...base("kq_1", "Tổng"), columns: [{ name: "n", duckdb_type: "BIGINT", kind: "num" as const, computed: true }], row_count: 1, sql: "SELECT 1" };
+  const mount = (store: ReturnType<typeof makeStore>) => render(<Provider store={store}><Assistant onAsk={vi.fn()} onStop={vi.fn()} onRetry={vi.fn()} onResult={vi.fn()} onOpen={vi.fn()} /></Provider>);
+
+  it("renders the mini chart from the full record once it is loaded, even though the list holds a summary", () => {
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [{ ...kpi, rows: undefined }] }));
+    store.dispatch(resultLoaded({ ...kpi, rows: [[42]] }));
+    const { container } = mount(store);
+    expect(container.querySelector(".mini-chart-kpi")).toHaveTextContent("42");
+    expect(container.querySelector(".skeleton")).not.toBeInTheDocument();
+  });
+
+  it("offers a follow-up chip only for ok records with SQL that are neither reports nor documents", () => {
+    const doc = { ...kpi, id: "kq_2", document: { summary: [], issues: [], relations: [], conventions: [], tables: [] } };
+    const report = { ...kpi, id: "kq_3", question_type: "report" as const };
+    const noSql = { ...kpi, id: "kq_4", sql: null };
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [kpi, doc, report, noSql] }));
+    const { unmount } = mount(store);
+    for (const [id, shown] of [["kq_1", true], ["kq_2", false], ["kq_3", false], ["kq_4", false]] as const) {
+      act(() => { store.dispatch(viewResult(id)); });
+      expect(screen.queryByText(`Hỏi tiếp từ ${id}`) !== null).toBe(shown);
+    }
+    unmount();
   });
 });

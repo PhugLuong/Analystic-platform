@@ -1,11 +1,11 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { View } from "vega";
-import { ChevronLeft, ChevronRight, Copy, MessageCircleQuestion, Send, SlidersHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Maximize2, MessageCircleQuestion, Minimize2, Send, X } from "lucide-react";
 
 import { ApiError, api } from "../api/client";
 import { buildSpec } from "../chart/buildSpec";
 import type { ChartEncoding } from "../chart/defaultEncoding";
-import { displayValue } from "../format";
+import { displayValue, formatNumber } from "../format";
 import { useAppDispatch, useAppSelector } from "../store";
 import { resultLoaded } from "../store/appSlice";
 import { ChartView } from "./ChartView";
@@ -13,23 +13,76 @@ import { DataDocumentView } from "./DataDocumentView";
 import { EncodingShelf } from "./EncodingShelf";
 import { KindIcon } from "./KindIcon";
 
-export function ResultBody({ record, encoding, onEncoding, showEncoding, onShowEncoding, onView }: {
-  record: import("../api/types").ResultRecord;
+type ResultRecord = import("../api/types").ResultRecord;
+const MIN_CHART_HEIGHT = 240;
+const stageLabels: Record<string, string> = { initial: "lần đầu", repair: "tự sửa lỗi" };
+
+/** Body of an analysis result: chart stage, optional right-hand drawers (encoding, SQL) and the data table at the bottom. */
+export function ResultBody({ record, encoding, onEncoding, showEncoding, onCloseEncoding, showSql = false, onCloseSql, onOpenParent, onView }: {
+  record: ResultRecord;
   encoding: ChartEncoding;
   onEncoding: (value: ChartEncoding) => void;
   showEncoding: boolean;
-  onShowEncoding?: () => void;
+  onCloseEncoding?: () => void;
+  showSql?: boolean;
+  onCloseSql?: () => void;
+  onOpenParent?: (id: string) => void;
   onView: (value: View) => void;
 }) {
+  const [maximized, setMaximized] = useState(false);
+  const fillRef = useRef<HTMLDivElement>(null);
+  const [fillHeight, setFillHeight] = useState(0);
+  const rows = useMemo(() => record.rows ?? [], [record.rows]);
+  const baseSpec = useMemo(() => buildSpec(encoding, record.columns, rows), [encoding, record.columns, rows]);
+  // The chart grows with the stage (at least MIN_CHART_HEIGHT) so no large blank area is left below it.
+  const spec = useMemo(() => baseSpec && fillHeight > 0 ? { ...baseSpec, height: Math.max(MIN_CHART_HEIGHT, baseSpec.height, fillHeight - 8) } : baseSpec, [baseSpec, fillHeight]);
+  const hasChart = baseSpec !== null;
+  useEffect(() => {
+    const node = fillRef.current;
+    if (!node || typeof ResizeObserver === "undefined") return undefined;
+    const measure = () => setFillHeight(Math.floor(node.clientHeight));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasChart, maximized]);
+  if (record.status !== "ok") return <StatusCard status={record.status} error={record.error} sql={record.sql} scopeReason={record.plan?.scope_reason} suggestions={record.plan?.suggestions} />;
+  if (record.document) return <DataDocumentView document={record.document} />;
+  const kpiField = encoding.channels.y?.field;
+  const kpiValue = displayValue(rows[0]?.[record.columns.findIndex((column) => column.name === kpiField)]).text;
+  return <div className={maximized ? "result-body table-max" : "result-body"}>
+    {record.warnings.map((warning) => <p className="notice warning" key={warning}>{warning}</p>)}
+    <div className="chart-row">
+      <section className="chart-stage">
+        <h2 className="stage-title">{record.question}</h2>
+        {record.parent_id && <p className="stage-parent">Hỏi tiếp từ <button className="parent-result" type="button" onClick={() => onOpenParent?.(record.parent_id!)}>{record.parent_id}</button></p>}
+        {encoding.chartKind === "kpi"
+          ? <div className="kpi"><strong>{kpiValue}</strong><span>{kpiField}</span></div>
+          : spec ? <div className="chart-fill" ref={fillRef}><ChartView id={record.id} spec={spec} onView={onView} /></div> : null}
+      </section>
+      {showEncoding && <aside className="encoding-drawer" aria-label="Tùy chỉnh biểu đồ">
+        <header><strong>Tùy chỉnh biểu đồ</strong><button className="icon-button" type="button" aria-label="Đóng tùy chỉnh" title="Đóng tùy chỉnh" onClick={onCloseEncoding}><X size={14} strokeWidth={1.75} /></button></header>
+        <EncodingShelf columns={record.columns} rows={rows} encoding={encoding} onChange={onEncoding} />
+        <ChartEditForm record={record} encoding={encoding} onEncoding={onEncoding} />
+      </aside>}
+      {showSql && <aside className="sql-pane" aria-label="Ngăn SQL">
+        <header><strong>SQL</strong><button className="icon-button" type="button" aria-label="Đóng ngăn SQL" title="Đóng ngăn SQL" onClick={onCloseSql}><X size={14} strokeWidth={1.75} /></button></header>
+        <SqlView record={record} />
+        {record.facts?.length ? <section className="key-facts"><span className="section-label">Số liệu chính</span><ul>{record.facts.map((fact) => <li key={fact}>{fact}</li>)}</ul></section> : null}
+      </aside>}
+    </div>
+    <ResultTable record={record} rows={rows} maximized={maximized} onToggle={() => setMaximized((value) => !value)} />
+  </div>;
+}
+
+function ChartEditForm({ record, encoding, onEncoding }: { record: ResultRecord; encoding: ChartEncoding; onEncoding: (value: ChartEncoding) => void }) {
   const dispatch = useAppDispatch();
   const { sid } = useAppSelector((state) => state.app.session);
   const selectedModel = useAppSelector((state) => state.app.selectedModel);
-  const [tab, setTab] = useState<"table" | "sql">("table"); const [page, setPage] = useState(0);
   const [chartInstruction, setChartInstruction] = useState("");
   const [chartEditing, setChartEditing] = useState(false);
   const [chartEditNote, setChartEditNote] = useState("");
   const [chartEditError, setChartEditError] = useState("");
-  const rows = useMemo(() => record.rows ?? [], [record.rows]); const spec = useMemo(() => buildSpec(encoding, record.columns, rows), [encoding, record.columns, rows]);
   const editChart = async (event: FormEvent) => {
     event.preventDefault();
     const instruction = chartInstruction.trim();
@@ -47,30 +100,29 @@ export function ResultBody({ record, encoding, onEncoding, showEncoding, onShowE
       setChartEditing(false);
     }
   };
-  if (record.status !== "ok") return <StatusCard status={record.status} error={record.error} sql={record.sql} scopeReason={record.plan?.scope_reason} suggestions={record.plan?.suggestions} />;
-  if (record.document) return <DataDocumentView document={record.document} />;
   return <>
-    {record.warnings.map((warning) => <p className="notice warning" key={warning}>{warning}</p>)}
-    {record.insight && <InsightText text={record.insight} source={record.insight_source} />}
-    {showEncoding ? <><EncodingShelf columns={record.columns} rows={rows} encoding={encoding} onChange={onEncoding} />
-      <form className="chart-edit-form" onSubmit={(event) => void editChart(event)}>
-        <input value={chartInstruction} disabled={chartEditing} maxLength={500} placeholder="Sửa biểu đồ bằng lời, ví dụ: đổi sang cột ngang, tô màu theo vùng" onChange={(event) => setChartInstruction(event.target.value)} />
-        <button className="icon-button" type="submit" aria-label="Áp dụng" title="Áp dụng" disabled={chartEditing || !chartInstruction.trim()}><Send size={14} strokeWidth={1.75} /></button>
-      </form>
-      {chartEditing && <p className="chart-edit-status">Đang sửa biểu đồ…</p>}
-      {chartEditNote && <p className="chart-edit-note">{chartEditNote}</p>}
-      {chartEditError && <p className="notice error">{chartEditError}</p>}
-    </>
-      : <button className="customize-chart" type="button" onClick={onShowEncoding}><SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden />Tùy chỉnh biểu đồ</button>}
-    {encoding.chartKind === "kpi" ? <div className="kpi"><span>{encoding.channels.y?.field}</span>{displayValue(rows[0]?.[record.columns.findIndex((column) => column.name === encoding.channels.y?.field)]).text}</div> : spec ? <ChartView id={record.id} spec={spec} onView={onView} /> : null}
-    <section className="data-box"><header><strong>{record.id}</strong><span> · {record.row_count} dòng × {record.columns.length} cột</span><nav><button className={tab === "table" ? "active" : ""} onClick={() => setTab("table")}>Bảng</button><button className={tab === "sql" ? "active" : ""} onClick={() => setTab("sql")}>SQL</button></nav></header>
-      {tab === "table" ? <><DataTable columns={record.columns} rows={rows.slice(page * 100, page * 100 + 100)} computed startIndex={page * 100} />{rows.length > 100 && <div className="pagination"><button disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft size={14} strokeWidth={1.75} aria-hidden />Trước</button><span>Trang {page + 1}</span><button disabled={(page + 1) * 100 >= rows.length} onClick={() => setPage(page + 1)}>Sau<ChevronRight size={14} strokeWidth={1.75} aria-hidden /></button></div>}{record.truncated && <p className="muted">Chỉ hiện 1.000 dòng đầu</p>}<p className="legend">cột tính toán · # số · Aa chữ · ◷ thời gian · chỉ xem</p></> : <SqlView record={record} />}
-    </section>
+    <form className="chart-edit-form" onSubmit={(event) => void editChart(event)}>
+      <input value={chartInstruction} disabled={chartEditing} maxLength={500} placeholder="Sửa biểu đồ bằng lời, ví dụ: đổi sang cột ngang, tô màu theo vùng" onChange={(event) => setChartInstruction(event.target.value)} />
+      <button className="icon-button" type="submit" aria-label="Áp dụng" title="Áp dụng" disabled={chartEditing || !chartInstruction.trim()}><Send size={14} strokeWidth={1.75} /></button>
+    </form>
+    {chartEditing && <p className="chart-edit-status">Đang sửa biểu đồ…</p>}
+    {chartEditNote && <p className="chart-edit-note">{chartEditNote}</p>}
+    {chartEditError && <p className="notice error">{chartEditError}</p>}
   </>;
 }
 
-export function InsightText({ text, source }: { text: string; source?: import("../api/types").ResultRecord["insight_source"] }) {
-  return <div className="insight-text"><span className="section-label">{source === "facts" ? "Số liệu chính" : "Nhận xét"}</span><p>{text}</p></div>;
+function ResultTable({ record, rows, maximized, onToggle }: { record: ResultRecord; rows: unknown[][]; maximized: boolean; onToggle: () => void }) {
+  const [page, setPage] = useState(0);
+  const label = maximized ? "Thu nhỏ bảng" : "Phóng to bảng";
+  return <section className="result-table">
+    <header className="result-table-head">
+      <span><strong>{record.id}</strong> · {formatNumber(record.row_count)} dòng × {record.columns.length} cột</span>
+      <button className="icon-button" type="button" aria-label={label} title={label} aria-pressed={maximized} onClick={onToggle}>{maximized ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}</button>
+    </header>
+    <DataTable columns={record.columns} rows={rows.slice(page * 100, page * 100 + 100)} computed startIndex={page * 100} />
+    {rows.length > 100 && <div className="pagination"><button disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft size={14} strokeWidth={1.75} aria-hidden />Trước</button><span>Trang {page + 1}</span><button disabled={(page + 1) * 100 >= rows.length} onClick={() => setPage(page + 1)}>Sau<ChevronRight size={14} strokeWidth={1.75} aria-hidden /></button></div>}
+    {record.truncated && <p className="muted">Chỉ hiện 1.000 dòng đầu</p>}
+  </section>;
 }
 
 export function DataTable({ columns, rows, computed, startIndex = 0 }: { columns: import("../api/types").Column[]; rows: unknown[][]; computed: boolean; startIndex?: number }) {
@@ -99,9 +151,11 @@ export function SqlView({ record }: { record: import("../api/types").ResultRecor
     }
   };
   return <div className="sql-view">
-    <button className="icon-button" type="button" aria-label="Sao chép" title="Sao chép" onClick={() => void navigator.clipboard?.writeText(record.sql ?? "")}><Copy size={14} strokeWidth={1.75} /></button>
-    {record.sql && !explanation && <button className="sql-explain-button" type="button" disabled={loading} onClick={() => void explain()}><MessageCircleQuestion size={14} strokeWidth={1.75} aria-hidden />{loading ? "Đang giải thích…" : "Giải thích"}</button>}
-    {attempts.map((attempt, index) => <div key={index}><h4>Lần thử {index + 1} · {attempt.stage}</h4><pre>{attempt.sql}</pre>{attempt.error && <p className="sql-error">{attempt.error}</p>}</div>)}
+    <div className="sql-tools">
+      {record.sql && !explanation ? <button className="sql-explain-button" type="button" disabled={loading} onClick={() => void explain()}><MessageCircleQuestion size={14} strokeWidth={1.75} aria-hidden />{loading ? "Đang giải thích…" : "Giải thích"}</button> : <span />}
+      <button className="icon-button" type="button" aria-label="Sao chép" title="Sao chép" onClick={() => void navigator.clipboard?.writeText(record.sql ?? "")}><Copy size={14} strokeWidth={1.75} /></button>
+    </div>
+    {attempts.map((attempt, index) => <div key={index}><h4>Lần thử {index + 1} · {stageLabels[attempt.stage] ?? attempt.stage}</h4><pre>{attempt.sql}</pre>{attempt.error && <p className="sql-error">{attempt.error}</p>}</div>)}
     {explanation && <section className="sql-explanation"><span className="section-label">Giải thích SQL</span><p>{explanation.summary}</p><ol>{explanation.steps.map((step) => <li key={step}>{step}</li>)}</ol></section>}
     {error && <p className="notice error">{error}</p>}
   </div>;

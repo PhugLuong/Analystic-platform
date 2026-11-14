@@ -139,7 +139,7 @@ describe("App", () => {
     expect(screen.getByText("Kết quả vẫn có nhiều dòng")).toBeInTheDocument();
   });
 
-  it("resets the table tab and page when switching result records", async () => {
+  it("resets the table page when switching result records", async () => {
     const long = { ...answer, rows: Array.from({ length: 150 }, (_, index) => [`s${index}`, index]), row_count: 150 };
     const short = { ...answer, id: "kq_2", rows: [["a", 1], ["b", 2], ["c", 3]], row_count: 3 };
     const store = makeStore();
@@ -148,10 +148,10 @@ describe("App", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Sau" }));
     expect(container.querySelector("tbody td")?.textContent).toBe("101");
-    fireEvent.click(screen.getByRole("button", { name: "SQL" }));
+    expect(screen.getByText("Trang 2")).toBeInTheDocument();
     rerender(<Provider store={store}>{resultBody(short)}</Provider>);
 
-    await waitFor(() => expect(screen.getByRole("button", { name: "Bảng" })).toHaveClass("active"));
+    await waitFor(() => expect(screen.queryByText("Trang 2")).not.toBeInTheDocument());
     expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
     expect(container.querySelector("tbody td")?.textContent).toBe("1");
   });

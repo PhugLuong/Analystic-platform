@@ -45,8 +45,7 @@ export function SessionMenu({ wid, sid, screen, sessions: initial }: { wid: stri
   };
 
   return <div className="session-picker">
-    <span className="section-label">Phiên</span>
-    <button type="button" className="session-trigger" aria-expanded={open} onClick={() => { setOpen(!open); setEditing(false); }}>
+    <button type="button" className="session-trigger" aria-label={`Phiên: ${current?.title ?? "Phiên mới"}`} title={current?.title} aria-expanded={open} onClick={() => { setOpen(!open); setEditing(false); }}>
       <span>{current?.title ?? "Phiên mới"}</span><ChevronDown size={16} strokeWidth={1.75} aria-hidden />
     </button>
     {open && <div className="session-menu">

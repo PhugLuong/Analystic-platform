@@ -190,3 +190,14 @@ describe("CatalogScreen", () => {
     expect(link).toHaveAttribute("rel", "noreferrer");
   });
 });
+
+describe("CatalogScreen field names (T25l)", () => {
+  it("breaks long field names after underscores, never inside a word", () => {
+    mockFetch();
+    const long = { ...schema, tables: [{ ...schema.tables[0], columns: [{ name: "customer_zip_code_prefix", duckdb_type: "VARCHAR", kind: "str" as const, source: "none" as const, description_vi: "x" }] }] };
+    show(long);
+    const code = screen.getByText("customer_zip_code_prefix", { selector: "code" });
+    expect(code.querySelectorAll("wbr")).toHaveLength(3);
+    expect(code.textContent).toBe("customer_zip_code_prefix");
+  });
+});

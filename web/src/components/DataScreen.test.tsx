@@ -82,31 +82,135 @@ describe("DataScreen", () => {
     expect(screen.queryByRole("link", { name: "Thêm dữ liệu" })).not.toBeInTheDocument();
   });
 
-  it("shows one selected result with question navigation and closes customization on change", async () => {
+  it("opens one tab per viewed result, switches between them and closes the active tab (T25l)", async () => {
     const first = result({ id: "kq_1" });
     const second = result({ id: "kq_2", question: "Doanh thu theo tháng" });
-    const third = result({ id: "kq_3", question: "Doanh thu theo quý" });
     const { store, container } = setup();
-    store.dispatch(sessionLoaded({ sid: "s1", results: [first, second, third] }));
+    store.dispatch(sessionLoaded({ sid: "s1", results: [first, second] }));
+    store.dispatch(viewResult("kq_1"));
     store.dispatch(viewResult("kq_2"));
 
-    const articles = await waitFor(() => {
-      const values = Array.from(container.querySelectorAll<HTMLElement>(".analysis-block"));
-      expect(values).toHaveLength(1);
-      return values;
-    });
-    expect(articles[0]).toHaveAttribute("id", "block-kq_2");
-    expect(screen.getByText("Câu 2 / 3")).toBeInTheDocument();
-    expect(articles[0].querySelector(".encoding")).not.toBeInTheDocument();
+    const strip = await screen.findByRole("tablist", { name: "Kết quả đang mở" });
+    expect(within(strip).getAllByRole("tab")).toHaveLength(2);
+    expect(screen.queryByText(/Câu \d+ \/ \d+/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Câu sau" })).not.toBeInTheDocument();
+    await waitFor(() => expect(container.querySelector(".analysis-block")).toHaveAttribute("id", "block-kq_2"));
 
-    fireEvent.click(within(articles[0]).getByRole("button", { name: "Tùy chỉnh biểu đồ" }));
-    expect(articles[0].querySelector(".encoding")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Câu sau" }));
-    await waitFor(() => expect(container.querySelector(".analysis-block")).toHaveAttribute("id", "block-kq_3"));
-    expect(store.getState().app.view).toEqual({ kind: "result", id: "kq_3" });
-    expect(screen.getByText("Câu 3 / 3")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Câu sau" })).toBeDisabled();
+    fireEvent.click(within(strip).getByRole("tab", { name: /Số đơn theo trạng thái/ }));
+    await waitFor(() => expect(container.querySelector(".analysis-block")).toHaveAttribute("id", "block-kq_1"));
+    expect(store.getState().app.view).toEqual({ kind: "result", id: "kq_1" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Đóng kq_1" }));
+    expect(within(strip).getAllByRole("tab")).toHaveLength(1);
+    await waitFor(() => expect(container.querySelector(".analysis-block")).toHaveAttribute("id", "block-kq_2"));
+    expect(store.getState().app.view).toEqual({ kind: "result", id: "kq_2" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Đóng kq_2" }));
+    expect(screen.getByText("Chưa có câu hỏi nào. Đặt câu hỏi ở khung trợ lý bên phải.")).toBeInTheDocument();
+    expect(container.querySelector(".analysis-block")).not.toBeInTheDocument();
+  });
+
+  it("shortens long questions to 28 characters with an ellipsis on the tab", async () => {
+    const { store } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [result({ question: "A".repeat(40) })] }));
+    store.dispatch(viewResult("kq_1"));
+    const tab = await screen.findByRole("tab", { name: `${"A".repeat(28)}…` });
+    expect(tab).toHaveAttribute("title", "A".repeat(40));
+  });
+
+  it("closes chart customization when switching to another tab", async () => {
+    const { store, container } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [result({ id: "kq_1" }), result({ id: "kq_2", question: "Doanh thu theo tháng" })] }));
+    store.dispatch(viewResult("kq_1"));
+    store.dispatch(viewResult("kq_2"));
+    const toggle = await screen.findByRole("button", { name: "Tùy chỉnh biểu đồ" });
     expect(container.querySelector(".encoding")).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(container.querySelector(".encoding-drawer .encoding")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tùy chỉnh biểu đồ" })).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByRole("tab", { name: /Số đơn theo trạng thái/ }));
+    await waitFor(() => expect(container.querySelector(".analysis-block")).toHaveAttribute("id", "block-kq_1"));
+    expect(container.querySelector(".encoding")).not.toBeInTheDocument();
+  });
+
+  it("opens the SQL pane with SqlView and the key facts, and shows no facts box above the chart", async () => {
+    const { store, container } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [result({ facts: ["Doanh thu đạt 42 triệu"], insight: "Nhận xét dài", insight_source: "facts", sql: "SELECT COUNT(*) FROM orders" })] }));
+    store.dispatch(viewResult("kq_1"));
+    await waitFor(() => expect(container.querySelector(".kpi")).toHaveTextContent("42"));
+    expect(screen.queryByText("Số liệu chính")).not.toBeInTheDocument();
+    expect(container.querySelector(".insight-text")).not.toBeInTheDocument();
+    expect(container.querySelector(".sql-pane")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "SQL" }));
+    const pane = container.querySelector<HTMLElement>(".sql-pane")!;
+    expect(pane).toBeInTheDocument();
+    expect(pane.querySelector(".sql-view")).toBeInTheDocument();
+    expect(within(pane).getByText("SELECT COUNT(*) FROM orders")).toBeInTheDocument();
+    expect(within(pane).getByText("Số liệu chính")).toBeInTheDocument();
+    expect(within(pane).getByText("Doanh thu đạt 42 triệu")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "SQL" })).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.click(within(pane).getByRole("button", { name: "Đóng ngăn SQL" }));
+    expect(container.querySelector(".sql-pane")).not.toBeInTheDocument();
+  });
+
+  it("has the toolbar actions, the data table under the chart and a maximize toggle", async () => {
+    const { store, container } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [result({
+      columns: [{ name: "nhom", duckdb_type: "VARCHAR", kind: "str" }, { name: "gia_tri", duckdb_type: "DOUBLE", kind: "num" }], rows: [["A", 1], ["B", 2]], row_count: 2,
+    })] }));
+    store.dispatch(viewResult("kq_1"));
+    for (const name of ["SQL", "Thêm vào Page View", "Tải PNG", "Tải CSV"]) {
+      const button = await screen.findByRole("button", { name });
+      expect(button).toHaveAttribute("title");
+    }
+    expect(screen.getByRole("button", { name: "Loại biểu đồ" })).toBeInTheDocument();
+    const header = container.querySelector(".result-table-head")!;
+    expect(header).toHaveTextContent("kq_1 · 2 dòng × 2 cột");
+    expect(container.querySelectorAll(".result-table tbody tr")).toHaveLength(2);
+    expect(container.querySelector(".result-body")).not.toHaveClass("table-max");
+    fireEvent.click(screen.getByRole("button", { name: "Phóng to bảng" }));
+    expect(container.querySelector(".result-body")).toHaveClass("table-max");
+    fireEvent.click(screen.getByRole("button", { name: "Thu nhỏ bảng" }));
+    expect(container.querySelector(".result-body")).not.toHaveClass("table-max");
+  });
+
+  it("changes the chart kind from the toolbar type menu", async () => {
+    const { store } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [result({
+      columns: [{ name: "nhom", duckdb_type: "VARCHAR", kind: "str" }, { name: "gia_tri", duckdb_type: "DOUBLE", kind: "num" }], rows: [["A", 1], ["B", 2]], row_count: 2,
+    })] }));
+    store.dispatch(viewResult("kq_1"));
+    fireEvent.click(await screen.findByRole("button", { name: "Loại biểu đồ" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Cột ngang" }));
+    expect(store.getState().app.encodings.kq_1.chartKind).toBe("barH");
+    expect(screen.queryByRole("menuitem", { name: "Cột ngang" })).not.toBeInTheDocument();
+  });
+
+  it("shows a report record with the report view only: no chart toolbar and no table", async () => {
+    const report = result({ id: "kq_r", question: "Viết báo cáo", question_type: "report", sql: null, report: {
+      title: "Báo cáo tháng", context: "Bối cảnh", summary: ["Tóm tắt"], summary_source: "facts", sections: [], checks: [], recommendations: [], limitations: [], source: "facts", edited: false,
+    } });
+    const { store, container } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [report] }));
+    store.dispatch(viewResult("kq_r"));
+    expect(await screen.findByRole("heading", { name: "Báo cáo tháng" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "SQL" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tùy chỉnh biểu đồ" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Loại biểu đồ" })).not.toBeInTheDocument();
+    expect(container.querySelector(".chart-toolbar")).not.toBeInTheDocument();
+    expect(container.querySelector(".result-table")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Viết báo cáo" })).toBeInTheDocument();
+  });
+
+  it("shows the status card without a toolbar or table for failed results", async () => {
+    const { store, container } = setup();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [result({ status: "error", rows: [], row_count: 0, error: "SQL không hợp lệ" })] }));
+    store.dispatch(viewResult("kq_1"));
+    expect(await screen.findByText("SQL không hợp lệ")).toBeInTheDocument();
+    expect(container.querySelector(".chart-toolbar")).not.toBeInTheDocument();
+    expect(container.querySelector(".result-table")).not.toBeInTheDocument();
   });
 
   it("shows the newest result when no result view is selected", async () => {
@@ -181,8 +285,11 @@ describe("DataScreen", () => {
     await waitFor(() => expect(container.querySelector(".kpi")).toHaveTextContent("42"));
     expect(container.querySelector("th.computed")).toHaveTextContent("so_don");
     fireEvent.click(screen.getByRole("button", { name: "SQL" }));
-    expect(screen.getByText("Lần thử 1 · initial")).toBeInTheDocument();
-    expect(screen.getByText("Lần thử 2 · repair")).toBeInTheDocument();
+    expect(screen.getByText("Lần thử 1 · lần đầu")).toBeInTheDocument();
+    expect(screen.getByText("Lần thử 2 · tự sửa lỗi")).toBeInTheDocument();
+    const tools = container.querySelector(".sql-tools")!;
+    expect(within(tools as HTMLElement).getByRole("button", { name: "Giải thích" })).toBeInTheDocument();
+    expect(within(tools as HTMLElement).getByRole("button", { name: "Sao chép" })).toBeInTheDocument();
   });
 
   it("loads only the visible missing result once", async () => {

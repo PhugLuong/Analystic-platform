@@ -160,6 +160,7 @@ export interface ResultRecord {
   tables_used: string[];
   knowledge_used?: string[];
   knowledge_refs?: KnowledgeRef[];
+  knowledge_top_refs?: KnowledgeRef[];
   columns: Column[];
   rows?: unknown[][];
   row_count: number;

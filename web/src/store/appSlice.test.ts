@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ResultRecord } from "../api/types";
-import { appReducer, eventReceived, questionStarted, resultsMerged, sessionLoaded, workspaceChanged } from "./appSlice";
+import { appReducer, eventReceived, questionStarted, resultsMerged, sessionLoaded, tabClosed, tabOpened, viewResult, workspaceChanged } from "./appSlice";
 
 const record = (status: ResultRecord["status"]): ResultRecord => ({
   id: "kq_1", parent_id: null, question: "Số đơn?", model_id: "fake", created_at: "", status,
@@ -142,5 +142,53 @@ describe("ask reducer", () => {
     expect(state.ask.steps.at(-1)?.status).toBe("error");
     expect(state.ask.steps.at(-1)?.detail).toBe("Bị chặn");
     expect(state.session.results[0].status).toBe("blocked");
+  });
+});
+
+describe("result tabs", () => {
+  const open = (ids: string[]) => ids.reduce((state, id) => appReducer(state, tabOpened(id)), appReducer(undefined, { type: "init" }));
+
+  it("tabOpened never duplicates a tab", () => {
+    const state = open(["kq_1", "kq_2", "kq_1"]);
+    expect(state.openTabs).toEqual(["kq_1", "kq_2"]);
+  });
+
+  it("tabOpened keeps at most 6 tabs and closes the oldest", () => {
+    const state = open(["kq_1", "kq_2", "kq_3", "kq_4", "kq_5", "kq_6", "kq_7"]);
+    expect(state.openTabs).toEqual(["kq_2", "kq_3", "kq_4", "kq_5", "kq_6", "kq_7"]);
+  });
+
+  it("tabClosed selects the neighbouring tab when the active one closes", () => {
+    let state = appReducer(open(["kq_1", "kq_2", "kq_3"]), viewResult("kq_2"));
+    state = appReducer(state, tabClosed("kq_2"));
+    expect(state.openTabs).toEqual(["kq_1", "kq_3"]);
+    expect(state.view).toEqual({ kind: "result", id: "kq_3" });
+    state = appReducer(state, tabClosed("kq_3"));
+    expect(state.view).toEqual({ kind: "result", id: "kq_1" });
+  });
+
+  it("tabClosed keeps the active view when another tab closes and allows zero tabs", () => {
+    let state = appReducer(open(["kq_1", "kq_2"]), viewResult("kq_2"));
+    state = appReducer(state, tabClosed("kq_1"));
+    expect(state.view).toEqual({ kind: "result", id: "kq_2" });
+    state = appReducer(state, tabClosed("kq_2"));
+    expect(state.openTabs).toEqual([]);
+  });
+
+  it("viewResult opens a tab and the answer event does too", () => {
+    let state = appReducer(undefined, viewResult("kq_5"));
+    expect(state.openTabs).toEqual(["kq_5"]);
+    state = appReducer(state, viewResult("kq_5"));
+    expect(state.openTabs).toEqual(["kq_5"]);
+    state = appReducer(state, eventReceived({ event: "answer", data: record("ok") }));
+    expect(state.openTabs).toEqual(["kq_5", "kq_1"]);
+  });
+
+  it("clears tabs when the session or workspace changes", () => {
+    let state = open(["kq_1", "kq_2"]);
+    state = appReducer(state, sessionLoaded({ sid: "s2", results: [] }));
+    expect(state.openTabs).toEqual([]);
+    state = appReducer(open(["kq_1"]), workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
+    expect(state.openTabs).toEqual([]);
   });
 });

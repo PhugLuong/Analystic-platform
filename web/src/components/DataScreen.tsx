@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "vega";
-import { Check, ChevronLeft, ChevronRight, Download, ImageDown, Loader2, MessageSquare, NotebookText, PanelLeft, Plus, RotateCcw, SquarePlus, Table2, X } from "lucide-react";
+import { FileText, Loader2, MessageSquare, NotebookText, PanelLeft, Plus, RotateCcw, Table2, X } from "lucide-react";
 
 import type { ResultRecord, WorkspaceSchema } from "../api/types";
 import { api } from "../api/client";
 import { buildSpec } from "../chart/buildSpec";
+import { CHART_TYPES } from "../chart/chartTypes";
 import { defaultEncoding } from "../chart/defaultEncoding";
 import { initialEncoding } from "../chart/initialEncoding";
 import { downloadCsv } from "../csv";
 import { formatNumber } from "../format";
 import { useAppDispatch, useAppSelector } from "../store";
-import { encodingChanged, viewResult, viewSource } from "../store/appSlice";
+import { encodingChanged, tabClosed, tabOpened, viewResult, viewSource } from "../store/appSlice";
 import { useAddToPage } from "../page/useAddToPage";
 import { Card } from "./Card";
+import { ChartToolbar } from "./ChartToolbar";
 import { DataFlow } from "./DataFlow";
 import { ResultBody } from "./ResultParts";
 import { ReportView } from "./ReportView";
@@ -20,6 +22,9 @@ import { TableView } from "./TableView";
 
 type Tab = "data" | "analysis";
 type TabState = { tab: Tab; viewKey: string; running: boolean };
+
+const TAB_LABEL_LENGTH = 28;
+const tabLabel = (question: string) => question.length > TAB_LABEL_LENGTH ? `${question.slice(0, TAB_LABEL_LENGTH)}…` : question;
 
 export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, onSchemaReload, onSource, onResult }: {
   wid: string;
@@ -31,7 +36,7 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
   onResult: (id: string) => Promise<ResultRecord | undefined> | ResultRecord | void;
 }) {
   const dispatch = useAppDispatch();
-  const { ask, encodings, session, view, workspace } = useAppSelector((state) => state.app);
+  const { ask, encodings, openTabs, session, view, workspace } = useAppSelector((state) => state.app);
   const pageActions = useAddToPage(wid, onResult);
   const [requestedResults] = useState(() => new Set<string>());
   const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -57,10 +62,15 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
   const selectedName = view.kind === "source" ? view.table : workspaceSchema.tables[0]?.name;
   const selectedTable = workspaceSchema.tables.find((table) => table.name === selectedName) ?? workspaceSchema.tables[0];
   const selectTable = (name: string) => { dispatch(viewSource(name)); onSource(name); };
-  const viewedIndex = view.kind === "result" ? session.results.findIndex((record) => record.id === view.id) : -1;
-  const resultIndex = viewedIndex >= 0 ? viewedIndex : session.results.length - 1;
-  const summary = session.results[resultIndex];
+  const newestId = session.results.at(-1)?.id;
+  // A result view shows its own tab (or nothing once that tab was closed); a source view falls back to the newest open tab.
+  const activeId = view.kind === "result" ? (openTabs.includes(view.id) ? view.id : undefined) : openTabs.at(-1) ?? newestId;
+  const summary = activeId ? session.results.find((record) => record.id === activeId) : undefined;
   const visibleRecord = summary ? session.records[summary.id] ?? summary : undefined;
+  // Legacy entry: opening the Analysis tab without any open result tab opens the newest result.
+  useEffect(() => {
+    if (tab === "analysis" && view.kind !== "result" && openTabs.length === 0 && newestId && !running) dispatch(tabOpened(newestId));
+  }, [dispatch, newestId, openTabs.length, running, tab, view.kind]);
   return <div className="data-screen">
     <div className="screen-toolbar">
       <button className="icon-button" type="button" aria-label={flowOpen ? "Đóng luồng dữ liệu" : "Mở luồng dữ liệu"} title={flowOpen ? "Đóng luồng dữ liệu" : "Mở luồng dữ liệu"} onClick={() => onFlowOpenChange(!flowOpen)}><PanelLeft size={18} strokeWidth={1.75} /></button>
@@ -71,7 +81,7 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
     </div>
     <div className={flowOpen ? "data-layout flow-open" : "data-layout"}>
       {flowOpen && <DataFlow wid={wid} onSchemaReload={onSchemaReload} onSource={onSource} onResult={onResult} />}
-      <main className="data-content">
+      <main className={tab === "analysis" ? "data-content analysis-content" : "data-content"}>
         {tab === "data" ? <div className="data-tab">
           <div className="table-chips" role="group" aria-label="Bảng dữ liệu">
             {workspaceSchema.tables.map((table) => <button type="button" className={table.name === selectedTable?.name ? "active" : ""} aria-pressed={table.name === selectedTable?.name} key={table.name} onClick={() => selectTable(table.name)}>{table.name} · {formatNumber(table.row_count)}</button>)}
@@ -83,29 +93,49 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
           </Card> : <p className="data-empty">Workspace chưa có bảng.</p>}
         </div> : <div className="analysis-tab">
           {pageActions.error && <div className="notice error">{pageActions.error}<button className="icon-button" type="button" aria-label="Đóng" title="Đóng" onClick={pageActions.clearError}><X size={14} strokeWidth={1.75} /></button></div>}
+          {openTabs.length > 0 && <ResultTabs ids={openTabs} activeId={activeId} records={session.records} results={session.results} encodings={encodings}
+            onSelect={(id) => dispatch(viewResult(id))} onClose={(id) => dispatch(tabClosed(id))} />}
           {ask.status === "running" ? <article className="analysis-block analysis-pending"><p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{ask.question}</p><Card title={ask.question}><div className="skeleton" aria-label="Đang xử lý"><div /><div /><div /></div></Card></article>
-            : visibleRecord && <>
-              <nav className="result-navigation" aria-label="Điều hướng kết quả">
-                <span>Câu {resultIndex + 1} / {session.results.length}</span>
-                <button className="icon-button" type="button" aria-label="Câu trước" title="Câu trước" disabled={resultIndex === 0} onClick={() => dispatch(viewResult(session.results[resultIndex - 1].id))}><ChevronLeft size={16} strokeWidth={1.75} /></button>
-                <button className="icon-button" type="button" aria-label="Câu sau" title="Câu sau" disabled={resultIndex === session.results.length - 1} onClick={() => dispatch(viewResult(session.results[resultIndex + 1].id))}><ChevronRight size={16} strokeWidth={1.75} /></button>
-              </nav>
-              {visibleRecord.question_type === "report" ? <ReportView key={visibleRecord.id} record={visibleRecord} sid={session.sid} /> : <AnalysisBlock key={visibleRecord.id} record={visibleRecord}
-                selected={view.kind === "result" && view.id === visibleRecord.id} encoding={encodings[visibleRecord.id] ?? initialEncoding(visibleRecord)}
+            : visibleRecord && (visibleRecord.question_type === "report"
+              ? <div className="report-pane"><ReportView key={visibleRecord.id} record={visibleRecord} sid={session.sid} /></div>
+              : <AnalysisBlock key={visibleRecord.id} record={visibleRecord} encoding={encodings[visibleRecord.id] ?? initialEncoding(visibleRecord)}
                 requested={requestedResults} onResult={onResult} onSelect={(id) => dispatch(viewResult(id))}
                 pageReady={pageActions.ready} added={pageActions.added(session.sid, visibleRecord.id)} onAdd={pageActions.add}
-                onEncoding={changeEncoding} />}
-            </>}
-          {!session.results.length && ask.status !== "running" && <div className="analysis-empty"><NotebookText size={32} strokeWidth={1.75} aria-hidden /><p>Chưa có câu hỏi nào. Đặt câu hỏi ở khung trợ lý bên phải.</p></div>}
+                onEncoding={changeEncoding} />)}
+          {!visibleRecord && ask.status !== "running" && <div className="analysis-empty"><NotebookText size={32} strokeWidth={1.75} aria-hidden /><p>Chưa có câu hỏi nào. Đặt câu hỏi ở khung trợ lý bên phải.</p></div>}
         </div>}
       </main>
     </div>
   </div>;
 }
 
-function AnalysisBlock({ record, selected, encoding, requested, pageReady, added, onResult, onSelect, onEncoding, onAdd }: {
+function ResultTabs({ ids, activeId, records, results, encodings, onSelect, onClose }: {
+  ids: string[];
+  activeId: string | undefined;
+  records: Record<string, ResultRecord>;
+  results: ResultRecord[];
+  encodings: Record<string, ReturnType<typeof defaultEncoding>>;
+  onSelect: (id: string) => void;
+  onClose: (id: string) => void;
+}) {
+  return <div className="result-tabs" role="tablist" aria-label="Kết quả đang mở">
+    {ids.map((id) => {
+      const record = records[id] ?? results.find((item) => item.id === id);
+      if (!record) return null;
+      const Icon = record.question_type === "report" ? FileText
+        : record.status !== "ok" || record.document ? Table2 : CHART_TYPES[(encodings[id] ?? initialEncoding(record)).chartKind].icon;
+      return <div className={id === activeId ? "result-tab active" : "result-tab"} key={id}>
+        <button type="button" role="tab" aria-selected={id === activeId} title={record.question} onClick={() => onSelect(id)}>
+          <Icon size={14} strokeWidth={1.75} aria-hidden />{tabLabel(record.question)}
+        </button>
+        <button type="button" className="tab-close" aria-label={`Đóng ${id}`} title={`Đóng ${id}`} onClick={() => onClose(id)}><X size={12} strokeWidth={1.75} /></button>
+      </div>;
+    })}
+  </div>;
+}
+
+function AnalysisBlock({ record, encoding, requested, pageReady, added, onResult, onSelect, onEncoding, onAdd }: {
   record: ResultRecord;
-  selected: boolean;
   encoding: ReturnType<typeof defaultEncoding>;
   requested: Set<string>;
   onResult: (id: string) => Promise<ResultRecord | undefined> | ResultRecord | void;
@@ -115,7 +145,8 @@ function AnalysisBlock({ record, selected, encoding, requested, pageReady, added
   added: boolean;
   onAdd: (record: ResultRecord, encoding: ReturnType<typeof defaultEncoding>) => Promise<void>;
 }) {
-  const [customizing, setCustomizing] = useState(false); const [vegaView, setVegaView] = useState<View | null>(null);
+  const [customizing, setCustomizing] = useState(false); const [sqlOpen, setSqlOpen] = useState(false);
+  const [vegaView, setVegaView] = useState<View | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const rows = useMemo(() => record.rows ?? [], [record.rows]);
   const spec = useMemo(() => buildSpec(encoding, record.columns, rows), [encoding, record.columns, rows]);
@@ -137,20 +168,18 @@ function AnalysisBlock({ record, selected, encoding, requested, pageReady, added
     if (!vegaView) return;
     const link = document.createElement("a"); link.href = await vegaView.toImageURL("png", 2); link.download = `${record.id}.png`; link.click();
   };
-  const title = record.question.length > 80 ? `${record.question.slice(0, 79)}…` : record.question;
-  const subtitle = <>{record.id} · {formatNumber(record.row_count)} dòng × {record.columns.length} cột{record.parent_id && <> · hỏi tiếp từ <button className="parent-result" type="button" onClick={(event) => { event.stopPropagation(); onSelect(record.parent_id!); }}>{record.parent_id}</button></>}</>;
-  const actions = <>
-    {spec && <button className="icon-button" type="button" aria-label="Tải PNG" title="Tải PNG" onClick={() => void png()}><ImageDown size={15} strokeWidth={1.75} /></button>}
-    <button className="icon-button" type="button" aria-label="Tải CSV" title="Tải CSV" onClick={() => downloadCsv(record.id, record.columns.map((column) => column.name), rows)}><Download size={15} strokeWidth={1.75} /></button>
-    {record.status === "ok" && !record.document && <button className="icon-button" type="button" aria-label={added ? "Đã có trên Page View" : "Thêm vào Page View"} title={added ? "Đã có trên Page View" : pageReady ? "Thêm vào Page View" : "Đang tải Page View…"} disabled={added || !pageReady} onClick={() => void onAdd(record, encoding)}>{added ? <Check size={15} strokeWidth={1.75} /> : <SquarePlus size={15} strokeWidth={1.75} />}</button>}
-  </>;
+  const onEncodingChange = useCallback((value: ReturnType<typeof defaultEncoding>) => onEncoding(record.id, value), [onEncoding, record.id]);
+  const loaded = record.status !== "ok" || record.rows !== undefined;
+  const hasToolbar = record.status === "ok" && !record.document && record.rows !== undefined;
   return <article className="analysis-block" id={`block-${record.id}`}>
-    <p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{record.question}</p>
-    <Card title={title} subtitle={subtitle} actions={actions} selected={selected} onSelect={() => onSelect(record.id)}>
-      {record.status !== "ok" || record.rows !== undefined
-        ? <ResultBody record={record} encoding={encoding} onEncoding={(value) => onEncoding(record.id, value)} showEncoding={customizing} onShowEncoding={() => setCustomizing(true)} onView={onView} />
-        : loadFailed ? <p className="result-load-error">Không tải được kết quả.<button type="button" onClick={retry}><RotateCcw size={14} strokeWidth={1.75} aria-hidden />Thử lại</button></p>
-          : <p className="result-loading"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải kết quả…</p>}
-    </Card>
+    {hasToolbar && <ChartToolbar columns={record.columns} rows={rows} encoding={encoding} onEncoding={onEncodingChange}
+      customizing={customizing} onToggleCustomizing={() => setCustomizing((value) => !value)} sqlOpen={sqlOpen} onToggleSql={() => setSqlOpen((value) => !value)}
+      pageReady={pageReady} added={added} onAdd={() => void onAdd(record, encoding)}
+      onPng={spec ? () => void png() : undefined} onCsv={() => downloadCsv(record.id, record.columns.map((column) => column.name), rows)} />}
+    {loaded
+      ? <ResultBody record={record} encoding={encoding} onEncoding={onEncodingChange} showEncoding={customizing} onCloseEncoding={() => setCustomizing(false)}
+        showSql={sqlOpen} onCloseSql={() => setSqlOpen(false)} onOpenParent={onSelect} onView={onView} />
+      : loadFailed ? <p className="result-load-error">Không tải được kết quả.<button type="button" onClick={retry}><RotateCcw size={14} strokeWidth={1.75} aria-hidden />Thử lại</button></p>
+        : <p className="result-loading"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải kết quả…</p>}
   </article>;
 }
