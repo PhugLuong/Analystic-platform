@@ -32,7 +32,7 @@ class Settings:
     )
     temperature: float = field(default_factory=lambda: float(_env("TEMPERATURE", "0")))
     max_output_tokens: int = field(default_factory=lambda: int(_env("MAX_OUTPUT_TOKENS", "1200")))
-    llm_timeout_s: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT_S", "60")))
+    llm_timeout_s: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT_S", "120")))
     max_repairs: int = field(default_factory=lambda: int(_env("MAX_REPAIRS", "2")))
     row_limit: int = field(default_factory=lambda: int(_env("ROW_LIMIT", "1000")))
     query_timeout_s: float = field(default_factory=lambda: float(_env("QUERY_TIMEOUT_S", "20")))

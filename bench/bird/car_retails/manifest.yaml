@@ -54,7 +54,9 @@ tables:
       territory: Cột "territory"
   orderdetails:
     description_vi: Dữ liệu tải lên từ file "orderdetails.csv"
-    primary_key: []
+    primary_key:
+    - order_number
+    - product_code
     columns:
       order_number: Cột "orderNumber"
       product_code: Cột "productCode"
@@ -75,7 +77,9 @@ tables:
       customer_number: Cột "customerNumber"
   payments:
     description_vi: Dữ liệu tải lên từ file "payments.csv"
-    primary_key: []
+    primary_key:
+    - customer_number
+    - check_number
     columns:
       customer_number: Cột "customerNumber"
       check_number: Cột "checkNumber"
@@ -104,6 +108,10 @@ tables:
       buy_price: Cột "buyPrice"
       msrp: Cột "MSRP"
 foreign_keys:
+- table: customers
+  column: sales_rep_employee_number
+  ref_table: employees
+  ref_column: employee_number
 - table: employees
   column: office_code
   ref_table: offices

@@ -45,12 +45,16 @@ def _superstore() -> SchemaContext:
     )
 
 
+def _msg(finding):
+    return finding.message if finding else None
+
+
 def test_wrong_join_keys_are_flagged():
     mt20 = ("SELECT AVG(r.review_score) FROM customers c JOIN order_reviews r ON c.customer_id = r.order_id")
-    message = lint(mt20, OLIST, "Điểm đánh giá trung bình của khách hàng")
+    message = _msg(lint(mt20, OLIST, "Điểm đánh giá trung bình của khách hàng"))
     assert message and "customers.customer_id = order_reviews.order_id" in message and "không khớp khóa nào" in message
     mt05 = "SELECT COUNT(*) FROM customers WHERE customer_unique_id IN (SELECT customer_id FROM orders)"
-    message = lint(mt05, OLIST, "Số khách hàng có đơn")
+    message = _msg(lint(mt05, OLIST, "Số khách hàng có đơn"))
     assert message and "customers.customer_unique_id = orders.customer_id" in message
     assert "Các khóa nối hợp lệ liên quan" in message and "Viết lại truy vấn nối" in message
 
@@ -86,7 +90,7 @@ def test_gold_sql_is_never_flagged(case):
 
 def test_unrequested_status_filter():
     st13 = "SELECT COUNT(*) FROM orders o WHERE o.order_status = 'delivered'"
-    message = lint(st13, OLIST, "Có bao nhiêu đơn được trả góp 3 kỳ?")
+    message = _msg(lint(st13, OLIST, "Có bao nhiêu đơn được trả góp 3 kỳ?"))
     assert message and message.startswith("Truy vấn lọc orders.order_status theo trạng thái")
     assert lint(st13, OLIST, "Doanh thu theo tháng") is None
     assert lint("SELECT COUNT(*) FROM orders WHERE order_status = 'canceled'", OLIST, "Đếm đơn bị hủy") is None
@@ -106,7 +110,7 @@ def test_ban_matches_whole_word_only():
 def test_composite_key_must_be_complete():
     schema = _superstore()
     partial = "SELECT SUM(c.sales) FROM central c JOIN product p ON c.product_id = p.product_id"
-    message = lint(partial, schema, "Tổng doanh thu")
+    message = _msg(lint(partial, schema, "Tổng doanh thu"))
     assert message == (
         "Phép nối central với product phải đủ: central.product_id = product.product_id "
         "AND central.region = product.region."
@@ -155,7 +159,7 @@ def test_pipeline_runs_anyway_with_warning_when_repair_is_still_linted(catalog):
     assert answer.sql == BAD + " AND 1 = 1"
     assert sum(a.lint_rejected for a in answer.attempts) == 1
     assert len(llm.calls) == 2  # exactly one lint-caused repair
-    assert any("theo trạng thái" in w for w in answer.warnings)
+    assert answer.warnings == ["Truy vấn có lọc theo trạng thái mà câu hỏi không nêu; hãy kiểm lại phạm vi số liệu."]
 
 
 def test_pipeline_no_lint_when_no_repairs_or_switch_off(catalog):
