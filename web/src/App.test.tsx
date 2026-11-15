@@ -322,4 +322,77 @@ data: {}
     expect(window.location.hash).toBe("#/w/olist/s/s1/page");
     expect(screen.getByRole("heading", { name: "Page View" })).toBeInTheDocument();
   });
+
+  describe("Thử lại repeats the exact failed request", () => {
+    type Call = { url: string; body: Record<string, unknown> };
+    function retryApi(results: ResultRecord[], failing: (url: string, n: number) => boolean) {
+      const calls: Call[] = [];
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url === "/api/auth/me") return authOff();
+        if (url === "/api/health") return json({ status: "ok", dataset: "Olist", tables: 1, fake_llm: true });
+        if (url === "/api/workspaces/olist/schema") return json({ ...schema, workspace_id: "olist", readonly: true, edited: { tables: [], columns: [] } });
+        if (url === "/api/models") return json(models);
+        if (url === "/api/sessions?workspace_id=olist") return json([{ id: "s1", workspace_id: "olist", title: "Phiên", created_at: "", updated_at: "", result_count: results.length }]);
+        if (url === "/api/sessions/s1/results") return json(results);
+        if (url === "/api/workspaces/olist/page") return json({ title: "Page View", subtitle: "", updated_at: null, items: [{ id: "c1", kind: "table", width: 3, session_id: "s1", result_id: "kq_1", encoding: { chartKind: "table", channels: {}, ordered: false }, missing: false, result: answer }] });
+        if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
+        if (url.endsWith("/ask") || url.endsWith("/report")) {
+          calls.push({ url, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+          const n = calls.filter((call) => call.url === url).length;
+          return failing(url, n) ? json({ detail: "Máy chủ lỗi" }, 500) : stream();
+        }
+        throw new Error(`Unexpected fetch ${url}`);
+      });
+      return calls;
+    }
+    const retryButton = () => screen.findByRole("button", { name: "Thử lại" });
+
+    it("keeps parent_id of a follow-up question", async () => {
+      const calls = retryApi([{ ...answer, id: "kq_2", parent_id: "kq_1" }], (_url, n) => n === 1);
+      renderApp("#/w/olist/s/s1");
+      fireEvent.click(await screen.findByRole("button", { name: "Hỏi lại" }));
+      fireEvent.click(await retryButton());
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(calls[0].body).toMatchObject({ question: answer.question, parent_id: "kq_1" });
+      expect(calls[1].url).toBe(calls[0].url);
+      expect(calls[1].body).toMatchObject({ question: answer.question, parent_id: "kq_1" });
+    });
+
+    it("keeps no_clarify of a choice picked from a clarify answer", async () => {
+      const choice = "Khách hàng nào có số đơn nhiều nhất?";
+      const clarify: ResultRecord = { ...answer, id: "kq_1", question: "Khách hàng tốt nhất là ai?", status: "clarify", columns: [], rows: [], row_count: 0, sql: null, attempts: [], plan: { in_scope: true, question_type: "clarify", scope_reason: "Bạn muốn xếp theo tiêu chí nào?", intent: "", answer_shape: "other", tables: [], suggestions: [choice] } };
+      const calls = retryApi([clarify], (_url, n) => n === 1);
+      renderApp("#/w/olist/s/s1");
+      fireEvent.click(await screen.findByRole("button", { name: choice }));
+      fireEvent.click(await retryButton());
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(calls[0].body).toMatchObject({ question: choice, no_clarify: true });
+      expect(calls[1].body).toMatchObject({ question: choice, no_clarify: true });
+      expect(calls[1].body).not.toHaveProperty("parent_id");
+    });
+
+    it("calls /report again with the same body after a report failure", async () => {
+      const calls = retryApi([answer], (url, n) => url.endsWith("/report") && n === 1);
+      renderApp("#/w/olist/s/s1/page");
+      fireEvent.click(await screen.findByRole("button", { name: "Viết báo cáo" }));
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Viết báo cáo" })).getByRole("button", { name: "Viết báo cáo" }));
+      fireEvent.click(await retryButton());
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(calls.map((call) => call.url)).toEqual(["/api/sessions/s1/report", "/api/sessions/s1/report"]);
+      expect(calls[1].body).toEqual(calls[0].body);
+      expect(calls[0].body).toHaveProperty("cards");
+    });
+
+    it("sends a plain question without parent_id or no_clarify", async () => {
+      const calls = retryApi([], (_url, n) => n === 1);
+      renderApp("#/w/olist/s/s1");
+      fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
+      fireEvent.click(await retryButton());
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(calls[1].body).toMatchObject({ question: "Số đơn theo trạng thái" });
+      expect(calls[1].body).not.toHaveProperty("parent_id");
+      expect(calls[1].body).not.toHaveProperty("no_clarify");
+    });
+  });
 });

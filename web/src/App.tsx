@@ -21,6 +21,8 @@ import { parseRoute, routeHref, type Route, type Screen } from "./routing";
 import { useAppDispatch, useAppSelector } from "./store";
 import { authLost, authResolved, bootstrapped, eventReceived, modelSelected, pageLoaded, previewLoaded, questionFailed, questionStarted, questionStopped, resultLoaded, resultsMerged, sessionLoaded, signedOut, viewResult, viewSource, workspaceChanged } from "./store/appSlice";
 
+type RetryRequest = { kind: "ask"; question: string; parentId?: string; noClarify?: boolean } | { kind: "report"; body: ReportRequestBody };
+
 function storageGet(storage: Storage, key: string): string { try { return storage.getItem(key) ?? ""; } catch { return ""; } }
 function storageSet(storage: Storage, key: string, value: string): void { try { storage.setItem(key, value); } catch { /* private mode */ } }
 
@@ -89,7 +91,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   const [flowOpen, setFlowOpen] = useState(() => storageGet(localStorage, "viqa.flow-open") === "1");
   const [presenting, setPresenting] = useState(false); const [pageLoadError, setPageLoadError] = useState("");
   const [initialScreen] = useState(screen);
-  const controller = useRef<AbortController | null>(null); const lastQuestion = useRef("");
+  const controller = useRef<AbortController | null>(null); const lastRequest = useRef<RetryRequest | null>(null);
   const loadPreview = useCallback(async (name: string) => { try { dispatch(previewLoaded(await api.workspacePreview(wid, name))); } catch { /* table remains selectable */ } }, [dispatch, wid]);
   const loadResult = useCallback(async (id: string) => { if (!app.session.sid) return; if (app.session.records[id]?.rows) return app.session.records[id]; try { const value = await api.result(app.session.sid, id); dispatch(resultLoaded(value)); return value; } catch { return undefined; } }, [app.session.records, app.session.sid, dispatch]);
   const loadPage = useCallback(async () => { setPageLoadError(""); try { dispatch(pageLoaded(await api.page(wid))); } catch (error) { setPageLoadError(error instanceof ApiError ? error.detail : error instanceof Error ? error.message : "Không thể tải Page View"); } }, [dispatch, wid]);
@@ -122,7 +124,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   useEffect(() => { if (app.selectedModel) storageSet(localStorage, "viqa.model", app.selectedModel); }, [app.selectedModel]);
   const ask = useCallback(async (question: string, parentId?: string, noClarify?: boolean) => {
     if (!app.session.sid || app.ask.status === "running") return;
-    lastQuestion.current = question; dispatch(questionStarted(question)); controller.current = new AbortController();
+    lastRequest.current = { kind: "ask", question, parentId, noClarify }; dispatch(questionStarted(question)); controller.current = new AbortController();
     let finalAnswer: ResultRecord | undefined;
     try { await postSSE(`/api/sessions/${encodeURIComponent(app.session.sid)}/ask`, { question, model_id: app.selectedModel, ...(parentId ? { parent_id: parentId } : {}), ...(noClarify ? { no_clarify: true } : {}) } satisfies AskRequest, (message) => { if (message.event === "answer") finalAnswer = message.data as unknown as ResultRecord; dispatch(eventReceived(message)); }, controller.current.signal); }
     catch (error) { if (!controller.current.signal.aborted) dispatch(questionFailed(error instanceof ApiError && error.status === 409 && error.detail === "Mô hình chưa sẵn sàng" ? "Mô hình chưa được cấu hình trên máy chủ" : error instanceof Error ? error.message : "Lỗi mạng")); }
@@ -131,7 +133,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   const writeReport = useCallback(async (body: ReportRequestBody) => {
     if (!app.session.sid || app.ask.status === "running") return;
     const question = body.focus || "Báo cáo từ Page View";
-    lastQuestion.current = question; dispatch(questionStarted(question)); controller.current = new AbortController();
+    lastRequest.current = { kind: "report", body }; dispatch(questionStarted(question)); controller.current = new AbortController();
     let failed = false;
     try {
       await postSSE(`/api/sessions/${encodeURIComponent(app.session.sid)}/report`, { ...body, model_id: app.selectedModel }, (message) => dispatch(eventReceived(message)), controller.current.signal);
@@ -144,6 +146,8 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
     if (failed) return;
     window.location.hash = routeHref({ kind: "session", wid, sid: app.session.sid, screen: "data" });
   }, [app.ask.status, app.selectedModel, app.session.sid, dispatch, wid]);
+  // Repeat the exact request that failed: follow-up context, no_clarify flag, or the report body.
+  const retry = () => { const last = lastRequest.current; if (!last) return; if (last.kind === "ask") void ask(last.question, last.parentId, last.noClarify); else void writeReport(last.body); };
   if (!ready || !workspaceSchema) return <p className="loading-page"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải workspace…</p>;
   const assistantVisible = (screen === "data" || screen === "page") && !assistantHidden;
   const navigateToData = (name: string) => {
@@ -166,7 +170,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   return <div className={assistantVisible ? "app-shell" : "app-shell assistant-hidden"}>
     <Rail wid={wid} sid={sid} screen={screen} />
     <section className="workspace-center"><TopBar wid={wid} screen={screen} assistantHidden={assistantHidden} onAssistantHiddenChange={setAssistantHidden} onPresent={() => setPresenting(true)} /><div className="screen-scroll">{screenContent}</div></section>
-    {assistantVisible && <div className="assistant-column"><Assistant onAsk={(question, parentId, noClarify) => void ask(question, parentId, noClarify)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={() => void ask(lastQuestion.current)} onResult={loadResult} onOpen={openResult} /></div>}
+    {assistantVisible && <div className="assistant-column"><Assistant onAsk={(question, parentId, noClarify) => void ask(question, parentId, noClarify)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={retry} onResult={loadResult} onOpen={openResult} /></div>}
   </div>;
 }
 
