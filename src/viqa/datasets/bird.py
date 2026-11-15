@@ -27,6 +27,7 @@ SOURCE_SHA256 = {
     "superstore": "6090a5d5214c49b4eb41ab793e87c370bf54973febe6a017d569c6d0c245ab77",
     "car_retails": "a5c434b67cd62c8e35721dfb462405b8750fee684e9d005f79bcc23bacdb1bf5",
     "regional_sales": "9820888505c30dfd913738265ddb9150bf1c33a93e1b236313964ada98423a0c",
+    "retail_world": "90ac33a038f95e9f2fae7ed4782b3bbe5e65ee94b7df5422915a745419f77d33",
 }
 BENCH_DIR = Path(__file__).resolve().parents[3] / "bench" / "bird"
 LIMITS = ImportLimits()

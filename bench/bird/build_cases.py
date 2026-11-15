@@ -1,7 +1,7 @@
 # ruff: noqa: E501  (case table: one question and its gold SQL per line)
 """Regenerate bench/bird/<db>/cases.yaml (T03b). Needs data/bird/<db>.duckdb from `python -m viqa.datasets.bird`.
 
-T03b/T30: Vietnamese BIRD-derived test cases for superstore, car_retails and regional_sales, gold SQL written for the
+T03b/T30/T33: Vietnamese BIRD-derived test cases for superstore, car_retails, regional_sales and retail_world, gold SQL written for the
 normalized names of the upload path (DuckDB). Every gold query is executed here; empty/NULL results fail."""
 from __future__ import annotations
 
@@ -247,13 +247,155 @@ REGIONAL_SALES = [
 ]
 
 
+# T33: BIRD retail_world (Northwind-lite). The data has no unit price per order line: revenue uses the list price of products.
+OD = "order_details od"
+OD_P = "order_details od JOIN products p ON p.product_id = od.product_id"
+OD_O = "order_details od JOIN orders o ON o.order_id = od.order_id"
+OD_PO = f"{OD_P} JOIN orders o ON o.order_id = od.order_id"
+P_S = "products p JOIN suppliers s ON s.supplier_id = p.supplier_id"
+P_C = "products p JOIN categories c ON c.category_id = p.category_id"
+O_C = "orders o JOIN customers c ON c.customer_id = o.customer_id"
+O_E = "orders o JOIN employees e ON e.employee_id = o.employee_id"
+O_SH = "orders o JOIN shippers sh ON sh.shipper_id = o.shipper_id"
+LINE_REV = "od.quantity * p.price"
+REV_NOTE = "(Doanh thu của một dòng đơn hàng là số lượng nhân giá niêm yết của sản phẩm.)"
+
+RETAIL_WORLD = [
+    # single_table
+    ("bird:62", "Có bao nhiêu nhà cung cấp ở Mỹ (Country là 'USA')?",
+     "SELECT COUNT(*) FROM suppliers WHERE country = 'USA'"),
+    ("bird:356", "Có bao nhiêu khách hàng ở thành phố London?",
+     "SELECT COUNT(*) FROM customers WHERE city = 'London'"),
+    ("bird:35", "Nhân viên trẻ nhất (ngày sinh muộn nhất) tên đầy đủ là gì?",
+     "SELECT first_name, last_name FROM employees WHERE birth_date = (SELECT MAX(birth_date) FROM employees)"),
+    ("bird:340", "Sản phẩm có mã số 77 tên là gì?",
+     "SELECT product_name FROM products WHERE product_id = 77"),
+    ("bird:237", "Danh mục Condiments có mã số nào và mô tả ra sao?",
+     "SELECT category_id, description FROM categories WHERE category_name = 'Condiments'"),
+    ("bird:288", "Danh mục nào có mô tả là 'Soft drinks, coffees, teas, beers, and ales'?",
+     "SELECT category_name FROM categories WHERE description = 'Soft drinks, coffees, teas, beers, and ales'"),
+    ("bird:358", "Nhân viên nào sinh ngày 4 tháng 3 năm 1955? Cho biết họ tên đầy đủ.",
+     "SELECT first_name, last_name FROM employees WHERE birth_date = DATE '1955-03-04'"),
+    ("pattern:filter", "Có bao nhiêu sản phẩm có giá niêm yết từ 30 trở lên?",
+     "SELECT COUNT(*) FROM products WHERE price >= 30"),
+    # multi_table
+    ("bird:27", "Liệt kê tên các sản phẩm do nhà cung cấp ở Nhật (Country là 'Japan') cung cấp.",
+     f"SELECT p.product_name FROM {P_S} WHERE s.country = 'Japan'"),
+    ("bird:37", "Nhân viên Michael Suyama đã xử lý bao nhiêu đơn hàng?",
+     f"SELECT COUNT(*) FROM {O_E} WHERE e.first_name = 'Michael' AND e.last_name = 'Suyama'"),
+    ("bird:46", "Danh mục Dairy Products có bao nhiêu sản phẩm?",
+     f"SELECT COUNT(*) FROM {P_C} WHERE c.category_name = 'Dairy Products'"),
+    ("bird:47", "Sản phẩm Tofu thuộc danh mục nào?",
+     f"SELECT c.category_name FROM {P_C} WHERE p.product_name = 'Tofu'"),
+    ("bird:51", "Người liên hệ (contact) của nhà cung cấp sản phẩm Gudbrandsdalsost là ai?",
+     f"SELECT s.contact_name FROM {P_S} WHERE p.product_name = 'Gudbrandsdalsost'"),
+    ("bird:255", "Các khách hàng ở Ireland đã đặt tổng cộng bao nhiêu đơn hàng?",
+     f"SELECT COUNT(*) FROM {O_C} WHERE c.country = 'Ireland'"),
+    ("bird:277", "Ai là nhân viên xử lý đơn hàng số 10274? Cho biết họ tên đầy đủ.",
+     f"SELECT e.first_name, e.last_name FROM {O_E} WHERE o.order_id = 10274"),
+    ("bird:316", "Nêu tên các sản phẩm của những nhà cung cấp ở Phần Lan (Country là 'Finland').",
+     f"SELECT p.product_name FROM {P_S} WHERE s.country = 'Finland'"),
+    ("bird:317", "Sản phẩm Mozzarella di Giovanni thuộc danh mục nào? Cho biết cả mô tả của danh mục đó.",
+     f"SELECT c.category_name, c.description FROM {P_C} WHERE p.product_name = 'Mozzarella di Giovanni'"),
+    ("bird:18", "Đơn hàng số 10248 có những sản phẩm nào?",
+     f"SELECT p.product_name FROM {OD_P} WHERE od.order_id = 10248"),
+    ("bird:20", f"Dòng hàng Ikura trong đơn số 10273 trị giá bao nhiêu? {REV_NOTE}",
+     f"SELECT {LINE_REV} FROM {OD_P} WHERE od.order_id = 10273 AND p.product_name = 'Ikura'"),
+    ("bird:23", "Có bao nhiêu đơn hàng có đặt sản phẩm Tofu?",
+     f"SELECT COUNT(DISTINCT od.order_id) FROM {OD_P} WHERE p.product_name = 'Tofu'"),
+    ("bird:344", "Có bao nhiêu đơn hàng do hãng vận chuyển Federal Shipping giao?",
+     f"SELECT COUNT(*) FROM {O_SH} WHERE sh.shipper_name = 'Federal Shipping'"),
+    ("bird:372", "Số điện thoại của hãng vận chuyển giao đơn hàng số 10296 là gì?",
+     f"SELECT sh.phone FROM {O_SH} WHERE o.order_id = 10296"),
+    ("bird:153", "Khách hàng Ernst Handel đã đặt bao nhiêu đơn hàng?",
+     f"SELECT COUNT(*) FROM {O_C} WHERE c.customer_name = 'Ernst Handel'"),
+    ("bird:149", "Trong một dòng đơn hàng, số lượng Manjimup Dried Apples lớn nhất từng được đặt là bao nhiêu?",
+     f"SELECT MAX(od.quantity) FROM {OD_P} WHERE p.product_name = 'Manjimup Dried Apples'"),
+    ("bird:184", "Tổng số lượng Uncle Bob's Organic Dried Pears đã được đặt từ trước đến nay là bao nhiêu?",
+     f"SELECT SUM(od.quantity) FROM {OD_P} WHERE p.product_name = 'Uncle Bob''s Organic Dried Pears'"),
+    ("bird:185", "Trong nhóm hàng Seafood, có bao nhiêu dòng đơn hàng đặt số lượng trên 50?",
+     f"SELECT COUNT(*) FROM {OD_P} JOIN categories c ON c.category_id = p.category_id WHERE c.category_name = 'Seafood' AND od.quantity > 50"),
+    ("bird:301", "Giá niêm yết của Chef Anton's Cajun Seasoning cao hơn Chef Anton's Gumbo Mix bao nhiêu? (Hai sản phẩm cùng của nhà cung cấp New Orleans Cajun Delights.)",
+     f"SELECT ROUND(MAX(CASE WHEN p.product_name = 'Chef Anton''s Cajun Seasoning' THEN p.price END) - MAX(CASE WHEN p.product_name = 'Chef Anton''s Gumbo Mix' THEN p.price END), 2) FROM {P_S} WHERE s.supplier_name = 'New Orleans Cajun Delights'"),
+    ("bird:312", "Sir Rodney's Marmalade do nhà cung cấp nào cung cấp, và người liên hệ của nhà cung cấp đó là ai?",
+     f"SELECT s.supplier_name, s.contact_name FROM {P_S} WHERE p.product_name = 'Sir Rodney''s Marmalade'"),
+    ("bird:318", "Nêu tên các nhà cung cấp có sản phẩm thuộc danh mục có mô tả là 'Cheeses'.",
+     f"SELECT DISTINCT s.supplier_name FROM {P_S} JOIN categories c ON c.category_id = p.category_id WHERE c.description = 'Cheeses'"),
+    ("bird:272", "Sản phẩm đắt nhất và sản phẩm rẻ nhất (theo giá niêm yết) là gì? Cho biết tên sản phẩm và danh mục của từng sản phẩm.",
+     f"SELECT p.product_name, c.category_name FROM {P_C} WHERE p.price IN ((SELECT MAX(price) FROM products), (SELECT MIN(price) FROM products))"),
+    ("pattern:distinct", "Có bao nhiêu khách hàng khác nhau từng đặt đơn hàng do Speedy Express giao?",
+     f"SELECT COUNT(DISTINCT o.customer_id) FROM {O_SH} WHERE sh.shipper_name = 'Speedy Express'"),
+    ("pattern:anti", "Có bao nhiêu khách hàng chưa từng đặt đơn hàng nào?",
+     "SELECT COUNT(*) FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE o.order_id IS NULL"),
+    # aggregate_rank
+    ("bird:58", "Nước nào có nhiều khách hàng nhất? Nước đó có bao nhiêu khách hàng?",
+     "SELECT country, COUNT(*) AS so_khach FROM customers GROUP BY country ORDER BY so_khach DESC LIMIT 1"),
+    ("bird:217", "Các nhà cung cấp tập trung nhiều nhất ở nước nào?",
+     "SELECT country FROM suppliers GROUP BY country ORDER BY COUNT(*) DESC LIMIT 1"),
+    ("bird:82", "Nhân viên nào xử lý nhiều đơn hàng nhất? Cho biết họ tên đầy đủ.",
+     f"SELECT e.first_name, e.last_name FROM {O_E} GROUP BY e.employee_id, e.first_name, e.last_name ORDER BY COUNT(*) DESC LIMIT 1"),
+    ("bird:98", "10 sản phẩm bán được nhiều nhất (tính theo tổng số lượng đặt) là những sản phẩm nào? Xếp từ nhiều xuống ít.",
+     f"SELECT p.product_name FROM {OD_P} GROUP BY p.product_id, p.product_name ORDER BY SUM(od.quantity) DESC LIMIT 10"),
+    ("bird:91", "Sản phẩm nào có tổng số lượng bán ra lớn nhất?",
+     f"SELECT p.product_name FROM {OD_P} GROUP BY p.product_id, p.product_name ORDER BY SUM(od.quantity) DESC LIMIT 1"),
+    ("bird:339", f"Trong danh mục Confections, sản phẩm nào bán được nhiều nhất (theo tổng số lượng đặt) và doanh thu của sản phẩm đó là bao nhiêu? {REV_NOTE}",
+     f"SELECT p.product_name, SUM({LINE_REV}) AS doanh_thu FROM {OD_P} JOIN categories c ON c.category_id = p.category_id WHERE c.category_name = 'Confections' GROUP BY p.product_id, p.product_name ORDER BY SUM(od.quantity) DESC LIMIT 1"),
+    ("bird:229", "Nhà cung cấp của sản phẩm có giá niêm yết cao nhất tên là gì?",
+     f"SELECT s.supplier_name FROM {P_S} ORDER BY p.price DESC LIMIT 1"),
+    ("bird:200", "Sản phẩm có giá niêm yết thấp nhất là gì, và do nhà cung cấp nào cung cấp?",
+     f"SELECT p.product_name, s.supplier_name FROM {P_S} ORDER BY p.price ASC LIMIT 1"),
+    ("bird:67", "Trong các đơn của khách hàng ở Mỹ (Country là 'USA'), hãng vận chuyển nào được dùng nhiều nhất (tính theo số đơn)?",
+     "SELECT sh.shipper_name FROM orders o JOIN customers c ON c.customer_id = o.customer_id JOIN shippers sh ON sh.shipper_id = o.shipper_id WHERE c.country = 'USA' GROUP BY sh.shipper_id, sh.shipper_name ORDER BY COUNT(*) DESC LIMIT 1"),
+    ("bird:330", "Sản phẩm có giá niêm yết cao nhất đã được bán với tổng số lượng bao nhiêu?",
+     f"SELECT SUM(od.quantity) FROM {OD_P} WHERE p.price = (SELECT MAX(price) FROM products) GROUP BY p.product_id"),
+    ("bird:338", "Khách ruột của cửa hàng (khách đặt nhiều đơn nhất) là ai, và họ mua nhiều nhất thuộc danh mục nào (tính theo tổng số lượng)?",
+     f"SELECT c.customer_name, cat.category_name FROM {OD_PO} JOIN customers c ON c.customer_id = o.customer_id JOIN categories cat ON cat.category_id = p.category_id WHERE o.customer_id = (SELECT customer_id FROM orders GROUP BY customer_id ORDER BY COUNT(*) DESC LIMIT 1) GROUP BY c.customer_name, cat.category_id, cat.category_name ORDER BY SUM(od.quantity) DESC LIMIT 1"),
+    ("bird:116", "Với các khách hàng có mã bưu chính (postal code) 28023, sản phẩm nào có tổng số lượng đặt ít nhất?",
+     f"SELECT p.product_name FROM {OD_PO} JOIN customers c ON c.customer_id = o.customer_id WHERE c.postal_code = '28023' GROUP BY p.product_id, p.product_name ORDER BY SUM(od.quantity) ASC, p.product_name LIMIT 1"),
+    ("pattern:topn", f"5 khách hàng có doanh thu cao nhất là ai? {REV_NOTE}",
+     f"SELECT c.customer_name, SUM({LINE_REV}) AS doanh_thu FROM {OD_PO} JOIN customers c ON c.customer_id = o.customer_id GROUP BY c.customer_id, c.customer_name ORDER BY doanh_thu DESC LIMIT 5"),
+    ("pattern:group", f"Doanh thu theo từng danh mục sản phẩm, xếp từ cao xuống thấp. {REV_NOTE}",
+     f"SELECT c.category_name, SUM({LINE_REV}) AS doanh_thu FROM {OD_P} JOIN categories c ON c.category_id = p.category_id GROUP BY c.category_id, c.category_name ORDER BY doanh_thu DESC"),
+    ("pattern:group", "Số lượng sản phẩm của từng danh mục, xếp từ nhiều xuống ít (bằng nhau thì xếp theo tên danh mục).",
+     f"SELECT c.category_name, COUNT(*) AS so_san_pham FROM {P_C} GROUP BY c.category_id, c.category_name ORDER BY so_san_pham DESC, c.category_name"),
+    ("pattern:topn", "3 nhà cung cấp có giá niêm yết trung bình của sản phẩm cao nhất là những nhà nào?",
+     f"SELECT s.supplier_name, AVG(p.price) AS gia_tb FROM {P_S} GROUP BY s.supplier_id, s.supplier_name ORDER BY gia_tb DESC LIMIT 3"),
+    # time_window
+    ("bird:209", "Năm 1996 có bao nhiêu đơn hàng của các khách hàng ở Anh (Country là 'UK')?",
+     f"SELECT COUNT(*) FROM {O_C} WHERE year(o.order_date) = 1996 AND c.country = 'UK'"),
+    ("bird:211", "Số đơn hàng năm 1996 của từng nước (theo nước của khách hàng), xếp theo tên nước.",
+     f"SELECT c.country, COUNT(*) AS so_don FROM {O_C} WHERE year(o.order_date) = 1996 GROUP BY c.country ORDER BY c.country"),
+    ("bird:219", "Trong tháng 8 năm 1996, khách hàng đặt nhiều đơn nhất đã đặt bao nhiêu đơn?",
+     "SELECT COUNT(*) FROM orders WHERE year(order_date) = 1996 AND month(order_date) = 8 GROUP BY customer_id ORDER BY COUNT(*) DESC LIMIT 1"),
+    ("bird:205", "Năm 1996, các đơn hàng của khách hàng ở thành phố Madrid chiếm bao nhiêu phần trăm tổng số đơn?",
+     f"SELECT AVG(CASE WHEN c.city = 'Madrid' THEN 100.0 ELSE 0 END) FROM {O_C} WHERE year(o.order_date) = 1996"),
+    ("bird:210", "Khách hàng nào có tổng số lượng đặt hàng lớn nhất trong năm 1996?",
+     f"SELECT c.customer_name FROM {OD_PO} JOIN customers c ON c.customer_id = o.customer_id WHERE year(o.order_date) = 1996 GROUP BY c.customer_id, c.customer_name ORDER BY SUM(od.quantity) DESC LIMIT 1"),
+    ("bird:215", "Khách hàng Ernst Handel đặt nhiều đơn nhất vào năm nào?",
+     f"SELECT year(o.order_date) FROM {O_C} WHERE c.customer_name = 'Ernst Handel' GROUP BY year(o.order_date) ORDER BY COUNT(*) DESC LIMIT 1"),
+    ("bird:224", "Năm 1997, danh mục Condiments bán được tổng cộng bao nhiêu sản phẩm (cộng số lượng đặt)?",
+     f"SELECT SUM(od.quantity) FROM {OD_PO} JOIN categories c ON c.category_id = p.category_id WHERE c.category_name = 'Condiments' AND year(o.order_date) = 1997"),
+    ("bird:101", "Nhân viên nào xử lý nhiều đơn hàng nhất trong năm 1996? Cho biết họ tên đầy đủ.",
+     f"SELECT e.first_name, e.last_name FROM {O_E} WHERE year(o.order_date) = 1996 GROUP BY e.employee_id, e.first_name, e.last_name ORDER BY COUNT(*) DESC LIMIT 1"),
+    ("bird:102", "Trong năm 1997, giá niêm yết trung bình của các sản phẩm trong những dòng hàng thuộc đơn do United Package giao là bao nhiêu? (Tính trung bình trên từng dòng đơn hàng.)",
+     f"SELECT AVG(p.price) FROM {OD_PO} JOIN shippers sh ON sh.shipper_id = o.shipper_id WHERE year(o.order_date) = 1997 AND sh.shipper_name = 'United Package'"),
+    ("pattern:trend", f"Số đơn hàng và doanh thu theo từng tháng của năm 1996. {REV_NOTE}",
+     f"SELECT month(o.order_date) AS thang, COUNT(DISTINCT o.order_id) AS so_don, SUM({LINE_REV}) AS doanh_thu FROM {OD_PO} WHERE year(o.order_date) = 1996 GROUP BY thang ORDER BY thang"),
+    ("pattern:ratio", "Trong năm 1996, mỗi hãng vận chuyển giao bao nhiêu phần trăm tổng số đơn hàng?",
+     f"SELECT sh.shipper_name, COUNT(*) * 100.0 / (SELECT COUNT(*) FROM orders WHERE year(order_date) = 1996) AS ty_le FROM {O_SH} WHERE year(o.order_date) = 1996 GROUP BY sh.shipper_id, sh.shipper_name ORDER BY ty_le DESC"),
+    ("pattern:compare", "Số đơn hàng tháng 12 năm 1996 nhiều hơn tháng 11 năm 1996 bao nhiêu đơn?",
+     "SELECT (SELECT COUNT(*) FROM orders WHERE order_date BETWEEN '1996-12-01' AND '1996-12-31') - (SELECT COUNT(*) FROM orders WHERE order_date BETWEEN '1996-11-01' AND '1996-11-30')"),
+]
+
+
 def db_path(name: str) -> Path:
     return BIRD / f"{name}.duckdb"
 
 
 failures = 0
 for name, items, prefix in [("superstore", SUPERSTORE, "ss"), ("car_retails", CAR, "cr"),
-                            ("regional_sales", REGIONAL_SALES, "rs")]:
+                            ("regional_sales", REGIONAL_SALES, "rs"),
+                            ("retail_world", RETAIL_WORLD, "rw")]:
     con = duckdb.connect(str(db_path(name)), read_only=True)
     cases = []
     for index, (source, question, sql) in enumerate(items, 1):
