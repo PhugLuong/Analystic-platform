@@ -176,7 +176,11 @@ def test_reading_card_is_always_applied():
     item = KnowledgeStore(BUILTIN_DIR, None).get("kinh_doanh_chung/doc_cau_hoi")
     assert item.tier == "domain" and item.always_apply
     assert item.title == "Đọc đúng ngưỡng, nhóm và phạm vi trong câu hỏi"
-    assert "`>= N`" in item.body and "COUNT(DISTINCT" in item.body and "year(cột)" in item.body
+    assert "`>= N`" in item.body and "COUNT(DISTINCT" in item.body
+    assert "không gồm chính N" in item.body and "con số" in item.body
+    assert "year(" not in item.body
+    period = KnowledgeStore(BUILTIN_DIR, None).get("kinh_doanh_chung/khoang_thoi_gian")
+    assert "year(cột)" in period.body and "month(cột)" in period.body and "quy ước" in period.body
     assert "chữ hoa, chữ thường theo dữ liệu" in item.body
 
 
