@@ -1,0 +1,120 @@
+dataset:
+  name: BIRD retail_world
+  source: Người dùng tải lên
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "BIRD retail_world" gồm 8 bảng: categories,
+    customers, employees, order_details, orders, products, shippers, suppliers'
+conventions_vi: []
+tables:
+  categories:
+    description_vi: Dữ liệu tải lên từ file "Categories.csv"
+    primary_key:
+    - category_id
+    columns:
+      category_id: Cột "CategoryID"
+      category_name: Cột "CategoryName"
+      description: Cột "Description"
+  customers:
+    description_vi: Dữ liệu tải lên từ file "Customers.csv"
+    primary_key:
+    - customer_id
+    columns:
+      customer_id: Cột "CustomerID"
+      customer_name: Cột "CustomerName"
+      contact_name: Cột "ContactName"
+      address: Cột "Address"
+      city: Cột "City"
+      postal_code: Cột "PostalCode"
+      country: Cột "Country"
+  employees:
+    description_vi: Dữ liệu tải lên từ file "Employees.csv"
+    primary_key:
+    - employee_id
+    columns:
+      employee_id: Cột "EmployeeID"
+      last_name: Cột "LastName"
+      first_name: Cột "FirstName"
+      birth_date: Cột "BirthDate"
+      photo: Cột "Photo"
+      notes: Cột "Notes"
+  order_details:
+    description_vi: Dữ liệu tải lên từ file "OrderDetails.csv"
+    primary_key:
+    - order_detail_id
+    columns:
+      order_detail_id: Cột "OrderDetailID"
+      order_id: Cột "OrderID"
+      product_id: Cột "ProductID"
+      quantity: Cột "Quantity"
+  orders:
+    description_vi: Dữ liệu tải lên từ file "Orders.csv"
+    primary_key:
+    - order_id
+    columns:
+      order_id: Cột "OrderID"
+      customer_id: Cột "CustomerID"
+      employee_id: Cột "EmployeeID"
+      order_date: Cột "OrderDate"
+      shipper_id: Cột "ShipperID"
+  products:
+    description_vi: Dữ liệu tải lên từ file "Products.csv"
+    primary_key:
+    - product_id
+    columns:
+      product_id: Cột "ProductID"
+      product_name: Cột "ProductName"
+      supplier_id: Cột "SupplierID"
+      category_id: Cột "CategoryID"
+      unit: Cột "Unit"
+      price: Cột "Price"
+  shippers:
+    description_vi: Dữ liệu tải lên từ file "Shippers.csv"
+    primary_key:
+    - shipper_id
+    columns:
+      shipper_id: Cột "ShipperID"
+      shipper_name: Cột "ShipperName"
+      phone: Cột "Phone"
+  suppliers:
+    description_vi: Dữ liệu tải lên từ file "Suppliers.csv"
+    primary_key:
+    - supplier_id
+    columns:
+      supplier_id: Cột "SupplierID"
+      supplier_name: Cột "SupplierName"
+      contact_name: Cột "ContactName"
+      address: Cột "Address"
+      city: Cột "City"
+      postal_code: Cột "PostalCode"
+      country: Cột "Country"
+      phone: Cột "Phone"
+foreign_keys:
+- table: order_details
+  column: order_id
+  ref_table: orders
+  ref_column: order_id
+- table: order_details
+  column: product_id
+  ref_table: products
+  ref_column: product_id
+- table: orders
+  column: customer_id
+  ref_table: customers
+  ref_column: customer_id
+- table: orders
+  column: employee_id
+  ref_table: employees
+  ref_column: employee_id
+- table: orders
+  column: shipper_id
+  ref_table: shippers
+  ref_column: shipper_id
+- table: products
+  column: category_id
+  ref_table: categories
+  ref_column: category_id
+- table: products
+  column: supplier_id
+  ref_table: suppliers
+  ref_column: supplier_id

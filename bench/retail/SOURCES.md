@@ -62,3 +62,17 @@ Dữ liệu Olist: Kaggle `olistbr/brazilian-ecommerce`, giấy phép CC BY-NC-S
 2. Chỉ xem số tổng (EA toàn bộ và theo nhóm). Không đọc từng câu sai, không dùng để chọn few-shot, chỉnh prompt, tri thức hay từ khóa.
 3. Muốn kiểm tra thêm thì soạn một bộ giữ kín mới, không mở lại bộ này.
 4. Chạy phải thêm `--allow-test`; chỉ chạy cho báo cáo cuối hoặc mốc phát hành.
+
+## 6. Bộ giữ kín vòng 2 (T33) (`cases_holdout2.yaml`)
+**Vì sao có.** Hai bộ giữ kín T30 (`cases_holdout.yaml` và BIRD `regional_sales`) đã được xem số tổng ba lần, và các bộ 30–50 câu có độ phân giải thấp: với Mistral Small, chỉ đổi câu chữ trong prompt cũng làm 2–3 câu trên 50 câu đổi kết quả dù hệ thống chạy tất định, nên không phân biệt được thay đổi cỡ 1–2 câu. Bộ này gồm 60 câu `hp01`–`hp60` (đơn bảng 10, nhiều bảng 18, theo thời gian 12, xếp hạng 14, ngoài phạm vi 6), tất cả `split: test`, `source: holdout-1511:<chủ đề>`. Cùng bộ BIRD `retail_world` (60 câu), tạo thành bộ giữ kín dành riêng cho **T12**.
+
+**Cách soạn (15/11/2026).**
+- Như T30: chỉ dựa vào lược đồ và 16 quy ước trong `manifest.yaml` cùng định nghĩa chỉ số trong `src/viqa/knowledge/builtin/`. Người soạn không xem kết quả đo, câu sai hay phân tích lỗi nào, và không đọc SQL vàng của `cases.yaml` hay `cases_holdout.yaml`.
+- Chỉ đọc trường `question` của `cases.yaml` và `cases_holdout.yaml` để tránh trùng; không câu nào trùng chuỗi `question` (test kiểm). Chủ đề mới ví dụ: voucher, thẻ ghi nợ, khách mua của từ 3 người bán, đơn có người bán cùng bang với khách, tỷ lệ đơn thứ Hai, tăng trưởng số đơn tháng 11 so với tháng 10, tỷ lệ hủy theo quý, danh mục có thời gian giao dài nhất.
+- Ngôn ngữ đa dạng: câu ngắn và dài, từ đời thường có định nghĩa ngay trong câu, câu nêu ngưỡng, so hai kỳ, tỷ lệ, theo từng nhóm, tháng và quý trong năm; 6 câu ngoài phạm vi (dữ liệu ngoài, thiếu cột, thiếu dữ liệu hoàn tiền, giả định, chi phí nội bộ, khảo sát NPS).
+- `build_holdout2.py` chạy mọi `gold_sql` trên `data/olist.duckdb`; không chấp nhận kết quả rỗng, NULL, hay 0 ở câu một dòng; với câu top N thì kiểm giá trị thứ N khác giá trị thứ N+1. `python -m viqa.bench check-gold --cases bench/retail/cases_holdout2.yaml …` báo 0 vấn đề.
+
+**Quy tắc đóng băng (giống mục 5, thêm các điểm sau).**
+1. Không sửa `question`, `gold_sql` hay `group` sau khi đã chạy đo lần đầu. SQL vàng sai thì ghi vào báo cáo và loại câu khỏi mẫu số, không thay bằng câu khác.
+2. Chỉ xem số tổng (EA toàn bộ và theo nhóm). Không đọc từng câu sai, không dùng để chọn few-shot, chỉnh prompt, tri thức hay từ khóa.
+3. Chỉ dùng cho T12 (báo cáo cuối hoặc mốc phát hành); chạy phải thêm `--allow-test`. Cần kiểm tra thêm thì soạn bộ mới, không mở lại bộ này.

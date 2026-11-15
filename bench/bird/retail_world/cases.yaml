@@ -1,0 +1,500 @@
+# Bộ câu hỏi BIRD (train, CC BY-SA 4.0) Việt hóa cho CSDL retail_world, task T03b. CHỈ dùng làm test.
+# SQL chuẩn viết lại trên tên cột đã chuẩn hóa của đường tải lên; câu gốc sai đã sửa (xem SOURCES.md).
+version: 1
+cases:
+- id: rw01
+  question: Có bao nhiêu nhà cung cấp ở Mỹ (Country là 'USA')?
+  group: single_table
+  split: test
+  source: bird-train/retail_world/62
+  gold_sql: 'SELECT COUNT(*) FROM suppliers WHERE country = ''USA''
+
+    '
+- id: rw02
+  question: Có bao nhiêu khách hàng ở thành phố London?
+  group: single_table
+  split: test
+  source: bird-train/retail_world/356
+  gold_sql: 'SELECT COUNT(*) FROM customers WHERE city = ''London''
+
+    '
+- id: rw03
+  question: Nhân viên trẻ nhất (ngày sinh muộn nhất) tên đầy đủ là gì?
+  group: single_table
+  split: test
+  source: bird-train/retail_world/35
+  gold_sql: 'SELECT first_name, last_name FROM employees WHERE birth_date = (SELECT MAX(birth_date) FROM employees)
+
+    '
+- id: rw04
+  question: Sản phẩm có mã số 77 tên là gì?
+  group: single_table
+  split: test
+  source: bird-train/retail_world/340
+  gold_sql: 'SELECT product_name FROM products WHERE product_id = 77
+
+    '
+- id: rw05
+  question: Danh mục Condiments có mã số nào và mô tả ra sao?
+  group: single_table
+  split: test
+  source: bird-train/retail_world/237
+  gold_sql: 'SELECT category_id, description FROM categories WHERE category_name = ''Condiments''
+
+    '
+- id: rw06
+  question: Danh mục nào có mô tả là 'Soft drinks, coffees, teas, beers, and ales'?
+  group: single_table
+  split: test
+  source: bird-train/retail_world/288
+  gold_sql: 'SELECT category_name FROM categories WHERE description = ''Soft drinks, coffees, teas, beers, and ales''
+
+    '
+- id: rw07
+  question: Nhân viên nào sinh ngày 4 tháng 3 năm 1955? Cho biết họ tên đầy đủ.
+  group: single_table
+  split: test
+  source: bird-train/retail_world/358
+  gold_sql: 'SELECT first_name, last_name FROM employees WHERE birth_date = DATE ''1955-03-04''
+
+    '
+- id: rw08
+  question: Có bao nhiêu sản phẩm có giá niêm yết từ 30 trở lên?
+  group: single_table
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT COUNT(*) FROM products WHERE price >= 30
+
+    '
+- id: rw09
+  question: Liệt kê tên các sản phẩm do nhà cung cấp ở Nhật (Country là 'Japan') cung cấp.
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/27
+  gold_sql: 'SELECT p.product_name FROM products p JOIN suppliers s ON s.supplier_id = p.supplier_id WHERE s.country = ''Japan''
+
+    '
+- id: rw10
+  question: Nhân viên Michael Suyama đã xử lý bao nhiêu đơn hàng?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/37
+  gold_sql: 'SELECT COUNT(*) FROM orders o JOIN employees e ON e.employee_id = o.employee_id WHERE e.first_name = ''Michael'' AND e.last_name = ''Suyama''
+
+    '
+- id: rw11
+  question: Danh mục Dairy Products có bao nhiêu sản phẩm?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/46
+  gold_sql: 'SELECT COUNT(*) FROM products p JOIN categories c ON c.category_id = p.category_id WHERE c.category_name = ''Dairy Products''
+
+    '
+- id: rw12
+  question: Sản phẩm Tofu thuộc danh mục nào?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/47
+  gold_sql: 'SELECT c.category_name FROM products p JOIN categories c ON c.category_id = p.category_id WHERE p.product_name = ''Tofu''
+
+    '
+- id: rw13
+  question: Người liên hệ (contact) của nhà cung cấp sản phẩm Gudbrandsdalsost là ai?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/51
+  gold_sql: 'SELECT s.contact_name FROM products p JOIN suppliers s ON s.supplier_id = p.supplier_id WHERE p.product_name = ''Gudbrandsdalsost''
+
+    '
+- id: rw14
+  question: Các khách hàng ở Ireland đã đặt tổng cộng bao nhiêu đơn hàng?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/255
+  gold_sql: 'SELECT COUNT(*) FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.country = ''Ireland''
+
+    '
+- id: rw15
+  question: Ai là nhân viên xử lý đơn hàng số 10274? Cho biết họ tên đầy đủ.
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/277
+  gold_sql: 'SELECT e.first_name, e.last_name FROM orders o JOIN employees e ON e.employee_id = o.employee_id WHERE o.order_id = 10274
+
+    '
+- id: rw16
+  question: Nêu tên các sản phẩm của những nhà cung cấp ở Phần Lan (Country là 'Finland').
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/316
+  gold_sql: 'SELECT p.product_name FROM products p JOIN suppliers s ON s.supplier_id = p.supplier_id WHERE s.country = ''Finland''
+
+    '
+- id: rw17
+  question: Sản phẩm Mozzarella di Giovanni thuộc danh mục nào? Cho biết cả mô tả của danh mục đó.
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/317
+  gold_sql: 'SELECT c.category_name, c.description FROM products p JOIN categories c ON c.category_id = p.category_id WHERE p.product_name = ''Mozzarella di Giovanni''
+
+    '
+- id: rw18
+  question: Đơn hàng số 10248 có những sản phẩm nào?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/18
+  gold_sql: 'SELECT p.product_name FROM order_details od JOIN products p ON p.product_id = od.product_id WHERE od.order_id = 10248
+
+    '
+- id: rw19
+  question: Dòng hàng Ikura trong đơn số 10273 trị giá bao nhiêu? (Doanh thu của một dòng đơn hàng là số lượng nhân giá niêm yết của sản phẩm.)
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/20
+  gold_sql: 'SELECT od.quantity * p.price FROM order_details od JOIN products p ON p.product_id = od.product_id WHERE od.order_id = 10273 AND p.product_name = ''Ikura''
+
+    '
+- id: rw20
+  question: Có bao nhiêu đơn hàng có đặt sản phẩm Tofu?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/23
+  gold_sql: 'SELECT COUNT(DISTINCT od.order_id) FROM order_details od JOIN products p ON p.product_id = od.product_id WHERE p.product_name = ''Tofu''
+
+    '
+- id: rw21
+  question: Có bao nhiêu đơn hàng do hãng vận chuyển Federal Shipping giao?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/344
+  gold_sql: 'SELECT COUNT(*) FROM orders o JOIN shippers sh ON sh.shipper_id = o.shipper_id WHERE sh.shipper_name = ''Federal Shipping''
+
+    '
+- id: rw22
+  question: Số điện thoại của hãng vận chuyển giao đơn hàng số 10296 là gì?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/372
+  gold_sql: 'SELECT sh.phone FROM orders o JOIN shippers sh ON sh.shipper_id = o.shipper_id WHERE o.order_id = 10296
+
+    '
+- id: rw23
+  question: Khách hàng Ernst Handel đã đặt bao nhiêu đơn hàng?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/153
+  gold_sql: 'SELECT COUNT(*) FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.customer_name = ''Ernst Handel''
+
+    '
+- id: rw24
+  question: Trong một dòng đơn hàng, số lượng Manjimup Dried Apples lớn nhất từng được đặt là bao nhiêu?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/149
+  gold_sql: 'SELECT MAX(od.quantity) FROM order_details od JOIN products p ON p.product_id = od.product_id WHERE p.product_name = ''Manjimup Dried Apples''
+
+    '
+- id: rw25
+  question: Tổng số lượng Uncle Bob's Organic Dried Pears đã được đặt từ trước đến nay là bao nhiêu?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/184
+  gold_sql: 'SELECT SUM(od.quantity) FROM order_details od JOIN products p ON p.product_id = od.product_id WHERE p.product_name = ''Uncle Bob''''s Organic Dried Pears''
+
+    '
+- id: rw26
+  question: Trong nhóm hàng Seafood, có bao nhiêu dòng đơn hàng đặt số lượng trên 50?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/185
+  gold_sql: 'SELECT COUNT(*) FROM order_details od JOIN products p ON p.product_id = od.product_id JOIN categories c ON c.category_id = p.category_id WHERE c.category_name = ''Seafood'' AND od.quantity
+    > 50
+
+    '
+- id: rw27
+  question: Giá niêm yết của Chef Anton's Cajun Seasoning cao hơn Chef Anton's Gumbo Mix bao nhiêu? (Hai sản phẩm cùng của nhà cung cấp New Orleans Cajun Delights.)
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/301
+  gold_sql: 'SELECT ROUND(MAX(CASE WHEN p.product_name = ''Chef Anton''''s Cajun Seasoning'' THEN p.price END) - MAX(CASE WHEN p.product_name = ''Chef Anton''''s Gumbo Mix'' THEN p.price END), 2) FROM products
+    p JOIN suppliers s ON s.supplier_id = p.supplier_id WHERE s.supplier_name = ''New Orleans Cajun Delights''
+
+    '
+- id: rw28
+  question: Sir Rodney's Marmalade do nhà cung cấp nào cung cấp, và người liên hệ của nhà cung cấp đó là ai?
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/312
+  gold_sql: 'SELECT s.supplier_name, s.contact_name FROM products p JOIN suppliers s ON s.supplier_id = p.supplier_id WHERE p.product_name = ''Sir Rodney''''s Marmalade''
+
+    '
+- id: rw29
+  question: Nêu tên các nhà cung cấp có sản phẩm thuộc danh mục có mô tả là 'Cheeses'.
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/318
+  gold_sql: 'SELECT DISTINCT s.supplier_name FROM products p JOIN suppliers s ON s.supplier_id = p.supplier_id JOIN categories c ON c.category_id = p.category_id WHERE c.description = ''Cheeses''
+
+    '
+- id: rw30
+  question: Sản phẩm đắt nhất và sản phẩm rẻ nhất (theo giá niêm yết) là gì? Cho biết tên sản phẩm và danh mục của từng sản phẩm.
+  group: multi_table
+  split: test
+  source: bird-train/retail_world/272
+  gold_sql: 'SELECT p.product_name, c.category_name FROM products p JOIN categories c ON c.category_id = p.category_id WHERE p.price IN ((SELECT MAX(price) FROM products), (SELECT MIN(price) FROM products))
+
+    '
+- id: rw31
+  question: Có bao nhiêu khách hàng khác nhau từng đặt đơn hàng do Speedy Express giao?
+  group: multi_table
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT COUNT(DISTINCT o.customer_id) FROM orders o JOIN shippers sh ON sh.shipper_id = o.shipper_id WHERE sh.shipper_name = ''Speedy Express''
+
+    '
+- id: rw32
+  question: Có bao nhiêu khách hàng chưa từng đặt đơn hàng nào?
+  group: multi_table
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT COUNT(*) FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE o.order_id IS NULL
+
+    '
+- id: rw33
+  question: Nước nào có nhiều khách hàng nhất? Nước đó có bao nhiêu khách hàng?
+  group: aggregate_rank
+  split: test
+  source: bird-train/retail_world/58
+  gold_sql: 'SELECT country, COUNT(*) AS so_khach FROM customers GROUP BY country ORDER BY so_khach DESC LIMIT 1
+
+    '
+- id: rw34
+  question: Các nhà cung cấp tập trung nhiều nhất ở nước nào?
+  group: aggregate_rank
+  split: test
+  source: bird-train/retail_world/217
+  gold_sql: 'SELECT country FROM suppliers GROUP BY country ORDER BY COUNT(*) DESC LIMIT 1
+
+    '
+- id: rw35
+  question: Nhân viên nào xử lý nhiều đơn hàng nhất? Cho biết họ tên đầy đủ.
+  group: aggregate_rank
+  split: test
+  source: bird-train/retail_world/82
+  gold_sql: 'SELECT e.first_name, e.last_name FROM orders o JOIN employees e ON e.employee_id = o.employee_id GROUP BY e.employee_id, e.first_name, e.last_name ORDER BY COUNT(*) DESC LIMIT 1
+
+    '
+- id: rw36
+  question: 10 sản phẩm bán được nhiều nhất (tính theo tổng số lượng đặt) là những sản phẩm nào? Xếp từ nhiều xuống ít.
+  group: aggregate_rank
+  split: test
+  source: bird-train/retail_world/98
+  gold_sql: 'SELECT p.product_name FROM order_details od JOIN products p ON p.product_id = od.product_id GROUP BY p.product_id, p.product_name ORDER BY SUM(od.quantity) DESC LIMIT 10
+
+    '
+- id: rw37
+  question: Sản phẩm nào có tổng số lượng bán ra lớn nhất?
+  group: aggregate_rank
+  split: test
+  source: bird-train/retail_world/91
+  gold_sql: 'SELECT p.product_name FROM order_details od JOIN products p ON p.product_id = od.product_id GROUP BY p.product_id, p.product_name ORDER BY SUM(od.quantity) DESC LIMIT 1
+
+    '
+- id: rw38
+  question: Trong danh mục Confections, sản phẩm nào bán được nhiều nhất (theo tổng số lượng đặt) và doanh thu của sản phẩm đó là bao nhiêu? (Doanh thu của một dòng đơn hàng là số lượng nhân giá niêm yết
+    của sản phẩm.)
+  group: aggregate_rank
+  split: test
+  source: bird-train/retail_world/339
+  gold_sql: 'SELECT p.product_name, SUM(od.quantity * p.price) AS doanh_thu FROM order_details od JOIN products p ON p.product_id = od.product_id JOIN categories c ON c.category_id = p.category_id WHERE
+    c.category_name = ''Confections'' GROUP BY p.product_id, p.product_name ORDER BY SUM(od.quantity) DESC LIMIT 1
+
+    '
+- id: rw39
+  question: Nhà cung cấp của sản phẩm có giá niêm yết cao nhất tên là gì?
+  group: aggregate_rank
+  split: test
+  source: bird-train/retail_world/229
+  gold_sql: 'SELECT s.supplier_name FROM products p JOIN suppliers s ON s.supplier_id = p.supplier_id ORDER BY p.price DESC LIMIT 1
+
+    '
+- id: rw40
+  question: Sản phẩm có giá niêm yết thấp nhất là gì, và do nhà cung cấp nào cung cấp?
+  group: aggregate_rank
+  split: test
+  source: bird-train/retail_world/200
+  gold_sql: 'SELECT p.product_name, s.supplier_name FROM products p JOIN suppliers s ON s.supplier_id = p.supplier_id ORDER BY p.price ASC LIMIT 1
+
+    '
+- id: rw41
+  question: Trong các đơn của khách hàng ở Mỹ (Country là 'USA'), hãng vận chuyển nào được dùng nhiều nhất (tính theo số đơn)?
+  group: aggregate_rank
+  split: test
+  source: bird-train/retail_world/67
+  gold_sql: 'SELECT sh.shipper_name FROM orders o JOIN customers c ON c.customer_id = o.customer_id JOIN shippers sh ON sh.shipper_id = o.shipper_id WHERE c.country = ''USA'' GROUP BY sh.shipper_id, sh.shipper_name
+    ORDER BY COUNT(*) DESC LIMIT 1
+
+    '
+- id: rw42
+  question: Sản phẩm có giá niêm yết cao nhất đã được bán với tổng số lượng bao nhiêu?
+  group: aggregate_rank
+  split: test
+  source: bird-train/retail_world/330
+  gold_sql: 'SELECT SUM(od.quantity) FROM order_details od JOIN products p ON p.product_id = od.product_id WHERE p.price = (SELECT MAX(price) FROM products) GROUP BY p.product_id
+
+    '
+- id: rw43
+  question: Khách ruột của cửa hàng (khách đặt nhiều đơn nhất) là ai, và họ mua nhiều nhất thuộc danh mục nào (tính theo tổng số lượng)?
+  group: aggregate_rank
+  split: test
+  source: bird-train/retail_world/338
+  gold_sql: 'SELECT c.customer_name, cat.category_name FROM order_details od JOIN products p ON p.product_id = od.product_id JOIN orders o ON o.order_id = od.order_id JOIN customers c ON c.customer_id =
+    o.customer_id JOIN categories cat ON cat.category_id = p.category_id WHERE o.customer_id = (SELECT customer_id FROM orders GROUP BY customer_id ORDER BY COUNT(*) DESC LIMIT 1) GROUP BY c.customer_name,
+    cat.category_id, cat.category_name ORDER BY SUM(od.quantity) DESC LIMIT 1
+
+    '
+- id: rw44
+  question: Với các khách hàng có mã bưu chính (postal code) 28023, sản phẩm nào có tổng số lượng đặt ít nhất?
+  group: aggregate_rank
+  split: test
+  source: bird-train/retail_world/116
+  gold_sql: 'SELECT p.product_name FROM order_details od JOIN products p ON p.product_id = od.product_id JOIN orders o ON o.order_id = od.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE
+    c.postal_code = ''28023'' GROUP BY p.product_id, p.product_name ORDER BY SUM(od.quantity) ASC, p.product_name LIMIT 1
+
+    '
+- id: rw45
+  question: 5 khách hàng có doanh thu cao nhất là ai? (Doanh thu của một dòng đơn hàng là số lượng nhân giá niêm yết của sản phẩm.)
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT c.customer_name, SUM(od.quantity * p.price) AS doanh_thu FROM order_details od JOIN products p ON p.product_id = od.product_id JOIN orders o ON o.order_id = od.order_id JOIN customers
+    c ON c.customer_id = o.customer_id GROUP BY c.customer_id, c.customer_name ORDER BY doanh_thu DESC LIMIT 5
+
+    '
+- id: rw46
+  question: Doanh thu theo từng danh mục sản phẩm, xếp từ cao xuống thấp. (Doanh thu của một dòng đơn hàng là số lượng nhân giá niêm yết của sản phẩm.)
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT c.category_name, SUM(od.quantity * p.price) AS doanh_thu FROM order_details od JOIN products p ON p.product_id = od.product_id JOIN categories c ON c.category_id = p.category_id GROUP
+    BY c.category_id, c.category_name ORDER BY doanh_thu DESC
+
+    '
+- id: rw47
+  question: Số lượng sản phẩm của từng danh mục, xếp từ nhiều xuống ít (bằng nhau thì xếp theo tên danh mục).
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT c.category_name, COUNT(*) AS so_san_pham FROM products p JOIN categories c ON c.category_id = p.category_id GROUP BY c.category_id, c.category_name ORDER BY so_san_pham DESC, c.category_name
+
+    '
+- id: rw48
+  question: 3 nhà cung cấp có giá niêm yết trung bình của sản phẩm cao nhất là những nhà nào?
+  group: aggregate_rank
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT s.supplier_name, AVG(p.price) AS gia_tb FROM products p JOIN suppliers s ON s.supplier_id = p.supplier_id GROUP BY s.supplier_id, s.supplier_name ORDER BY gia_tb DESC LIMIT 3
+
+    '
+- id: rw49
+  question: Năm 1996 có bao nhiêu đơn hàng của các khách hàng ở Anh (Country là 'UK')?
+  group: time_window
+  split: test
+  source: bird-train/retail_world/209
+  gold_sql: 'SELECT COUNT(*) FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE year(o.order_date) = 1996 AND c.country = ''UK''
+
+    '
+- id: rw50
+  question: Số đơn hàng năm 1996 của từng nước (theo nước của khách hàng), xếp theo tên nước.
+  group: time_window
+  split: test
+  source: bird-train/retail_world/211
+  gold_sql: 'SELECT c.country, COUNT(*) AS so_don FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE year(o.order_date) = 1996 GROUP BY c.country ORDER BY c.country
+
+    '
+- id: rw51
+  question: Trong tháng 8 năm 1996, khách hàng đặt nhiều đơn nhất đã đặt bao nhiêu đơn?
+  group: time_window
+  split: test
+  source: bird-train/retail_world/219
+  gold_sql: 'SELECT COUNT(*) FROM orders WHERE year(order_date) = 1996 AND month(order_date) = 8 GROUP BY customer_id ORDER BY COUNT(*) DESC LIMIT 1
+
+    '
+- id: rw52
+  question: Năm 1996, các đơn hàng của khách hàng ở thành phố Madrid chiếm bao nhiêu phần trăm tổng số đơn?
+  group: time_window
+  split: test
+  source: bird-train/retail_world/205
+  gold_sql: 'SELECT AVG(CASE WHEN c.city = ''Madrid'' THEN 100.0 ELSE 0 END) FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE year(o.order_date) = 1996
+
+    '
+- id: rw53
+  question: Khách hàng nào có tổng số lượng đặt hàng lớn nhất trong năm 1996?
+  group: time_window
+  split: test
+  source: bird-train/retail_world/210
+  gold_sql: 'SELECT c.customer_name FROM order_details od JOIN products p ON p.product_id = od.product_id JOIN orders o ON o.order_id = od.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE
+    year(o.order_date) = 1996 GROUP BY c.customer_id, c.customer_name ORDER BY SUM(od.quantity) DESC LIMIT 1
+
+    '
+- id: rw54
+  question: Khách hàng Ernst Handel đặt nhiều đơn nhất vào năm nào?
+  group: time_window
+  split: test
+  source: bird-train/retail_world/215
+  gold_sql: 'SELECT year(o.order_date) FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.customer_name = ''Ernst Handel'' GROUP BY year(o.order_date) ORDER BY COUNT(*) DESC LIMIT 1
+
+    '
+- id: rw55
+  question: Năm 1997, danh mục Condiments bán được tổng cộng bao nhiêu sản phẩm (cộng số lượng đặt)?
+  group: time_window
+  split: test
+  source: bird-train/retail_world/224
+  gold_sql: 'SELECT SUM(od.quantity) FROM order_details od JOIN products p ON p.product_id = od.product_id JOIN orders o ON o.order_id = od.order_id JOIN categories c ON c.category_id = p.category_id WHERE
+    c.category_name = ''Condiments'' AND year(o.order_date) = 1997
+
+    '
+- id: rw56
+  question: Nhân viên nào xử lý nhiều đơn hàng nhất trong năm 1996? Cho biết họ tên đầy đủ.
+  group: time_window
+  split: test
+  source: bird-train/retail_world/101
+  gold_sql: 'SELECT e.first_name, e.last_name FROM orders o JOIN employees e ON e.employee_id = o.employee_id WHERE year(o.order_date) = 1996 GROUP BY e.employee_id, e.first_name, e.last_name ORDER BY COUNT(*)
+    DESC LIMIT 1
+
+    '
+- id: rw57
+  question: Trong năm 1997, giá niêm yết trung bình của các sản phẩm trong những dòng hàng thuộc đơn do United Package giao là bao nhiêu? (Tính trung bình trên từng dòng đơn hàng.)
+  group: time_window
+  split: test
+  source: bird-train/retail_world/102
+  gold_sql: 'SELECT AVG(p.price) FROM order_details od JOIN products p ON p.product_id = od.product_id JOIN orders o ON o.order_id = od.order_id JOIN shippers sh ON sh.shipper_id = o.shipper_id WHERE year(o.order_date)
+    = 1997 AND sh.shipper_name = ''United Package''
+
+    '
+- id: rw58
+  question: Số đơn hàng và doanh thu theo từng tháng của năm 1996. (Doanh thu của một dòng đơn hàng là số lượng nhân giá niêm yết của sản phẩm.)
+  group: time_window
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT month(o.order_date) AS thang, COUNT(DISTINCT o.order_id) AS so_don, SUM(od.quantity * p.price) AS doanh_thu FROM order_details od JOIN products p ON p.product_id = od.product_id JOIN
+    orders o ON o.order_id = od.order_id WHERE year(o.order_date) = 1996 GROUP BY thang ORDER BY thang
+
+    '
+- id: rw59
+  question: Trong năm 1996, mỗi hãng vận chuyển giao bao nhiêu phần trăm tổng số đơn hàng?
+  group: time_window
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT sh.shipper_name, COUNT(*) * 100.0 / (SELECT COUNT(*) FROM orders WHERE year(order_date) = 1996) AS ty_le FROM orders o JOIN shippers sh ON sh.shipper_id = o.shipper_id WHERE year(o.order_date)
+    = 1996 GROUP BY sh.shipper_id, sh.shipper_name ORDER BY ty_le DESC
+
+    '
+- id: rw60
+  question: Số đơn hàng tháng 12 năm 1996 nhiều hơn tháng 11 năm 1996 bao nhiêu đơn?
+  group: time_window
+  split: test
+  source: bird-pattern
+  gold_sql: 'SELECT (SELECT COUNT(*) FROM orders WHERE order_date BETWEEN ''1996-12-01'' AND ''1996-12-31'') - (SELECT COUNT(*) FROM orders WHERE order_date BETWEEN ''1996-11-01'' AND ''1996-11-30'')
+
+    '
