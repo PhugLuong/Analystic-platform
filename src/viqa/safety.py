@@ -1,6 +1,8 @@
 """Read-only SQL guard (first safety layer; the executor's read-only DuckDB is the second)."""
 from __future__ import annotations
 
+import re
+
 import sqlglot
 from sqlglot import exp
 
@@ -33,6 +35,45 @@ def _func_name(node: exp.Expression) -> str:
         return str(node.name).lower()
     return (node.sql_name() if hasattr(node, "sql_name") else type(node).__name__).lower()
 
+# Words that cannot be a bare table alias; sqlglot fails to parse `JOIN orders or ON ...` (T32).
+RESERVED_ALIASES = frozenset(
+    "or and not on in is as by to do if end all any asc desc set top use case when then else null "
+    "true false between like having with distinct union order group limit offset select from where "
+    "join left right inner outer full cross natural using".split()
+)
+# Words that legitimately start the next clause right after a table name (no alias there).
+_CLAUSE_STARTERS = frozenset(
+    "on using where group order limit offset having union join left right inner outer full cross "
+    "natural with".split()
+)
+_NAME = r'(?:"[^"]+"|\w+)'
+_ALIAS_RE = re.compile(
+    rf"\b(?:from|join)\s+{_NAME}(?:\.{_NAME})*\s+(?P<as>as\s+)?(?P<word>\w+)"
+    r"(?=\s+(?:on|join|where|group|order|limit)\b|\s*,|\s*\)|\s*$)",
+    re.IGNORECASE,
+)
+
+
+def parse_hint(sql: str) -> str | None:
+    """Vietnamese repair hint for the two parse failures seen in the old runs, else None."""
+    if not sql:
+        return None
+    text = sql.replace("''", "")  # drop escaped quote pairs inside strings
+    # Alias check on text with complete '...' strings blanked out.
+    blanked = re.sub(r"'[^']*'", " ", text)
+    for m in _ALIAS_RE.finditer(blanked):
+        word = m.group("word").lower()
+        if word not in RESERVED_ALIASES:
+            continue
+        if not m.group("as") and word in _CLAUSE_STARTERS and word != "on":
+            continue  # `... orders WHERE x`, `... a LEFT JOIN b`: a clause, not an alias
+        if not m.group("as") and word == "on":
+            continue  # `FROM orders ON` has no valid meaning
+        return f'Bí danh "{word}" trùng từ khóa SQL; đặt bí danh khác (ví dụ "{word}_1") rồi viết lại câu lệnh.'
+    if text.count("'") % 2 == 1 or blanked.count("(") > blanked.count(")"):
+        return "Câu lệnh SQL bị cắt ngang (thiếu dấu nháy hoặc ngoặc đóng ở cuối); viết lại đầy đủ và ngắn gọn hơn."
+    return None
+
 
 def check_read_only(sql: str, allowed_tables: set[str], dialect: str = "duckdb") -> SafetyVerdict:
     """Accept exactly one read-only query that only touches `allowed_tables` (case-insensitive)."""
@@ -41,7 +82,11 @@ def check_read_only(sql: str, allowed_tables: set[str], dialect: str = "duckdb")
     try:
         statements = [s for s in sqlglot.parse(sql, read=dialect) if s is not None]
     except sqlglot.errors.SqlglotError as err:  # ParseError and TokenError (unterminated string), T27
-        return SafetyVerdict(ok=False, reason=f"Không phân tích được SQL: {str(err).splitlines()[0]}", repairable=True)
+        reason = f"Không phân tích được SQL: {str(err).splitlines()[0]}"
+        hint = parse_hint(sql)
+        if hint:
+            reason = f"{reason.rstrip('.')}. {hint}"
+        return SafetyVerdict(ok=False, reason=reason, repairable=True)
     if len(statements) != 1:
         return SafetyVerdict(ok=False, reason="Chỉ cho phép đúng một câu lệnh", repairable=True)
     tree = statements[0]
