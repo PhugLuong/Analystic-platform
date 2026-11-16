@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 from viqa.bench.cases import load_cases
 from viqa.bench.gold import check_gold
 from viqa.bench.metrics import diff_runs, render_summary_md, summarize
-from viqa.bench.runner import OracleLLM, run_benchmark
+from viqa.bench.runner import OracleLLM, rescore_run, run_benchmark
 from viqa.catalog import Catalog
 from viqa.config import Settings
 from viqa.contracts import SchemaContext
@@ -75,6 +75,9 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--allow-test", action="store_true")
     summarize_parser = commands.add_parser("summarize")
     summarize_parser.add_argument("run_dir")
+    rescore = commands.add_parser("rescore")
+    rescore.add_argument("--run", required=True)
+    rescore.add_argument("--cases", default="bench/retail/cases.sample.yaml")
     diff = commands.add_parser("diff")
     diff.add_argument("run_dir_a")
     diff.add_argument("run_dir_b")
@@ -161,6 +164,16 @@ def main(argv: list[str] | None = None) -> int:
             markdown = render_summary_md(summary)
             (path / "summary.md").write_text(markdown, encoding="utf-8")
             print(markdown, end="")
+            return 0
+        if args.command == "rescore":
+            run_dir = Path(args.run)
+            if not (run_dir / "cases.jsonl").exists():
+                print(f"Lỗi: không tìm thấy {run_dir / 'cases.jsonl'}", file=sys.stderr)
+                return 2
+            ordered = {case.id: case.ordered for case in load_cases(args.cases)}
+            outcome = rescore_run(run_dir, ordered)
+            print(f"Đã chấm lại {outcome['rescored']} bản ghi; bỏ qua {outcome['skipped']} (thiếu giá trị/bị cắt).")
+            print(render_summary_md(outcome["summary"]), end="")
             return 0
         if args.command == "diff":
             for run_dir in (Path(args.run_dir_a), Path(args.run_dir_b)):

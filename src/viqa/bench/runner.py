@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import time
 from collections.abc import Callable
@@ -12,13 +13,13 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from viqa.bench.cases import BenchCase
-from viqa.bench.compare import compare_results
+from viqa.bench.compare import compare_results, normalize_value
 from viqa.bench.gold import check_gold
 from viqa.bench.linking import extract_schema_refs, schema_link_error
 from viqa.bench.metrics import render_summary_md, summarize
 from viqa.catalog import Catalog
 from viqa.config import Settings
-from viqa.contracts import Answer, PlannerOutput, SQLCandidate, Usage
+from viqa.contracts import Answer, ExecutionResult, PlannerOutput, SQLCandidate, Usage
 from viqa.executor import execute
 from viqa.knowledge import KnowledgeStore
 from viqa.llm import LLMClient, LLMError, Messages, T
@@ -46,6 +47,7 @@ class CaseRecord(BaseModel):
     executed: bool = False
     correct: bool = False
     correct_strict: bool = False
+    correct_equiv: bool = False
     compare_reason: str = ""
     error: str | None = None
     provider_error: bool = False
@@ -57,6 +59,11 @@ class CaseRecord(BaseModel):
     gold_columns: list[str] | None = None
     pred_columns: list[str] | None = None
     schema_link_error: bool | None = None
+    gold_values: list[list[Any]] | None = None
+    pred_values: list[list[Any]] | None = None
+    gold_columns_out: list[str] | None = None
+    pred_columns_out: list[str] | None = None
+    values_truncated: bool = False
     knowledge_ids: list[str] = Field(default_factory=list)
     exemplar_ids: list[str] = Field(default_factory=list)
     usage: Usage = Field(default_factory=Usage)
@@ -81,6 +88,24 @@ class OracleLLM:
             raise LLMError("Oracle chỉ hỗ trợ PlannerOutput và SQLCandidate cho câu in-scope")
         value = SQLCandidate(sql=self.case.gold_sql, rationale="oracle")
         return value, Usage(calls=1)  # type: ignore[return-value]
+
+
+MAX_STORED_ROWS = 200
+
+
+def _json_value(value: Any) -> Any:
+    normalized = normalize_value(value)
+    if isinstance(normalized, float) and not math.isfinite(normalized):
+        return str(normalized)
+    return normalized
+
+
+def _stored_values(result: ExecutionResult | None) -> tuple[list[list[Any]] | None, list[str] | None, bool]:
+    """First MAX_STORED_ROWS rows in normalized, JSON-safe form, the column names, and whether rows were cut."""
+    if result is None or result.error:
+        return None, None, False
+    rows = [[_json_value(value) for value in row] for row in result.rows[:MAX_STORED_ROWS]]
+    return rows, list(result.columns), len(result.rows) > MAX_STORED_ROWS or result.truncated
 
 
 def _refs(sql: str | None) -> tuple[list[str] | None, list[str] | None]:
@@ -112,9 +137,15 @@ def _record(
         correct_strict = bool(
             sql_result is not None and in_scope_pred is not False and comparison and comparison.strict_match
         )
+        correct_equiv = bool(
+            sql_result is not None and in_scope_pred is not False and comparison and comparison.equiv_match
+        )
     else:
         correct = bool(answer.plan is not None and answer.plan.in_scope is False and answer.result is None)
         correct_strict = correct
+        correct_equiv = correct
+    gold_values, gold_columns_out, gold_cut = _stored_values(gold)
+    pred_values, pred_columns_out, pred_cut = _stored_values(sql_result)
     first = answer.attempts[0] if answer.attempts else None
     provider_error = provider_exception or (
         answer.usage.calls > 0 and answer.usage.input_tokens > 0 and answer.usage.output_tokens == 0
@@ -142,6 +173,7 @@ def _record(
         executed=sql_result is not None,
         correct=correct,
         correct_strict=correct_strict,
+        correct_equiv=correct_equiv,
         compare_reason=comparison.reason if comparison and not comparison.match else "",
         error=exception_error or answer.error,
         provider_error=provider_error,
@@ -153,6 +185,11 @@ def _record(
         gold_columns=gold_columns,
         pred_columns=pred_columns,
         schema_link_error=schema_link_error(case.gold_sql, pred_sql),
+        gold_values=gold_values,
+        pred_values=pred_values,
+        gold_columns_out=gold_columns_out,
+        pred_columns_out=pred_columns_out,
+        values_truncated=gold_cut or pred_cut,
         knowledge_ids=list(answer.knowledge_ids),
         exemplar_ids=list(answer.exemplar_ids),
         usage=answer.usage,
@@ -186,6 +223,45 @@ def _latest(path: Path) -> dict[str, dict[str, Any]]:
                 value = json.loads(line)
                 latest[value["id"]] = value
     return latest
+
+
+def _stored_result(columns: list[str] | None, rows: list[list[Any]]) -> ExecutionResult:
+    return ExecutionResult(columns=list(columns or []), rows=rows, row_count=len(rows))
+
+
+def rescore_run(run_dir: Path, ordered_by_id: dict[str, bool]) -> dict[str, Any]:
+    """Score again every record that kept its values (T39); the others stay as they were."""
+    run_dir = Path(run_dir)
+    cases_path = run_dir / "cases.jsonl"
+    original = cases_path.read_text(encoding="utf-8")
+    rescored = skipped = 0
+    lines: list[str] = []
+    for line in original.splitlines():
+        if not line.strip():
+            continue
+        record = json.loads(line)
+        gold_values, pred_values = record.get("gold_values"), record.get("pred_values")
+        if gold_values is None or pred_values is None or record.get("values_truncated"):
+            skipped += 1
+            lines.append(line)
+            continue
+        ordered = ordered_by_id.get(record["id"], bool(record.get("ordered", False)))
+        gold = _stored_result(record.get("gold_columns_out"), gold_values)
+        pred = _stored_result(record.get("pred_columns_out"), pred_values)
+        comparison = compare_results(gold, pred, ordered)
+        usable = bool(record.get("executed")) and record.get("in_scope_pred") is not False
+        record["correct"] = usable and comparison.match
+        record["correct_strict"] = usable and comparison.strict_match
+        record["correct_equiv"] = usable and comparison.equiv_match
+        record["compare_reason"] = "" if comparison.match else comparison.reason
+        rescored += 1
+        lines.append(json.dumps(record, ensure_ascii=False))
+    (run_dir / "cases.jsonl.bak").write_text(original, encoding="utf-8")
+    cases_path.write_text("".join(item + "\n" for item in lines), encoding="utf-8")
+    summary = summarize(cases_path)
+    (run_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    (run_dir / "summary.md").write_text(render_summary_md(summary), encoding="utf-8")
+    return {"rescored": rescored, "skipped": skipped, "summary": summary}
 
 
 def run_benchmark(
