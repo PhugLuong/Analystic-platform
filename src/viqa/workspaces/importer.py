@@ -20,6 +20,7 @@ from openpyxl import load_workbook
 
 from viqa.catalog import Catalog
 from viqa.manifest import load_manifest
+from viqa.workspaces import vnformat
 
 FK_MIN_COVERAGE = 0.95
 FK_SUFFIX_MIN_KEY = 6  # T29c: a key name shorter than this is too generic for the "<prefix>_<key>" rule
@@ -154,12 +155,20 @@ def validate_sources(sources: list[SourceFile], name: str, limits: ImportLimits)
     return clean_name
 
 
-def _reader(path: Path, suffix: str) -> str:
+def _reader(
+    path: Path, suffix: str, skip: int = 0, all_varchar: bool = False, as_varchar: tuple[str, ...] = ()
+) -> str:
     quoted = _sql_path(path)
     if suffix == ".json":
         return f"read_json({quoted}, format='array')"
     delimiter = ", delim='\\t'" if suffix == ".tsv" else ""
-    return f"read_csv({quoted}, header=true, auto_detect=true, sample_size=-1{delimiter})"
+    extra = f", skip={skip}" if skip else ""
+    if all_varchar:
+        extra += ", all_varchar=true"
+    if as_varchar:
+        pairs = ", ".join(f"'{name.replace(chr(39), chr(39) * 2)}': 'VARCHAR'" for name in as_varchar)
+        extra += f", types={{{pairs}}}"
+    return f"read_csv({quoted}, header=true, auto_detect=true, sample_size=-1{delimiter}{extra})"
 
 
 def _reserved(con: duckdb.DuckDBPyConnection) -> set[str]:
@@ -179,9 +188,38 @@ def _import_tabular(
     limits: ImportLimits,
     table_index: int,
     sheet: str | None = None,
+    trimmed: tuple[int, int] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    plan = vnformat.plan_csv(path, suffix) if suffix in {".csv", ".tsv"} and trimmed is None else None
+    try:
+        if plan is not None:
+            trimmed = (plan.top, plan.bottom)
+            path = plan.path
+        return _import_prepared(
+            con, path, suffix, table_raw, source_name, taken_tables, reserved, limits, table_index, sheet,
+            trimmed or (0, 0), plan.skip if plan is not None else 0,
+        )
+    finally:
+        if plan is not None:
+            plan.close()
+
+
+def _import_prepared(
+    con: duckdb.DuckDBPyConnection,
+    path: Path,
+    suffix: str,
+    table_raw: str,
+    source_name: str,
+    taken_tables: set[str],
+    reserved: set[str],
+    limits: ImportLimits,
+    table_index: int,
+    sheet: str | None,
+    trimmed: tuple[int, int],
+    skip: int,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     original = _basename(source_name)
-    reader = _reader(path, suffix)
+    reader = _reader(path, suffix, skip)
     try:
         described = con.execute(f"DESCRIBE SELECT * FROM {reader}").fetchall()
         row_count = int(con.execute(f"SELECT COUNT(*) FROM {reader}").fetchone()[0])
@@ -191,6 +229,14 @@ def _import_tabular(
         raise WorkspaceImportError(f"File \"{original}\" không có dòng dữ liệu")
     if row_count > limits.max_rows_per_table or len(described) > limits.max_columns_per_table:
         raise WorkspaceImportError(f"File \"{original}\" vượt giới hạn dòng hoặc cột")
+    fixes: dict[str, vnformat.ColumnFix] = {}
+    if suffix != ".json":
+        try:
+            fixes = vnformat.plan_columns(con, _reader(path, suffix, skip, all_varchar=True), described)
+        except duckdb.Error:
+            fixes = {}
+        if fixes:
+            reader = _reader(path, suffix, skip, as_varchar=tuple(fixes))
     table_name = safe_identifier(table_raw, taken_tables, reserved, f"bang_{table_index}")
     taken_tables.add(table_name)
     taken_columns: set[str] = set()
@@ -201,14 +247,21 @@ def _import_tabular(
         column = safe_identifier(raw_name.lstrip("\ufeff"), taken_columns, reserved, f"cot_{index}")
         taken_columns.add(column)
         expression = _quote(raw_name)
-        if dtype.upper().startswith(_COMPLEX_TYPES) or dtype.endswith("[]"):
+        fix = fixes.get(raw_name)
+        if fix is not None:
+            expression = fix.parsed_sql
+        elif dtype.upper().startswith(_COMPLEX_TYPES) or dtype.endswith("[]"):
             expression = f"CAST(to_json({expression}) AS VARCHAR)"
         expressions.append(f"{expression} AS {_quote(column)}")
-        columns[column] = f'Cột "{raw_name.lstrip(chr(0xfeff))}"'
+        columns[column] = f'Cột "{raw_name.lstrip(chr(0xfeff))}"' + (
+            vnformat.VN_NOTE if fix is not None and fix.vietnamese_number else ""
+        )
     con.execute(f"CREATE TABLE {_quote(table_name)} AS SELECT {', '.join(expressions)} FROM {reader}")
     description = f'Dữ liệu tải lên từ file "{original}"'
     if sheet is not None:
         description += f' (trang "{sheet}")'
+    if any(trimmed):
+        description += f"; bỏ {trimmed[0]} dòng tiêu đề phía trên và {trimmed[1]} dòng tổng ở cuối"
     manifest_table = {"description_vi": description, "primary_key": [], "columns": columns}
     workspace_table = {"name": table_name, "row_count": row_count, "source_file": original}
     return manifest_table, workspace_table
@@ -260,17 +313,21 @@ def _import_source(
     finally:
         book.close()
     populated = [(title, rows) for title, rows in populated if len(rows) >= 2]
+    trimmed = [vnformat.trim_rows(rows) for _, rows in populated]
+    keep = [index for index, (rows, _, _) in enumerate(trimmed) if len(rows) >= 2]
+    populated = [(populated[index][0], trimmed[index]) for index in keep]
     if not populated:
         raise WorkspaceImportError(f"File \"{original}\" không có dòng dữ liệu")
     results: list[dict[str, Any]] = []
     workspace_tables: list[dict[str, Any]] = []
-    for offset, (title, rows) in enumerate(populated):
+    for offset, (title, (rows, top, bottom)) in enumerate(populated):
         temp_csv = directory / f".sheet-{uuid4().hex[:8]}.csv"
         try:
             _write_sheet_csv(rows, temp_csv)
             raw_name = stem if len(populated) == 1 else title
             manifest_table, workspace_table = _import_tabular(
-                con, temp_csv, ".csv", raw_name, original, taken_tables, reserved, limits, next_index + offset, title
+                con, temp_csv, ".csv", raw_name, original, taken_tables, reserved, limits, next_index + offset,
+                title, (top, bottom),
             )
             results.append({workspace_table["name"]: manifest_table})
             workspace_tables.append(workspace_table)
