@@ -13,6 +13,8 @@ class ColumnInfo(BaseModel):
     name: str
     dtype: str
     samples: list[Any] = Field(default_factory=list)
+    # T37b: (min, max) ISO strings for DATE/TIMESTAMP columns; those columns carry no samples.
+    value_range: tuple[str, str] | None = None
     description_vi: str = ""
 
 
@@ -68,7 +70,9 @@ class SchemaContext(BaseModel):
                 line = f"  - {c.name} {c.dtype}"
                 if c.description_vi:
                     line += f": {c.description_vi}"
-                if c.samples:
+                if c.value_range:
+                    line += f" | từ {c.value_range[0]} đến {c.value_range[1]}"
+                elif c.samples:
                     line += f" | ví dụ: {', '.join(repr(s) for s in c.samples)}"
                 lines.append(line)
         for group in partition_groups(self.tables):

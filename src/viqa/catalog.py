@@ -17,6 +17,11 @@ READ_ONLY_CONFIG = {
 }
 
 
+def _is_temporal(dtype: str) -> bool:
+    upper = dtype.upper()
+    return upper == "DATE" or upper.startswith("TIMESTAMP")
+
+
 class Catalog:
     """Owns one read-only connection. Use `cursor()` per query (one cursor per thread)."""
 
@@ -60,7 +65,10 @@ class Catalog:
                 "SELECT column_name, data_type FROM information_schema.columns "
                 "WHERE table_schema = 'main' AND table_name = ? ORDER BY ordinal_position", [name]
             ).fetchall():
-                columns.append(ColumnInfo(name=col_name, dtype=dtype, samples=self._samples(name, col_name),
+                is_temporal = _is_temporal(dtype)
+                columns.append(ColumnInfo(name=col_name, dtype=dtype,
+                                          samples=[] if is_temporal else self._samples(name, col_name),
+                                          value_range=self._value_range(name, col_name, dtype) if is_temporal else None,
                                           description_vi=col_meta.get(col_name, "")))
             row_count = self._con.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
             tables.append(TableInfo(name=name, columns=columns, row_count=row_count,
@@ -69,6 +77,16 @@ class Catalog:
         fks = [ForeignKey(**fk) for fk in self.manifest.get("foreign_keys", [])]
         conventions = list(self.manifest.get("conventions_vi", []))
         return SchemaContext(tables=tables, foreign_keys=fks, conventions=conventions)
+
+    def _value_range(self, table: str, column: str, dtype: str) -> tuple[str, str] | None:
+        """T37b: (MIN, MAX) of a DATE/TIMESTAMP column as ISO strings, one query; None when all NULL."""
+        fmt = "%Y-%m-%d" if dtype.upper() == "DATE" else "%Y-%m-%d %H:%M:%S"
+        low, high = self._con.execute(
+            f'SELECT strftime(MIN("{column}"), ?), strftime(MAX("{column}"), ?) FROM "{table}"', [fmt, fmt]
+        ).fetchone()
+        if low is None or high is None:
+            return None
+        return low, high
 
     def _samples(self, table: str, column: str) -> list[Any]:
         if self.samples_per_column <= 0:
