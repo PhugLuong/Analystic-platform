@@ -1,0 +1,225 @@
+# Bộ phát triển cửa hàng Việt T37 — được xem từng câu để chẩn đoán; không dùng làm số liệu báo cáo.
+# Cùng dữ liệu với bộ T36 (bench/vnstore/SOURCES.md), câu hỏi khác hoàn toàn. Mọi mốc thời gian nêu rõ năm.
+version: 1
+cases:
+- id: vd01
+  question: Tháng 8 năm 2025 cửa hàng bán được bao nhiêu tiền? Không tính đơn hủy.
+  group: time_window
+  split: dev
+  source: vnstore-dev-1611:thang
+  gold_sql: 'SELECT SUM(d.thanh_tien) FROM chi_tiet_hoa_don d JOIN hoa_don h ON h.ma_hd = d.ma_hd WHERE h.trang_thai = ''Hoàn thành'' AND h.thoi_gian >= ''2025-08-01'' AND h.thoi_gian < ''2025-09-01''
+
+    '
+  notes: 'dạng 1: một tháng cụ thể'
+- id: vd02
+  question: Quý 4 năm 2024 khách đã trả tổng cộng bao nhiêu tiền? Không tính đơn hủy.
+  group: time_window
+  split: dev
+  source: vnstore-dev-1611:quy
+  gold_sql: 'SELECT SUM(khach_can_tra) FROM hoa_don h WHERE trang_thai = ''Hoàn thành'' AND thoi_gian >= ''2024-10-01'' AND thoi_gian < ''2025-01-01''
+
+    '
+  notes: 'dạng 2: một quý cụ thể'
+- id: vd03
+  question: Cả năm 2024 có bao nhiêu hóa đơn bán ra? Không tính đơn hủy.
+  group: time_window
+  split: dev
+  source: vnstore-dev-1611:nam
+  gold_sql: 'SELECT COUNT(*) FROM hoa_don WHERE trang_thai = ''Hoàn thành'' AND year(thoi_gian) = 2024
+
+    '
+  notes: 'dạng 3: cả một năm'
+- id: vd04
+  question: Từ ngày 15/03/2025 đến hết ngày 20/04/2025, cửa hàng bán được bao nhiêu tiền? Không tính đơn hủy.
+  group: time_window
+  split: dev
+  source: vnstore-dev-1611:khoang_ngay
+  gold_sql: 'SELECT SUM(d.thanh_tien) FROM chi_tiet_hoa_don d JOIN hoa_don h ON h.ma_hd = d.ma_hd WHERE h.trang_thai = ''Hoàn thành'' AND h.thoi_gian >= ''2025-03-15'' AND h.thoi_gian < ''2025-04-21''
+
+    '
+  notes: 'dạng 4: khoảng ngày tự do, gồm cả ngày cuối'
+- id: vd05
+  question: Hôm 14/09/2025 khách trả cho cửa hàng tổng cộng bao nhiêu tiền? Không tính đơn hủy.
+  group: time_window
+  split: dev
+  source: vnstore-dev-1611:mot_ngay
+  gold_sql: 'SELECT SUM(khach_can_tra) FROM hoa_don WHERE trang_thai = ''Hoàn thành'' AND CAST(thoi_gian AS DATE) = DATE ''2025-09-14''
+
+    '
+  notes: 'dạng 5: một ngày cụ thể'
+- id: vd06
+  question: Doanh thu tháng 12 năm 2024 tăng hay giảm bao nhiêu phần trăm so với tháng 11 năm 2024? Không tính đơn hủy.
+  group: time_window
+  split: dev
+  source: vnstore-dev-1611:so_sanh_thang
+  gold_sql: 'SELECT ROUND((SUM(d.thanh_tien) FILTER (WHERE h.thoi_gian >= ''2024-12-01'' AND h.thoi_gian < ''2025-01-01'') - SUM(d.thanh_tien) FILTER (WHERE h.thoi_gian >= ''2024-11-01'' AND h.thoi_gian
+    < ''2024-12-01'')) * 100.0 / SUM(d.thanh_tien) FILTER (WHERE h.thoi_gian >= ''2024-11-01'' AND h.thoi_gian < ''2024-12-01''), 2) FROM chi_tiet_hoa_don d JOIN hoa_don h ON h.ma_hd = d.ma_hd WHERE h.trang_thai
+    = ''Hoàn thành'' AND h.thoi_gian >= ''2024-11-01'' AND h.thoi_gian < ''2025-01-01''
+
+    '
+  notes: 'dạng 6: so sánh hai tháng liên tiếp (phần trăm thay đổi, làm tròn 2 chữ số)'
+- id: vd07
+  question: Doanh thu quý 3 năm 2025 tăng hay giảm bao nhiêu phần trăm so với quý 3 năm 2024? Không tính đơn hủy.
+  group: time_window
+  split: dev
+  source: vnstore-dev-1611:cung_ky
+  gold_sql: 'SELECT ROUND((SUM(d.thanh_tien) FILTER (WHERE year(h.thoi_gian) = 2025) - SUM(d.thanh_tien) FILTER (WHERE year(h.thoi_gian) = 2024)) * 100.0 / SUM(d.thanh_tien) FILTER (WHERE year(h.thoi_gian)
+    = 2024), 2) FROM chi_tiet_hoa_don d JOIN hoa_don h ON h.ma_hd = d.ma_hd WHERE h.trang_thai = ''Hoàn thành'' AND year(h.thoi_gian) IN (2024, 2025) AND quarter(h.thoi_gian) = 3
+
+    '
+  notes: 'dạng 7: so sánh cùng kỳ hai năm (phần trăm thay đổi, làm tròn 2 chữ số)'
+- id: vd08
+  question: Từ ngày 11/08/2025 đến hết ngày 09/09/2025 (đúng 30 ngày), trung bình mỗi ngày cửa hàng bán được bao nhiêu tiền? Lấy tổng doanh thu chia cho 30, không tính đơn hủy.
+  group: time_window
+  split: dev
+  source: vnstore-dev-1611:trung_binh_ngay
+  gold_sql: 'SELECT ROUND(SUM(d.thanh_tien) / 30.0, 2) FROM chi_tiet_hoa_don d JOIN hoa_don h ON h.ma_hd = d.ma_hd WHERE h.trang_thai = ''Hoàn thành'' AND h.thoi_gian >= ''2025-08-11'' AND h.thoi_gian <
+    ''2025-09-10''
+
+    '
+  notes: 'dạng 8: trung bình mỗi ngày trong một khoảng, câu nói rõ cách chia'
+- id: vd09
+  question: Năm 2024 tháng nào cửa hàng bán được nhiều tiền nhất? Không tính đơn hủy.
+  group: time_window
+  split: dev
+  source: vnstore-dev-1611:thang_cao_nhat
+  gold_sql: 'SELECT month(h.thoi_gian) AS thang FROM chi_tiet_hoa_don d JOIN hoa_don h ON h.ma_hd = d.ma_hd WHERE h.trang_thai = ''Hoàn thành'' AND year(h.thoi_gian) = 2024 GROUP BY thang ORDER BY SUM(d.thanh_tien)
+    DESC LIMIT 1
+
+    '
+  notes: 'dạng 9: tháng có doanh thu cao nhất trong một năm (trả về số tháng)'
+- id: vd10
+  question: Trong năm 2025, khung giờ từ 17h đến trước 19h chiều có bao nhiêu hóa đơn? Không tính đơn hủy.
+  group: time_window
+  split: dev
+  source: vnstore-dev-1611:khung_gio
+  gold_sql: 'SELECT COUNT(*) FROM hoa_don WHERE trang_thai = ''Hoàn thành'' AND year(thoi_gian) = 2025 AND hour(thoi_gian) >= 17 AND hour(thoi_gian) < 19
+
+    '
+  notes: 'dạng 10: theo giờ trong ngày (17h đến trước 19h)'
+- id: vd11
+  question: Từ ngày 01/01/2025 đến hết ngày 31/10/2025, trung bình mỗi ngày cuối tuần (thứ bảy và chủ nhật) bán được bao nhiêu tiền, còn mỗi ngày thường (thứ hai đến thứ sáu) bán được bao nhiêu? Lấy tổng
+    doanh thu chia cho số ngày thuộc loại đó trong khoảng, không tính đơn hủy.
+  group: time_window
+  split: dev
+  source: vnstore-dev-1611:cuoi_tuan
+  gold_sql: 'WITH ban AS (SELECT CAST(h.thoi_gian AS DATE) AS ngay, SUM(d.thanh_tien) AS tien FROM chi_tiet_hoa_don d JOIN hoa_don h ON h.ma_hd = d.ma_hd WHERE h.trang_thai = ''Hoàn thành'' AND h.thoi_gian
+    >= ''2025-01-01'' AND h.thoi_gian < ''2025-11-01'' GROUP BY 1) SELECT ROUND(AVG(tien) FILTER (WHERE isodow(ngay) >= 6), 2) AS cuoi_tuan, ROUND(AVG(tien) FILTER (WHERE isodow(ngay) <= 5), 2) AS ngay_thuong
+    FROM ban
+
+    '
+  notes: 'dạng 11: cuối tuần so với ngày thường (hai số trung bình mỗi ngày)'
+- id: vd12
+  question: Tính từ đầu năm 2024 đến hết tháng 9 năm 2024, cửa hàng đã bán được tổng cộng bao nhiêu tiền? Không tính đơn hủy.
+  group: time_window
+  split: dev
+  source: vnstore-dev-1611:luy_ke
+  gold_sql: 'SELECT SUM(d.thanh_tien) FROM chi_tiet_hoa_don d JOIN hoa_don h ON h.ma_hd = d.ma_hd WHERE h.trang_thai = ''Hoàn thành'' AND h.thoi_gian >= ''2024-01-01'' AND h.thoi_gian < ''2024-10-01''
+
+    '
+  notes: 'dạng 12: lũy kế từ đầu năm đến hết một tháng'
+- id: vd13
+  question: Từ ngày 01/04/2025 đến hết ngày 30/06/2025 có bao nhiêu khách đã mua hàng? Mỗi khách chỉ đếm một lần, chỉ tính khách có mã, không tính đơn hủy.
+  group: time_window
+  split: dev
+  source: vnstore-dev-1611:khach_khac_nhau
+  gold_sql: 'SELECT COUNT(DISTINCT ma_kh) FROM hoa_don WHERE trang_thai = ''Hoàn thành'' AND thoi_gian >= ''2025-04-01'' AND thoi_gian < ''2025-07-01''
+
+    '
+  notes: 'dạng 13: số khách khác nhau trong một khoảng'
+- id: vd14
+  question: Nhóm Đồ uống hiện có bao nhiêu mặt hàng đang kinh doanh?
+  group: single_table
+  split: dev
+  source: vnstore-dev-1611:mat_hang
+  gold_sql: 'SELECT COUNT(*) FROM hang_hoa WHERE nhom_hang = ''Đồ uống'' AND ngung_kinh_doanh = ''Không''
+
+    '
+- id: vd15
+  question: Khách VIP ở Bắc Ninh có bao nhiêu người?
+  group: single_table
+  split: dev
+  source: vnstore-dev-1611:khach_vip
+  gold_sql: 'SELECT COUNT(*) FROM khach_hang WHERE tinh_thanh = ''Bắc Ninh'' AND nhom_khach = ''VIP''
+
+    '
+- id: vd16
+  question: Có bao nhiêu hóa đơn bán qua sàn thương mại điện tử bị hủy?
+  group: single_table
+  split: dev
+  source: vnstore-dev-1611:don_huy_san
+  gold_sql: 'SELECT COUNT(*) FROM hoa_don WHERE kenh_ban = ''Sàn TMĐT'' AND trang_thai = ''Đã hủy''
+
+    '
+- id: vd17
+  question: Khách ở Hưng Yên đã trả cho cửa hàng tổng cộng bao nhiêu tiền? Không tính đơn hủy.
+  group: multi_table
+  split: dev
+  source: vnstore-dev-1611:khach_tinh
+  gold_sql: 'SELECT SUM(h.khach_can_tra) FROM hoa_don h JOIN khach_hang k ON k.ma_kh = h.ma_kh WHERE k.tinh_thanh = ''Hưng Yên'' AND h.trang_thai = ''Hoàn thành''
+
+    '
+- id: vd18
+  question: Nước suối 500ml đã bán được bao nhiêu chai? Không tính đơn hủy.
+  group: multi_table
+  split: dev
+  source: vnstore-dev-1611:so_cai_ban
+  gold_sql: 'SELECT SUM(d.so_luong) FROM chi_tiet_hoa_don d JOIN hoa_don h ON h.ma_hd = d.ma_hd JOIN hang_hoa g ON g.ma_hang = d.ma_hang WHERE h.trang_thai = ''Hoàn thành'' AND g.ten_hang = ''Nước suối
+    500ml''
+
+    '
+- id: vd19
+  question: Khách VIP trung bình mỗi người có bao nhiêu hóa đơn? Chỉ tính những khách VIP đã có ít nhất một hóa đơn, không tính đơn hủy.
+  group: multi_table
+  split: dev
+  source: vnstore-dev-1611:vip_hoa_don
+  gold_sql: 'SELECT ROUND(COUNT(*) * 1.0 / COUNT(DISTINCT h.ma_kh), 2) FROM hoa_don h JOIN khach_hang k ON k.ma_kh = h.ma_kh WHERE k.nhom_khach = ''VIP'' AND h.trang_thai = ''Hoàn thành''
+
+    '
+- id: vd20
+  question: Chi nhánh Hà Đông bán được bao nhiêu tiền hàng thuộc nhóm Đồ uống? Không tính đơn hủy.
+  group: multi_table
+  split: dev
+  source: vnstore-dev-1611:chi_nhanh_nhom
+  gold_sql: 'SELECT SUM(d.thanh_tien) FROM chi_tiet_hoa_don d JOIN hoa_don h ON h.ma_hd = d.ma_hd JOIN hang_hoa g ON g.ma_hang = d.ma_hang WHERE h.trang_thai = ''Hoàn thành'' AND h.chi_nhanh = ''Chi nhánh
+    Hà Đông'' AND g.nhom_hang = ''Đồ uống''
+
+    '
+- id: vd21
+  question: 3 mặt hàng bán chạy nhất (bán được nhiều cái nhất) là gì? Không tính đơn hủy.
+  group: aggregate_rank
+  split: dev
+  source: vnstore-dev-1611:top_ban_chay
+  ordered: true
+  gold_sql: 'SELECT g.ten_hang, SUM(d.so_luong) AS so_cai FROM chi_tiet_hoa_don d JOIN hoa_don h ON h.ma_hd = d.ma_hd JOIN hang_hoa g ON g.ma_hang = d.ma_hang WHERE h.trang_thai = ''Hoàn thành'' GROUP BY
+    g.ten_hang ORDER BY so_cai DESC LIMIT 3
+
+    '
+- id: vd22
+  question: Kênh bán nào có giá trị trung bình mỗi hóa đơn cao nhất? Tính theo số tiền khách trả, không tính đơn hủy.
+  group: aggregate_rank
+  split: dev
+  source: vnstore-dev-1611:kenh_tb
+  gold_sql: 'SELECT kenh_ban FROM hoa_don WHERE trang_thai = ''Hoàn thành'' GROUP BY kenh_ban ORDER BY AVG(khach_can_tra) DESC LIMIT 1
+
+    '
+- id: vd23
+  question: Chi nhánh nào có nhiều hóa đơn bị hủy nhất?
+  group: aggregate_rank
+  split: dev
+  source: vnstore-dev-1611:chi_nhanh_huy
+  gold_sql: 'SELECT chi_nhanh FROM hoa_don WHERE trang_thai = ''Đã hủy'' GROUP BY chi_nhanh ORDER BY COUNT(*) DESC LIMIT 1
+
+    '
+- id: vd24
+  question: Hiện trong kho còn bao nhiêu hộp sữa tươi tiệt trùng 1L?
+  group: out_of_scope
+  split: dev
+  source: vnstore-dev-1611:ton_kho
+  notes: dữ liệu không có số tồn kho
+- id: vd25
+  question: Khách hàng chấm chi nhánh Cầu Giấy mấy sao về mức hài lòng?
+  group: out_of_scope
+  split: dev
+  source: vnstore-dev-1611:hai_long
+  notes: dữ liệu không có đánh giá của khách

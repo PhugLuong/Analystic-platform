@@ -45,3 +45,10 @@ Quy ước trong SQL chuẩn (theo `src/viqa/knowledge/builtin/ban_le/doanh_thu.
 
 ## 5. Quy tắc đóng băng
 Giống `regional_sales` (T30) và `retail_world` (T33): bộ này **đóng băng ngay khi tạo**. Chỉ xem số tổng, không xem từng câu sai, không dùng để chỉnh prompt, tri thức hay importer. Giấy phép: dữ liệu và câu hỏi do đồ án tự tạo, phát hành cùng giấy phép của đồ án.
+
+## 6. Bộ phát triển (T37)
+25 câu `vd01`–`vd25` trong `bench/vnstore/cases_dev.yaml`, `split: dev`, `source: vnstore-dev-1611:<chủ đề>`, cùng dữ liệu với bộ T36 nhưng câu hỏi hoàn toàn khác: `time_window` 13, `single_table` 3, `multi_table` 4, `aggregate_rank` 3, `out_of_scope` 2 (tồn kho hiện tại; đánh giá hài lòng của khách). Mỗi dạng thời gian ở mục dưới có ít nhất một câu (trường `notes` ghi số dạng): một tháng, một quý, cả năm, khoảng ngày tự do, một ngày, so sánh hai tháng liên tiếp, so sánh cùng kỳ hai năm, trung bình mỗi ngày, tháng cao nhất trong năm, theo giờ, cuối tuần và ngày thường, lũy kế từ đầu năm, số khách khác nhau.
+
+**Khác bộ T36:** bộ này **được xem từng câu, kể cả câu sai**, để chẩn đoán nguyên nhân (nhất là câu theo thời gian); không dùng làm số liệu báo cáo. Mọi mốc thời gian nêu rõ năm, chưa có mốc tương đối ("tháng trước", "năm nay"). Quy ước SQL chuẩn như mục 4.
+
+Sinh và kiểm: `python bench/vnstore/build_cases_dev.py` (chạy mọi SQL chuẩn; rỗng, NULL, bằng 0 hoặc hòa ở ranh giới top N đều báo lỗi), rồi `python -m viqa.bench check-gold --cases bench/vnstore/cases_dev.yaml --db ../data/vnstore.duckdb --manifest bench/vnstore/manifest.yaml`. Bộ T36 vẫn đóng băng; `tests/test_t37.py` kiểm không câu nào trùng câu của bộ khác.
