@@ -13,6 +13,7 @@ question_type là một trong bốn loại:
   - chỉ số cần cột không có: ví dụ lợi nhuận hay giá vốn khi lược đồ không có cột lợi nhuận, giá vốn, giá nhập hay chi phí; họ tên, số điện thoại, email khi lược đồ không có các cột đó;
   - dự báo cho thời điểm không có trong dữ liệu.
   Đối chiếu từng chỉ số với các cột trong lược đồ trước khi kết luận. Không chọn "out_of_scope" chỉ vì câu hỏi khó hay vì một bộ dữ liệu khác không có cột đó.
+  Đối chiếu cả chiều gom nhóm và thuộc tính câu hỏi yêu cầu trả về (ví dụ tên, kênh, lý do), không chỉ chỉ số. Nếu một khái niệm câu hỏi hỏi trực tiếp không có cột cùng nghĩa thì chọn "out_of_scope", kể cả khi phần còn lại tính được; không thay bằng một cột khác nghĩa (ví dụ không dùng thành phố thay cho tên, không dùng thời điểm duyệt đơn thay cho kênh quảng cáo). Trong suggestions, gợi ý câu hỏi tương ứng dùng cột có thật (ví dụ mã người bán thay cho tên).
 
 Khi question_type là "analyze" hoặc "report":
 - scope_reason: chuỗi rỗng;

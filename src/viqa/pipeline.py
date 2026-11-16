@@ -21,6 +21,7 @@ from viqa.repair import repair_sql
 from viqa.safety import check_read_only
 from viqa.sqlgen import generate_sql
 from viqa.sqllint import LintFinding, lint
+from viqa.valuecheck import check_values
 
 
 class Pipeline:
@@ -164,6 +165,8 @@ class Pipeline:
             lint_warning: LintFinding | None = None
             if self.settings.sql_lint and self.settings.max_repairs > 0:
                 lint_warning = lint(sql, schema, question)
+                if lint_warning is None and self.settings.sql_value_check:
+                    lint_warning = check_values(sql, schema, self.catalog.cursor())  # T38b
                 if lint_warning is not None and not lint_used and attempt_no < self.settings.max_repairs:
                     lint_used = True
                     lint_error = lint_warning.message
