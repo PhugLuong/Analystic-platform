@@ -53,6 +53,7 @@ def _bucket(records: list[dict[str, Any]], excluded_count: int = 0) -> dict[str,
     usages = [record.get("usage") or {} for record in valid]
     correct = sum(bool(record.get("correct")) for record in valid)
     strict = sum(bool(record.get("correct_strict")) for record in valid)
+    equiv = sum(bool(record.get("correct_equiv", record.get("correct"))) for record in valid)
     link_values = [
         bool(record.get("schema_link_error")) for record in in_scope if record.get("schema_link_error") is not None
     ]
@@ -73,6 +74,7 @@ def _bucket(records: list[dict[str, Any]], excluded_count: int = 0) -> dict[str,
         "n_excluded_provider": excluded_count,
         "ea": _ratio(correct, len(valid)),
         "ea_strict": _ratio(strict, len(valid)),
+        "ea_equiv": _ratio(equiv, len(valid)),
         "ea_in_scope": _ratio(sum(bool(record.get("correct")) for record in in_scope), len(in_scope)),
         "ea_ci95": _wilson(correct, len(valid)),
         "vsr": _ratio(sum(bool(record.get("executed")) for record in in_scope), len(in_scope)),
@@ -130,12 +132,16 @@ def _format_number(value: float | None) -> str:
 
 def render_summary_md(summary: dict[str, Any]) -> str:
     lines = ["# Kết quả benchmark", ""]
-    columns = "| Nhóm | n | EA | EA strict | VSR | SCR | Trễ TB (ms) | Trễ trung vị (ms) | Token vào TB | Token ra TB |"
-    separator = "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+    columns = (
+        "| Nhóm | n | EA | EA strict | EA tương đương | VSR | SCR | Trễ TB (ms) | Trễ trung vị (ms) "
+        "| Token vào TB | Token ra TB |"
+    )
+    separator = "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
 
     def row(name: str, metrics: dict[str, Any]) -> str:
         return (
             f"| {name} | {metrics['n']} | {_format_rate(metrics['ea'])} | {_format_rate(metrics['ea_strict'])} | "
+            f"{_format_rate(metrics['ea_equiv'])} | "
             f"{_format_rate(metrics['vsr'])} | {_format_rate(metrics['scr'])} | "
             f"{_format_number(metrics['latency_mean_ms'])} | "
             f"{_format_number(metrics['latency_median_ms'])} | {_format_number(metrics['input_tokens_mean'])} | "
