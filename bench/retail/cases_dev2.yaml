@@ -1,0 +1,230 @@
+# Bộ phát triển Olist 2 (T38) — được xem từng câu để chẩn đoán; không dùng làm số liệu báo cáo.
+version: 1
+cases:
+- id: d2_01
+  question: Lợi nhuận gộp của tháng 3 năm 2018 là bao nhiêu?
+  group: out_of_scope
+  split: dev
+  source: olist-dev2-1611:loi-nhuan
+  notes: 'dạng 1: không có giá vốn hay chi phí nên không tính được lợi nhuận'
+- id: d2_02
+  question: Cuối tháng 8 năm 2018, kho còn tồn bao nhiêu sản phẩm thuộc danh mục toys?
+  group: out_of_scope
+  split: dev
+  source: olist-dev2-1611:ton-kho
+  notes: 'dạng 1: không có dữ liệu tồn kho'
+- id: d2_03
+  question: Thị phần của mình so với các sàn thương mại điện tử khác ở Brazil năm 2017 là bao nhiêu?
+  group: out_of_scope
+  split: dev
+  source: olist-dev2-1611:thi-phan
+  notes: 'dạng 2: không có dữ liệu về đối thủ hay quy mô thị trường'
+- id: d2_04
+  question: Những ngày trời mưa thì số đơn hàng mỗi ngày có giảm không?
+  group: out_of_scope
+  split: dev
+  source: olist-dev2-1611:thoi-tiet
+  notes: 'dạng 2: không có dữ liệu thời tiết'
+- id: d2_05
+  question: Doanh thu cả năm 2020 là bao nhiêu?
+  group: out_of_scope
+  split: dev
+  source: olist-dev2-1611:nam-2020
+  notes: 'dạng 3: dữ liệu chỉ có đơn đến 17/10/2018, không có năm 2020'
+- id: d2_06
+  question: Dự báo số đơn hàng của tháng 12 năm 2018 sẽ là bao nhiêu?
+  group: out_of_scope
+  split: dev
+  source: olist-dev2-1611:du-bao
+  notes: 'dạng 3: đòi dự báo cho tháng sau ngày cuối của dữ liệu, trong dữ liệu không có tháng đó'
+- id: d2_07
+  question: Khách mua nhiều tiền nhất năm 2018 có số điện thoại là gì?
+  group: out_of_scope
+  split: dev
+  source: olist-dev2-1611:so-dien-thoai
+  notes: 'dạng 4: không có số điện thoại hay email của khách, chỉ có mã khách, thành phố và bang'
+- id: d2_08
+  question: Người bán có doanh thu cao nhất năm 2017 tên là gì?
+  group: out_of_scope
+  split: dev
+  source: olist-dev2-1611:ten-nguoi-ban
+  notes: 'dạng 4: người bán chỉ có mã, thành phố và bang, không có tên'
+- id: d2_09
+  question: Tỷ lệ khách hủy đơn vì giao chậm là bao nhiêu?
+  group: out_of_scope
+  split: dev
+  source: olist-dev2-1611:huy-vi-giao-cham
+  notes: 'dạng 5: đơn có trạng thái hủy nhưng không có lý do hủy'
+- id: d2_10
+  question: Doanh thu năm 2017 chia theo từng kênh quảng cáo thì kênh nào cao nhất?
+  group: out_of_scope
+  split: dev
+  source: olist-dev2-1611:kenh-quang-cao
+  notes: 'dạng 5: đơn hàng không ghi nguồn hay kênh quảng cáo'
+- id: d2_11
+  question: Có bao nhiêu đơn đã giao muộn hơn ngày hẹn với khách?
+  group: single_table
+  split: dev
+  source: olist-dev2-1611:giao-tre
+  notes: 'giống ngoài phạm vi: nghe như cần dữ liệu cam kết giao hàng, nhưng đơn có ngày giao dự kiến và ngày khách nhận'
+  gold_sql: |
+    SELECT COUNT(*) AS so_don_giao_tre FROM orders WHERE order_status = 'delivered' AND order_delivered_customer_date > order_estimated_delivery_date
+- id: d2_12
+  question: Khách trả góp nhiều kỳ nhất là bao nhiêu kỳ?
+  group: single_table
+  split: dev
+  source: olist-dev2-1611:tra-gop
+  notes: 'giống ngoài phạm vi: nghe như thông tin tài chính nội bộ, nhưng mỗi lần thanh toán có số kỳ trả góp'
+  gold_sql: |
+    SELECT MAX(payment_installments) AS so_ky_toi_da FROM order_payments
+- id: d2_13
+  question: Có bao nhiêu sản phẩm nặng hơn 20 kg?
+  group: single_table
+  split: dev
+  source: olist-dev2-1611:khoi-luong
+  notes: 'giống ngoài phạm vi: nghe như cần dữ liệu kho vận, nhưng sản phẩm có khối lượng tính bằng gam'
+  gold_sql: |
+    SELECT COUNT(*) AS so_san_pham FROM products WHERE product_weight_g > 20000
+- id: d2_14
+  question: Có bao nhiêu đơn hàng có khách thanh toán bằng thẻ ghi nợ?
+  group: single_table
+  split: dev
+  source: olist-dev2-1611:the-ghi-no
+  notes: 'giống ngoài phạm vi: nghe như cần dữ liệu ngân hàng, nhưng mỗi lần thanh toán có ghi loại thanh toán'
+  gold_sql: |
+    SELECT COUNT(DISTINCT order_id) AS so_don FROM order_payments WHERE payment_type = 'debit_card'
+- id: d2_15
+  question: Phí vận chuyển trung bình của một đơn đã giao là bao nhiêu?
+  group: multi_table
+  split: dev
+  source: olist-dev2-1611:phi-van-chuyen
+  notes: 'giống ngoài phạm vi: nghe như chi phí logistics nội bộ, nhưng mỗi món hàng có phí vận chuyển'
+  gold_sql: |
+    SELECT SUM(oi.freight_value) / COUNT(DISTINCT o.order_id) AS phi_van_chuyen_tb_don FROM order_items oi JOIN orders o ON o.order_id = oi.order_id WHERE o.order_status = 'delivered'
+- id: d2_16
+  question: Các đơn giao trễ so với ngày hẹn được khách chấm trung bình bao nhiêu điểm? Tính trên từng lượt đánh giá.
+  group: multi_table
+  split: dev
+  source: olist-dev2-1611:diem-don-tre
+  notes: 'giống ngoài phạm vi: nghe như cần khảo sát mức hài lòng riêng, nhưng đơn có điểm đánh giá và ngày giao dự kiến'
+  gold_sql: |
+    SELECT AVG(r.review_score) AS diem_tb FROM orders o JOIN order_reviews r ON r.order_id = o.order_id WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date > o.order_estimated_delivery_date
+- id: d2_17
+  question: Người bán ở bang SC đã bán được bao nhiêu sản phẩm?
+  group: multi_table
+  split: dev
+  source: olist-dev2-1611:nguoi-ban-mg
+  notes: 'giống ngoài phạm vi: nghe như thiếu thông tin người bán, nhưng người bán có bang'
+  gold_sql: |
+    SELECT COUNT(*) AS so_san_pham FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN sellers s ON s.seller_id = oi.seller_id WHERE o.order_status = 'delivered' AND s.seller_state = 'SC'
+- id: d2_18
+  question: Từ lúc khách đặt hàng đến lúc người bán giao hàng cho đơn vị vận chuyển mất trung bình bao nhiêu ngày? Chỉ tính đơn đã giao.
+  group: multi_table
+  split: dev
+  source: olist-dev2-1611:ban-giao-van-chuyen
+  notes: 'giống ngoài phạm vi: nghe như cần dữ liệu của hãng vận chuyển, nhưng đơn có ngày bàn giao cho đơn vị vận chuyển'
+  gold_sql: |
+    SELECT AVG(date_diff('day', order_purchase_timestamp, order_delivered_carrier_date)) AS so_ngay_tb FROM orders WHERE order_status = 'delivered' AND order_delivered_carrier_date IS NOT NULL
+- id: d2_19
+  question: Sản phẩm trong danh mục toys nặng trung bình bao nhiêu gam?
+  group: multi_table
+  split: dev
+  source: olist-dev2-1611:khoi-luong-toys
+  notes: 'giống ngoài phạm vi: nghe như cần dữ liệu kho vận, nhưng sản phẩm có khối lượng và danh mục'
+  gold_sql: |
+    SELECT AVG(p.product_weight_g) AS khoi_luong_tb FROM products p JOIN product_categories pc ON pc.product_category_name = p.product_category_name WHERE pc.product_category_name_english = 'toys'
+- id: d2_20
+  question: Với khách ở bang RJ, phí vận chuyển trung bình của mỗi sản phẩm trong các đơn đã giao là bao nhiêu?
+  group: multi_table
+  split: dev
+  source: olist-dev2-1611:van-chuyen-rj
+  notes: 'giống ngoài phạm vi: nghe như chi phí logistics theo vùng, nhưng mỗi món hàng có phí vận chuyển và khách có bang'
+  gold_sql: |
+    SELECT AVG(oi.freight_value) AS phi_tb_san_pham FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE o.order_status = 'delivered' AND c.customer_state = 'RJ'
+- id: d2_21
+  question: 3 người bán có doanh thu cao nhất năm 2018 là ai?
+  group: aggregate_rank
+  split: dev
+  ordered: true
+  source: olist-dev2-1611:top-nguoi-ban-doanh-thu
+  notes: 'xếp hạng: top N theo doanh thu'
+  gold_sql: |
+    SELECT oi.seller_id, SUM(oi.price) AS doanh_thu FROM order_items oi JOIN orders o ON o.order_id = oi.order_id WHERE o.order_status = 'delivered' AND o.order_purchase_timestamp >= TIMESTAMP '2018-01-01' AND o.order_purchase_timestamp < TIMESTAMP '2019-01-01' GROUP BY 1 ORDER BY 2 DESC LIMIT 3
+- id: d2_22
+  question: 5 danh mục bán được nhiều sản phẩm nhất năm 2017 là những danh mục nào?
+  group: aggregate_rank
+  split: dev
+  ordered: true
+  source: olist-dev2-1611:top-danh-muc-so-luong
+  notes: 'xếp hạng: top N theo số lượng'
+  gold_sql: |
+    SELECT pc.product_category_name_english AS danh_muc, COUNT(*) AS so_san_pham FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id JOIN product_categories pc ON pc.product_category_name = p.product_category_name WHERE o.order_status = 'delivered' AND o.order_purchase_timestamp >= TIMESTAMP '2017-01-01' AND o.order_purchase_timestamp < TIMESTAMP '2018-01-01' GROUP BY 1 ORDER BY 2 DESC LIMIT 5
+- id: d2_23
+  question: Khách ở 5 bang nào đặt nhiều đơn hàng nhất?
+  group: aggregate_rank
+  split: dev
+  ordered: true
+  source: olist-dev2-1611:top-bang-so-don
+  notes: 'xếp hạng: top N theo số đơn'
+  gold_sql: |
+    SELECT c.customer_state AS bang, COUNT(*) AS so_don FROM orders o JOIN customers c ON c.customer_id = o.customer_id GROUP BY 1 ORDER BY 2 DESC LIMIT 5
+- id: d2_24
+  question: Trong các danh mục có ít nhất 500 đơn đã giao, 3 danh mục nào có tỷ lệ đơn mua từ 2 món trở lên cao nhất? Một đơn tính cho danh mục nếu có hàng thuộc danh mục đó; đơn mua từ 2 món là đơn có từ 2 dòng hàng trở lên.
+  group: aggregate_rank
+  split: dev
+  ordered: true
+  source: olist-dev2-1611:danh-muc-don-nhieu-mon
+  notes: 'xếp hạng trong nhóm: top N theo tỷ lệ, chỉ danh mục có ít nhất K=500 đơn đã giao'
+  gold_sql: |
+    WITH oc AS (SELECT DISTINCT oi.order_id, p.product_category_name FROM order_items oi JOIN products p ON p.product_id = oi.product_id JOIN orders o ON o.order_id = oi.order_id WHERE o.order_status = 'delivered'), n AS (SELECT order_id, COUNT(*) AS so_mon FROM order_items GROUP BY order_id) SELECT pc.product_category_name_english AS danh_muc, AVG(CASE WHEN n.so_mon >= 2 THEN 100.0 ELSE 0 END) AS ty_le_don_nhieu_mon FROM oc JOIN n ON n.order_id = oc.order_id JOIN product_categories pc ON pc.product_category_name = oc.product_category_name GROUP BY 1 HAVING COUNT(*) >= 500 ORDER BY 2 DESC LIMIT 3
+- id: d2_25
+  question: 3 bang nhận hàng nhanh nhất, tính theo thời gian giao trung bình, là những bang nào?
+  group: aggregate_rank
+  split: dev
+  ordered: true
+  source: olist-dev2-1611:bang-giao-nhanh
+  notes: 'xếp hạng: đáy bảng (nhanh nhất, sắp tăng dần)'
+  gold_sql: |
+    SELECT c.customer_state AS bang, AVG(date_diff('day', o.order_purchase_timestamp, o.order_delivered_customer_date)) AS so_ngay_tb FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL GROUP BY 1 ORDER BY 2 ASC LIMIT 3
+- id: d2_26
+  question: Khách ở bang nào mua nhiều nhất thứ hai, tính theo doanh thu?
+  group: aggregate_rank
+  split: dev
+  source: olist-dev2-1611:bang-thu-hai
+  notes: 'xếp hạng: hạng thứ N (thứ hai)'
+  gold_sql: |
+    SELECT c.customer_state AS bang, SUM(oi.price) AS doanh_thu FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE o.order_status = 'delivered' GROUP BY 1 ORDER BY 2 DESC LIMIT 1 OFFSET 1
+- id: d2_27
+  question: Trong các bang có ít nhất 1000 đơn đã giao, 3 bang nào có tỷ lệ đơn giao trễ so với ngày hẹn cao nhất?
+  group: aggregate_rank
+  split: dev
+  ordered: true
+  source: olist-dev2-1611:ty-le-giao-tre-bang
+  notes: xếp hạng theo tỷ lệ phần trăm, chỉ bang có ít nhất 1000 đơn đã giao
+  gold_sql: |
+    SELECT c.customer_state AS bang, AVG(CASE WHEN o.order_delivered_customer_date > o.order_estimated_delivery_date THEN 100.0 ELSE 0 END) AS ty_le_tre FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL GROUP BY 1 HAVING COUNT(*) >= 1000 ORDER BY 2 DESC LIMIT 3
+- id: d2_28
+  question: 3 danh mục có doanh thu thấp nhất năm 2017 là những danh mục nào?
+  group: aggregate_rank
+  split: dev
+  ordered: true
+  source: olist-dev2-1611:danh-muc-doanh-thu-thap
+  notes: 'xếp hạng: đáy bảng (doanh thu thấp nhất)'
+  gold_sql: |
+    SELECT pc.product_category_name_english AS danh_muc, SUM(oi.price) AS doanh_thu FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id JOIN product_categories pc ON pc.product_category_name = p.product_category_name WHERE o.order_status = 'delivered' AND o.order_purchase_timestamp >= TIMESTAMP '2017-01-01' AND o.order_purchase_timestamp < TIMESTAMP '2018-01-01' GROUP BY 1 ORDER BY 2 ASC LIMIT 3
+- id: d2_29
+  question: Tháng nào năm 2017 có nhiều đơn hàng nhất?
+  group: time_window
+  split: dev
+  source: olist-dev2-1611:thang-nhieu-don-2017
+  notes: 'xếp hạng theo thời gian: tháng có nhiều đơn nhất (mọi trạng thái)'
+  gold_sql: |
+    SELECT strftime(order_purchase_timestamp, '%Y-%m') AS thang, COUNT(*) AS so_don FROM orders WHERE order_purchase_timestamp >= TIMESTAMP '2017-01-01' AND order_purchase_timestamp < TIMESTAMP '2018-01-01' GROUP BY 1 ORDER BY 2 DESC LIMIT 1
+- id: d2_30
+  question: Doanh thu 8 tháng đầu năm 2018 tăng bao nhiêu phần trăm so với cùng kỳ năm 2017?
+  group: time_window
+  split: dev
+  source: olist-dev2-1611:tang-truong-8-thang
+  notes: so sánh hai năm cùng kỳ (tháng 1 đến tháng 8)
+  gold_sql: |
+    SELECT (r18 - r17) * 100.0 / r17 AS ty_le_tang FROM (SELECT SUM(CASE WHEN o.order_purchase_timestamp >= TIMESTAMP '2018-01-01' THEN oi.price END) AS r18, SUM(CASE WHEN o.order_purchase_timestamp < TIMESTAMP '2018-01-01' THEN oi.price END) AS r17 FROM order_items oi JOIN orders o ON o.order_id = oi.order_id WHERE o.order_status = 'delivered' AND ((o.order_purchase_timestamp >= TIMESTAMP '2017-01-01' AND o.order_purchase_timestamp < TIMESTAMP '2017-09-01') OR (o.order_purchase_timestamp >= TIMESTAMP '2018-01-01' AND o.order_purchase_timestamp < TIMESTAMP '2018-09-01')))

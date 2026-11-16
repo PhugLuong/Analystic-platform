@@ -76,3 +76,12 @@ Dữ liệu Olist: Kaggle `olistbr/brazilian-ecommerce`, giấy phép CC BY-NC-S
 1. Không sửa `question`, `gold_sql` hay `group` sau khi đã chạy đo lần đầu. SQL vàng sai thì ghi vào báo cáo và loại câu khỏi mẫu số, không thay bằng câu khác.
 2. Chỉ xem số tổng (EA toàn bộ và theo nhóm). Không đọc từng câu sai, không dùng để chọn few-shot, chỉnh prompt, tri thức hay từ khóa.
 3. Chỉ dùng cho T12 (báo cáo cuối hoặc mốc phát hành); chạy phải thêm `--allow-test`. Cần kiểm tra thêm thì soạn bộ mới, không mở lại bộ này.
+
+## 7. Bộ phát triển Olist 2 (T38) (`cases_dev2.yaml`)
+**Vì sao có.** Bộ giữ kín vòng 2 (mục 6) cho thấy nhóm ngoài phạm vi chỉ đúng 3/6 (bộ dev cũ đúng 5/5) và nhóm xếp hạng 9/14. Cần một bộ **được xem từng câu** để chẩn đoán cả hai chiều: hệ thống trả lời câu lẽ ra phải từ chối, và từ chối câu trả lời được. Bộ gồm 30 câu `d2_01`–`d2_30`, tất cả `split: dev`, `source: olist-dev2-1611:<chủ đề>`. **Không dùng làm số liệu báo cáo.**
+
+**Thành phần.** Ngoài phạm vi 10 (5 dạng × 2: thiếu cột như lợi nhuận và tồn kho, dữ liệu bên ngoài, dự báo hoặc thời điểm ngoài dữ liệu, thuộc tính cá nhân, câu "gần phạm vi" như hủy vì giao chậm và kênh quảng cáo; `notes` ghi `dạng N: <dữ liệu còn thiếu>`); 10 câu giống ngoài phạm vi nhưng trả lời được (nhiều bảng 6, đơn bảng 4; phí vận chuyển, số kỳ trả góp, ngày bàn giao cho vận chuyển, điểm đánh giá của đơn giao trễ, khối lượng sản phẩm, bang của người bán, loại thanh toán; `notes` ghi `giống ngoài phạm vi: …`); xếp hạng 8 (top N theo doanh thu, số lượng, số đơn; danh mục có ít nhất 500 đơn đã giao xếp theo tỷ lệ đơn nhiều món; đáy bảng; hạng thứ hai; tỷ lệ); theo thời gian 2.
+
+**Cách soạn (16/11/2026).** Chỉ dựa vào lược đồ, 16 quy ước trong `manifest.yaml` và các thẻ trong `src/viqa/knowledge/builtin/`; không đọc các bộ câu khác, SQL vàng hay build script của chúng. `build_dev2.py` chạy mọi `gold_sql`, không chấp nhận kết quả rỗng, NULL, hay 0 ở câu một dòng, kiểm không hòa từ hạng 1 đến hạng N+1 ở câu xếp hạng, và so từng đáp án với một truy vấn viết khác cách (cửa sổ `RANK`, truy vấn con, `EXISTS`…). `check-gold` báo 0 vấn đề. `tests/test_t38.py` kiểm số câu, phân bố, `split`, mỗi dạng ngoài phạm vi có đúng 2 câu, và không câu nào trùng chuỗi `question` (hạ chữ thường, bỏ khoảng trắng hai đầu) với bất kỳ bộ nào khác trong `bench/` (chỉ đọc trường `question`).
+
+**Quy tắc.** Bộ dev: được xem từng câu sai, dùng để chẩn đoán và chọn hướng sửa; không đưa vào số liệu báo cáo hay bộ giữ kín.
