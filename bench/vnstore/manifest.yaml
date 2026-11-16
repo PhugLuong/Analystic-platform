@@ -1,0 +1,69 @@
+dataset:
+  name: Cửa hàng Việt (giả lập)
+  source: Người dùng tải lên
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "Cửa hàng Việt (giả lập)" gồm 4 bảng: chi_tiet_hoa_don, hang_hoa, hoa_don, khach_hang'
+conventions_vi: []
+tables:
+  chi_tiet_hoa_don:
+    description_vi: Dữ liệu tải lên từ file "chi_tiet_hoa_don.csv"
+    primary_key:
+    - ma_hd
+    - ma_hang
+    columns:
+      ma_hd: Cột "Mã HĐ"
+      ma_hang: Cột "Mã hàng"
+      so_luong: Cột "Số lượng"
+      don_gia: Cột "Đơn giá" (đọc theo định dạng số Việt Nam)
+      thanh_tien: Cột "Thành tiền" (đọc theo định dạng số Việt Nam)
+  hang_hoa:
+    description_vi: Dữ liệu tải lên từ file "hang_hoa.xlsx" (trang "Hàng hóa"); bỏ 2 dòng tiêu đề phía trên và 0 dòng tổng
+      ở cuối
+    primary_key:
+    - ma_hang
+    columns:
+      ma_hang: Cột "Mã hàng"
+      ten_hang: Cột "Tên hàng"
+      nhom_hang: Cột "Nhóm hàng"
+      don_vi_tinh: Cột "Đơn vị tính"
+      gia_von: Cột "Giá vốn"
+      gia_ban: Cột "Giá bán"
+      ngung_kinh_doanh: Cột "Ngừng kinh doanh"
+  hoa_don:
+    description_vi: Dữ liệu tải lên từ file "hoa_don.csv"; bỏ 2 dòng tiêu đề phía trên và 1 dòng tổng ở cuối
+    primary_key:
+    - ma_hd
+    columns:
+      ma_hd: Cột "Mã HĐ"
+      thoi_gian: Cột "Thời gian"
+      ma_kh: Cột "Mã KH"
+      chi_nhanh: Cột "Chi nhánh"
+      kenh_ban: Cột "Kênh bán"
+      trang_thai: Cột "Trạng thái"
+      giam_gia: Cột "Giảm giá" (đọc theo định dạng số Việt Nam)
+      khach_can_tra: Cột "Khách cần trả" (đọc theo định dạng số Việt Nam)
+  khach_hang:
+    description_vi: Dữ liệu tải lên từ file "khach_hang.csv"
+    primary_key:
+    - ma_kh
+    columns:
+      ma_kh: Cột "Mã KH"
+      ten_khach_hang: Cột "Tên khách hàng"
+      dien_thoai: Cột "Điện thoại"
+      tinh_thanh: Cột "Tỉnh/Thành"
+      nhom_khach: Cột "Nhóm khách"
+      ngay_tao: Cột "Ngày tạo"
+foreign_keys:
+- table: chi_tiet_hoa_don
+  column: ma_hang
+  ref_table: hang_hoa
+  ref_column: ma_hang
+- table: chi_tiet_hoa_don
+  column: ma_hd
+  ref_table: hoa_don
+  ref_column: ma_hd
+- table: hoa_don
+  column: ma_kh
+  ref_table: khach_hang
+  ref_column: ma_kh
