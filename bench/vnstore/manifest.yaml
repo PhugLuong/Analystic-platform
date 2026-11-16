@@ -18,8 +18,7 @@ tables:
       don_gia: Cột "Đơn giá" (đọc theo định dạng số Việt Nam)
       thanh_tien: Cột "Thành tiền" (đọc theo định dạng số Việt Nam)
   hang_hoa:
-    description_vi: Dữ liệu tải lên từ file "hang_hoa.xlsx" (trang "Hàng hóa"); bỏ 2 dòng tiêu đề phía trên và 0 dòng tổng
-      ở cuối
+    description_vi: Dữ liệu tải lên từ file "hang_hoa.xlsx" (trang "Hàng hóa"); bỏ 2 dòng tiêu đề phía trên
     primary_key:
     - ma_hang
     columns:

@@ -260,8 +260,12 @@ def _import_prepared(
     description = f'Dữ liệu tải lên từ file "{original}"'
     if sheet is not None:
         description += f' (trang "{sheet}")'
-    if any(trimmed):
+    if trimmed[0] and trimmed[1]:
         description += f"; bỏ {trimmed[0]} dòng tiêu đề phía trên và {trimmed[1]} dòng tổng ở cuối"
+    elif trimmed[0]:
+        description += f"; bỏ {trimmed[0]} dòng tiêu đề phía trên"
+    elif trimmed[1]:
+        description += f"; bỏ {trimmed[1]} dòng tổng ở cuối"
     manifest_table = {"description_vi": description, "primary_key": [], "columns": columns}
     workspace_table = {"name": table_name, "row_count": row_count, "source_file": original}
     return manifest_table, workspace_table

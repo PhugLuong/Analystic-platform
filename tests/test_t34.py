@@ -150,7 +150,7 @@ def test_csv_extra_header_rows_and_total(tmp_path):
 def test_csv_only_extra_title_rows(tmp_path):
     con, table, meta = load(tmp_path, "bc.csv", "BÁO CÁO\nSản phẩm,Số lượng\nÁo,2\nQuần,3\n")
     assert con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 2
-    assert meta["description_vi"].endswith("; bỏ 1 dòng tiêu đề phía trên và 0 dòng tổng ở cuối")
+    assert meta["description_vi"].endswith("; bỏ 1 dòng tiêu đề phía trên")
 
 
 def test_clean_file_is_unchanged(tmp_path):
@@ -165,7 +165,7 @@ def test_clean_file_is_unchanged(tmp_path):
 def test_total_row_is_dropped_only_when_sparse(tmp_path):
     con, table, meta = load(tmp_path, "t.csv", "Sản phẩm,Số lượng,Giá\nÁo,2,1.5\nQuần,3,2.5\nTổng cộng,5,\n")
     assert con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 2
-    assert meta["description_vi"].endswith("; bỏ 0 dòng tiêu đề phía trên và 1 dòng tổng ở cuối")
+    assert meta["description_vi"].endswith("; bỏ 1 dòng tổng ở cuối")
     # A row starting with "Tổng" that fills every column is data, not a total.
     con, table, meta = load(tmp_path / "b", "t.csv", "Sản phẩm,Số lượng,Giá\nÁo,2,1.5\nTổng hợp,5,2.5\n")
     assert con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 2
@@ -196,7 +196,7 @@ def test_sparse_title_row_is_not_the_header(tmp_path):
     con, table, meta = load(tmp_path, "s.csv", content)
     assert list(column_info(con, table)) == ["san_pham", "so_luong", "gia", "kho", "ghi_chu"]
     assert con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 2
-    assert meta["description_vi"].endswith("; bỏ 1 dòng tiêu đề phía trên và 0 dòng tổng ở cuối")
+    assert meta["description_vi"].endswith("; bỏ 1 dòng tiêu đề phía trên")
 
 
 def test_sparse_company_row_is_kept_csv(tmp_path):

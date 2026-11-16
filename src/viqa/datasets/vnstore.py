@@ -70,16 +70,19 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Dựng CSDL cửa hàng Việt (T36) qua đường tải lên")
     parser.add_argument("--raw", type=Path, required=True, help="thư mục chứa 4 tệp thô")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--write-manifest", action="store_true", help="ghi manifest suy ra vào bench/vnstore/manifest.yaml"
+    )
     args = parser.parse_args(argv)
     target, manifest = build(args.raw, args.out)
     committed_path = BENCH_DIR / "manifest.yaml"
     committed = yaml.safe_load(committed_path.read_text(encoding="utf-8")) if committed_path.is_file() else None
     same = committed == manifest
     print(f"vnstore: {target} · manifest {'khớp' if same else 'KHÁC'} {committed_path}")
-    if committed is None:
+    if committed is None or args.write_manifest:
         text = yaml.safe_dump(manifest, allow_unicode=True, sort_keys=False, width=120)
         committed_path.write_text(text, encoding="utf-8")
-        print("manifest chưa có: đã ghi bản suy ra (không sửa tay)")
+        print("đã ghi manifest suy ra (không sửa tay)")
         return 0
     return 0 if same else 1
 
