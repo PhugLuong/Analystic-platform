@@ -135,7 +135,8 @@ export function Assistant({ wid, screen, onAsk, onStop, onRetry, onResult, onOpe
   const running = ask.status === "running";
   const empty = session.results.length === 0 && !running;
   const attachedReportResults = new Set(session.results.flatMap((record) => record.question_type === "report" ? (record.report_steps ?? []).map((step) => step.result_id) : []));
-  const visibleResults = session.results.filter((record) => record.origin !== "report" || !attachedReportResults.has(record.id));
+  // A hand-built chart (T50c) has no LLM question: it lives in its result tab, not in the chat.
+  const visibleResults = session.results.filter((record) => record.origin !== "manual" && (record.origin !== "report" || !attachedReportResults.has(record.id)));
 
   useEffect(() => {
     if (!empty || !workspace || requestedStarterWorkspaces.current.has(workspace.id)) return;

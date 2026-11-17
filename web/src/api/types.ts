@@ -205,7 +205,8 @@ export interface ResultRecord {
   explanation?: SqlExplanation;
   report?: Report | null;
   report_steps?: ReportStep[];
-  origin?: "report";
+  origin?: "report" | "manual";
+  sampled?: boolean;
 }
 
 export interface PreviewResponse {
@@ -267,3 +268,15 @@ export interface UserCreateBody { username: string; password: string; role: User
 export interface UserUpdateBody { role?: UserRole; password?: string; status?: "active" }
 export interface RegisterResult { username: string; status: UserStatus }
 export interface ResetRequestResult { message: string }
+
+export interface ChartDataField { name: string; aggregate: "none" | "sum" | "mean" | "count" | "min" | "max" }
+export interface ChartDataRequest { table: string; fields: ChartDataField[] }
+export interface ChartDataResponse {
+  columns: Column[];
+  rows: unknown[][];
+  sql: string;
+  sampled: boolean;
+  truncated: boolean;
+  row_count: number;
+}
+export interface ManualChartRequest extends ChartDataRequest { title: string; encoding: ChartEncoding }

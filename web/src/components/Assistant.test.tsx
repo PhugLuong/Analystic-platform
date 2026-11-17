@@ -37,6 +37,16 @@ describe("Assistant report timeline", () => {
     fireEvent.click(screen.getByRole("button", { name: /Xu hướng\?/ }));
     expect(onOpen).toHaveBeenCalledWith("kq_2");
   });
+
+  it("keeps results of origin manual out of the chat (T50c)", () => {
+    const manual = { ...base("kq_5", "Cột đứng: tong_gia theo danh_muc"), origin: "manual" as const };
+    const asked = base("kq_6", "Số đơn theo tháng");
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [manual, asked] }));
+    render(<Provider store={store}><Assistant onAsk={vi.fn()} onStop={vi.fn()} onRetry={vi.fn()} onResult={vi.fn()} onOpen={vi.fn()} /></Provider>);
+    expect(screen.queryByText("Cột đứng: tong_gia theo danh_muc")).not.toBeInTheDocument();
+    expect(screen.getByText("Số đơn theo tháng")).toBeInTheDocument();
+  });
 });
 
 describe("Assistant answer prose (T25l, T49)", () => {

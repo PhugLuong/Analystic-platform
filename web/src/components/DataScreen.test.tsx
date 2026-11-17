@@ -186,7 +186,8 @@ describe("DataScreen", () => {
     store.dispatch(viewResult("kq_2"));
 
     const strip = await screen.findByRole("tablist", { name: "Kết quả đang mở" });
-    expect(within(strip).getAllByRole("tab")).toHaveLength(2);
+    // Two result tabs plus the permanent "+ Biểu đồ mới" tab (T50c).
+    expect(within(strip).getAllByRole("tab")).toHaveLength(3);
     expect(screen.queryByText(/Câu \d+ \/ \d+/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Câu sau" })).not.toBeInTheDocument();
     await waitFor(() => expect(container.querySelector(".analysis-block")).toHaveAttribute("id", "block-kq_2"));
@@ -196,12 +197,12 @@ describe("DataScreen", () => {
     expect(store.getState().app.view).toEqual({ kind: "result", id: "kq_1" });
 
     fireEvent.click(screen.getByRole("button", { name: "Đóng kq_1" }));
-    expect(within(strip).getAllByRole("tab")).toHaveLength(1);
+    expect(within(strip).getAllByRole("tab")).toHaveLength(2);
     await waitFor(() => expect(container.querySelector(".analysis-block")).toHaveAttribute("id", "block-kq_2"));
     expect(store.getState().app.view).toEqual({ kind: "result", id: "kq_2" });
 
     fireEvent.click(screen.getByRole("button", { name: "Đóng kq_2" }));
-    expect(screen.getByText("Chưa có câu hỏi nào. Đặt câu hỏi ở khung trợ lý bên phải.")).toBeInTheDocument();
+    expect(screen.getByText("hoặc tự tạo biểu đồ")).toBeInTheDocument();
     expect(container.querySelector(".analysis-block")).not.toBeInTheDocument();
   });
 
@@ -413,7 +414,7 @@ describe("DataScreen", () => {
 
     setup();
     fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
-    expect(screen.getByText("Chưa có câu hỏi nào. Đặt câu hỏi ở khung trợ lý bên phải.")).toBeInTheDocument();
+    expect(screen.getByText("hoặc tự tạo biểu đồ")).toBeInTheDocument();
   });
 
   it("adds successful results to the end of Page View and disables results already present", async () => {

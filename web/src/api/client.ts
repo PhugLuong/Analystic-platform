@@ -1,4 +1,4 @@
-import type { ApplyProposalsBody, ModelLayout, Relation, RelationInput, CatalogUploadResult, ChartEditResponse, HealthResponse, AuthMe, KnowledgeItem, NotesBody, RegisterResult, ResetRequestResult, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ReportSaveBody, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, SqlExplanation, StartersResponse, UserCreateBody, UserRow, UserUpdateBody, WorkspaceSchema, WorkspaceSummary } from "./types";
+import type { ApplyProposalsBody, ChartDataRequest, ChartDataResponse, ManualChartRequest, ModelLayout, Relation, RelationInput, CatalogUploadResult, ChartEditResponse, HealthResponse, AuthMe, KnowledgeItem, NotesBody, RegisterResult, ResetRequestResult, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ReportSaveBody, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, SqlExplanation, StartersResponse, UserCreateBody, UserRow, UserUpdateBody, WorkspaceSchema, WorkspaceSummary } from "./types";
 import type { ChartEncoding } from "../chart/chartTypes";
 
 export class ApiError extends Error {
@@ -99,6 +99,12 @@ export const api = {
   modelLayout: (wid: string) => request<ModelLayout>(`/api/workspaces/${encodeURIComponent(wid)}/model-layout`),
   saveModelLayout: (wid: string, body: ModelLayout) => request<ModelLayout>(`/api/workspaces/${encodeURIComponent(wid)}/model-layout`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }),
+  chartData: (wid: string, body: ChartDataRequest) => request<ChartDataResponse>(`/api/workspaces/${encodeURIComponent(wid)}/chart-data`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }),
+  manualChart: (sid: string, body: ManualChartRequest) => request<ResultRecord>(`/api/sessions/${encodeURIComponent(sid)}/manual-chart`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   }),
   page: (wid: string) => request<PageView>(`/api/workspaces/${encodeURIComponent(wid)}/page`),
   savePage: (wid: string, body: PageViewInput) => request<PageView>(`/api/workspaces/${encodeURIComponent(wid)}/page`, {

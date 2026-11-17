@@ -113,7 +113,7 @@ data: {}
     fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
     expect((await screen.findAllByText("Bạn muốn xếp theo tiêu chí nào?")).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: /^Khách hàng nào/ })).toHaveLength(3);
-    expect(screen.queryByRole("tablist", { name: "Kết quả đang mở" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("tablist", { name: "Kết quả đang mở" })).getAllByRole("tab")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: choices[1] }));
     await waitFor(() => expect(asks).toBe(2));
     const bodies = fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/ask")).map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
