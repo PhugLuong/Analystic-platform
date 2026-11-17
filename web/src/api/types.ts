@@ -270,8 +270,10 @@ export interface RegisterResult { username: string; status: UserStatus }
 export interface ResetRequestResult { message: string }
 
 export type TimeUnit = "none" | "day" | "month" | "quarter" | "year";
-export interface ChartDataField { name: string; aggregate: "none" | "sum" | "mean" | "count" | "min" | "max"; time_unit?: TimeUnit }
-export interface ChartDataRequest { table: string; fields: ChartDataField[] }
+export interface ChartDataField { table?: string; name: string; aggregate: "none" | "sum" | "mean" | "count" | "min" | "max"; time_unit?: TimeUnit }
+export interface ChartDataRequest { table?: string; fields: ChartDataField[] }
+/** T51a: a field as the backend resolved it, in the order of the returned columns. */
+export interface ChartDataOutputField { table: string; name: string; aggregate: ChartDataField["aggregate"]; time_unit: TimeUnit; alias: string }
 export interface ChartDataResponse {
   columns: Column[];
   rows: unknown[][];
@@ -279,5 +281,8 @@ export interface ChartDataResponse {
   sampled: boolean;
   truncated: boolean;
   row_count: number;
+  fields: ChartDataOutputField[];
+  /** True when a one-to-many join may multiply the figures. */
+  fanout: boolean;
 }
 export interface ManualChartRequest extends ChartDataRequest { title: string; encoding: ChartEncoding }

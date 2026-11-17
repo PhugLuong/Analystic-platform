@@ -57,7 +57,7 @@ export function ResultBody({ record, encoding, onEncoding, showEncoding, onClose
   const rows = useMemo(() => record.rows ?? [], [record.rows]);
   const baseSpec = useMemo(() => buildSpec(encoding, record.columns, rows), [encoding, record.columns, rows]);
   // The chart grows with the stage (at least MIN_CHART_HEIGHT) so no large blank area is left below it.
-  const spec = useMemo(() => baseSpec && fillHeight > 0 ? { ...baseSpec, height: Math.max(MIN_CHART_HEIGHT, baseSpec.height, fillHeight - 8) } : baseSpec, [baseSpec, fillHeight]);
+  const spec = useMemo(() => baseSpec && fillHeight > 0 ? { ...baseSpec, height: Math.max(MIN_CHART_HEIGHT, encoding.chartKind === "barH" ? Math.max(baseSpec.height, fillHeight - 8) : fillHeight - 8) } : baseSpec, [baseSpec, fillHeight, encoding.chartKind]);
   const hasChart = baseSpec !== null;
   useEffect(() => {
     const node = fillRef.current;

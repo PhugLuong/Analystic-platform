@@ -9,7 +9,8 @@ import { makeStore } from "../store";
 import { bootstrapped, sessionLoaded } from "../store/appSlice";
 import { ResultBody, StatusCard } from "./ResultParts";
 
-vi.mock("./ChartView", () => ({ ChartView: () => <div data-testid="chart" /> }));
+const chartSpecs: { height: number }[] = [];
+vi.mock("./ChartView", () => ({ ChartView: ({ spec }: { spec: { height: number } }) => { chartSpecs.push(spec); return <div data-testid="chart" />; } }));
 
 const document_: DataDocument = {
   summary: ["Tóm tắt"], issues: [], relations: [], conventions: [],
@@ -35,6 +36,22 @@ function renderResult(record: ResultRecord, overrides: Partial<typeof props> = {
 }
 
 describe("ResultBody", () => {
+  it("sizes the chart to the measured stage height, except for horizontal bars", () => {
+    const observers: (() => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { observers.push(cb); } observe() {} disconnect() {} });
+    const client = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
+    const record: ResultRecord = { ...base, columns: [{ name: "c", duckdb_type: "VARCHAR", kind: "str" }, { name: "n", duckdb_type: "BIGINT", kind: "num" }], rows: [["a", 1], ["b", 2]] };
+    const channels = { x: { field: "c", aggregate: "none" as const }, y: { field: "n", aggregate: "none" as const } };
+    try {
+      chartSpecs.length = 0;
+      renderResult(record, { encoding: { chartKind: "barV", channels, ordered: false } });
+      expect(chartSpecs.at(-1)!.height).toBe(192);
+      chartSpecs.length = 0;
+      renderResult(record, { encoding: { chartKind: "barH", channels: { x: channels.y, y: channels.x }, ordered: false } });
+      expect(chartSpecs.at(-1)!.height).toBeGreaterThanOrEqual(192);
+    } finally { client.mockRestore(); vi.unstubAllGlobals(); }
+  });
+
   it("shows only the data document, without drawers or a data table, for describe records", () => {
     const { container } = renderResult({ ...base, question_type: "describe", document: document_ }, { showSql: true, showEncoding: true });
     expect(screen.getByText("Tổng quan")).toBeInTheDocument();
