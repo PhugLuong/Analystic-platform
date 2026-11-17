@@ -245,8 +245,8 @@ data: {}
     mockApi();
     renderApp("#/w/olist/s/new-session/model");
 
-    expect(await screen.findByRole("heading", { name: "Model View" })).toBeInTheDocument();
-    expect(screen.getByText("Quan hệ giữa các bảng trong workspace")).toBeInTheDocument();
+    expect(await screen.findByText("Model View")).toHaveAttribute("title", "Quan hệ giữa các bảng trong workspace");
+    expect(screen.queryByRole("heading", { name: "Model View" })).not.toBeInTheDocument();
     expect(document.querySelector(".assistant")).not.toBeInTheDocument();
   });
 
@@ -255,7 +255,8 @@ data: {}
     renderApp("#/w/olist/model");
 
     await waitFor(() => expect(window.location.hash).toBe("#/w/olist/s/new-session/model"));
-    expect(await screen.findByRole("heading", { name: "Model View" })).toBeInTheDocument();
+    expect(await screen.findByText("Model View")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Model View" })).not.toBeInTheDocument();
   });
 
   it("shows notes on the catalog screen without the assistant", async () => {

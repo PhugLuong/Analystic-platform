@@ -33,22 +33,26 @@ describe("TopBar cloud disclosure", () => {
     view("sample", "cloud"); expect(screen.queryByText(/chạy trên đám mây/)).not.toBeInTheDocument();
   });
 
-  it("shows the current workspace table count instead of the health count", () => {
+  it("shows a breadcrumb with workspace, name and screen and no table count", () => {
     const store = makeStore();
     store.dispatch(workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
-    store.dispatch(bootstrapped({
-      health: { status: "ok", dataset: "Olist", tables: 8, fake_llm: false },
-      schema: { ...schema, tables: [
-        { name: "orders", row_count: 1, description_vi: "", primary_key: [], columns: [] },
-        { name: "items", row_count: 1, description_vi: "", primary_key: [], columns: [] },
-      ] },
-      models,
-    }));
+    store.dispatch(bootstrapped({ health: { status: "ok", dataset: "Olist", tables: 8, fake_llm: false }, schema: { ...schema, tables: [
+      { name: "orders", row_count: 1, description_vi: "", primary_key: [], columns: [] },
+    ] }, models }));
 
-    render(<Provider store={store}><TopBar /></Provider>);
+    render(<Provider store={store}><TopBar wid="ws_x" screen="model" /></Provider>);
 
-    expect(screen.getByText(/Shop · 2 bảng/)).toBeInTheDocument();
-    expect(screen.queryByText(/Shop · 8 bảng/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Workspace" })).toHaveAttribute("href", "#/");
+    expect(screen.getByText("Shop")).toBeInTheDocument();
+    expect(screen.getByText("Model View")).toHaveAttribute("title", "Quan hệ giữa các bảng trong workspace");
+    expect(screen.queryByText(/bảng/)).not.toBeInTheDocument();
+  });
+
+  it.each([["data", "Nguồn dữ liệu"], ["model", "Model View"], ["page", "Page View"], ["catalog", "Tri thức"]] as const)("names the %s screen", (name, label) => {
+    const store = makeStore();
+    store.dispatch(workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
+    render(<Provider store={store}><TopBar wid="ws_x" screen={name} /></Provider>);
+    expect(screen.getByText(label)).toBeInTheDocument();
   });
 
   it("moves sessions into the bar, removes the model and evaluation controls, and persists assistant visibility", () => {
