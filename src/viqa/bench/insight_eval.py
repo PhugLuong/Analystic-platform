@@ -201,6 +201,44 @@ def has_relative_rate(text: str) -> bool:
                for sentence in split_sentences(text))
 
 
+def has_pp_misuse(text: str, pp_allowed: bool) -> bool:
+    """T53f: 'điểm phần trăm' written for a case whose facts have no `chenh_diem_pt*` key."""
+    return not pp_allowed and "điểm phần trăm" in text.lower()
+
+
+def pp_allowed(record: dict[str, Any], facts: Any) -> bool:
+    """The stored fact lines (`facts` of the record) say 'điểm phần trăm' only when a `chenh_diem_pt*` key was made;
+    a record without stored lines falls back to the rate detection of the recomputed facts."""
+    stored = record.get("facts")
+    if stored:
+        return any("điểm phần trăm" in str(line).lower() or "chenh_diem_pt" in str(line) for line in stored)
+    return bool(facts is not None and (facts.rate or any(key.startswith("chenh_diem_pt") for key in facts.named)))
+
+
+def item_names(result: ExecutionResult, facts: Any = None) -> list[str]:
+    """Item names (text cells of the result and the `muc_*` facts) that must be copied as they are: one with an
+    underscore, or one single lowercase word (a period label such as '2025-10' has no letter and is left out)."""
+    found: set[str] = set()
+    if facts is not None:
+        found |= {fact.value for key, fact in facts.named.items()
+                  if key.startswith("muc_") and isinstance(fact.value, str)}
+    found |= {cell for row in result.rows for cell in row if isinstance(cell, str)}
+    return sorted(name for name in found if re.search(r"[^\W\d]", name)
+                  and ("_" in name or (name == name.lower() and " " not in name)))
+
+
+def has_label_changed(text: str, names: list[str]) -> bool:
+    """T53f: an item name written with a capital first letter, or with the underscores turned into spaces."""
+    for name in names:
+        variants = {name[:1].upper() + name[1:]}
+        if "_" in name:
+            variants |= {name.replace("_", " "), name.replace("_", " ").capitalize()}
+        variants.discard(name)
+        if any(re.search(rf"(?<![\w]){re.escape(variant)}(?![\w])", text) for variant in variants):
+            return True
+    return False
+
+
 def content_words(text: str) -> set[str]:
     return {word for word in _WORD.findall(text.lower()) if len(word) >= 3 and word not in STOPWORDS}
 
@@ -244,6 +282,12 @@ def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase]
     rate_scored = [record for record in scored
                    if compute_facts(cases[record["id"]].result, cases[record["id"]].plan(), record["question"]).rate]
     texts = [_full_text(record) for record in scored]
+    per_case = {record["id"]: compute_facts(cases[record["id"]].result, cases[record["id"]].plan(), record["question"])
+                for record in scored}
+    pp_hits = sum(has_pp_misuse(_full_text(record), pp_allowed(record, per_case[record["id"]])) for record in scored)
+    label_hits = sum(
+        has_label_changed(_full_text(record), item_names(cases[record["id"]].result, per_case[record["id"]]))
+        for record in scored)
     metrics: dict[str, Any] = {
         "variant": variant, "model": model, "n": len(records), "n_scored": len(scored),
         "n_error": sum(1 for record in records if record.get("error")),
@@ -263,6 +307,8 @@ def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase]
         "rate_relative_rate": _rate(sum(has_relative_rate(_full_text(record)) for record in rate_scored),
                                     len(rate_scored)),
         "n_rate_cases": len(rate_scored),
+        "pp_misuse_rate": _rate(pp_hits, len(scored)),
+        "label_changed_rate": _rate(label_hits, len(scored)),
         "dropped_mean": _rate_mean([r.get("insight_dropped", 0) for r in scored]),
         "mean_input_tokens": _rate_mean([r["usage"]["input_tokens"] for r in scored]),
         "mean_output_tokens": _rate_mean([r["usage"]["output_tokens"] for r in scored]),

@@ -43,8 +43,8 @@ def test_status_ranking_has_shares_ratios_and_concentration():
     assert value(facts, "muc_1") == "delivered" and value(facts, "muc_cuoi") == "approved"
     assert value(facts, "gia_tri_cuoi") == 2 and value(facts, "tong") == 99441
     parts = fallback_text(facts, "list")
-    assert parts["ket_luan"] == "Delivered dẫn đầu về số đơn với 96.478, chiếm 97,0% trong tổng 99.441."
-    assert parts["phat_hien"][0] == "Delivered gấp 87,15 lần shipped (1.107)."
+    assert parts["ket_luan"] == "Mục delivered dẫn đầu về số đơn với 96.478, chiếm 97,0% trong tổng 99.441."
+    assert parts["phat_hien"][0] == "Mục delivered gấp 87,15 lần shipped (1.107)."
     assert parts["phat_hien"][1] == "7 mục còn lại cộng lại chỉ chiếm 3,0%." and parts["luu_y"] == ""
     assert numbers_supported(" ".join([parts["ket_luan"], *parts["phat_hien"]]), facts, "")
     spread = compute_facts(result(STATUS_COLUMNS, [["a", 30], ["b", 25], ["c", 20], ["d", 15], ["e", 10]]),
@@ -145,7 +145,7 @@ def test_the_fallback_prefers_the_display_name_over_the_raw_column():
     text = fallback_text(with_name, "list")["ket_luan"]
     assert "số đơn hàng" in text and "so_don" not in text and "so don" not in text
     without = compute_facts(result(STATUS_COLUMNS, STATUS), plan("ranking"))
-    assert fallback_text(without, "list")["ket_luan"].startswith("Delivered dẫn đầu với 96.478, chiếm")
+    assert fallback_text(without, "list")["ket_luan"].startswith("Mục delivered dẫn đầu với 96.478, chiếm")
 
 
 def test_without_keyed_facts_the_fallback_uses_the_first_lines():

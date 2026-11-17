@@ -11,6 +11,7 @@ from viqa.insight import FALLBACK_FACTS, Facts, fmt, is_pct_key, pct, period_lab
 MAX_FINDINGS = 2
 MAX_SINGLE_SHOWN = 3
 _SINGLE_PREFIX = "gia_tri_"
+_PERIOD_WORDS = ("tháng ", "quý ", "năm ", "ngày ", "tuần ")  # spoken period labels, capitalised as usual
 
 
 def _period(text: str) -> str:
@@ -50,6 +51,17 @@ def _metric(facts: Facts) -> str:
 
 def _capital(text: str) -> str:
     return text[:1].upper() + text[1:]
+
+
+def _opening(sentence: str, facts: Facts) -> str:
+    """Opens a sentence with a capital; one that starts with an item name (T53f) gets "Mục " before the name instead,
+    so the name keeps its spelling ("Mục office_furniture có ..."). A period label still reads "Tháng 8/2018 ..."."""
+    names = sorted({fact.value for key, fact in facts.named.items()
+                    if key.startswith("muc_") and isinstance(fact.value, str) and fact.value}, key=len, reverse=True)
+    for name in names:
+        if sentence.startswith(name) and name[:1].islower() and not name.startswith(_PERIOD_WORDS):
+            return "Mục " + sentence
+    return _capital(sentence)
 
 
 def _grouped(facts: Facts) -> tuple[str, list[str]]:
@@ -153,6 +165,7 @@ def fallback_text(facts: Facts, shape: str) -> dict[str, Any]:
         # No keyed sentence could be written: the first lines, as before.
         head = facts.lines[:FALLBACK_FACTS - 1]
         return {"ket_luan": head[0] if head else "", "phat_hien": head[1:], "luu_y": "", "gia_thuyet": ""}
-    # Each sentence opens with a capital; item names inside a sentence keep their spelling.
-    return {"ket_luan": _capital(conclusion), "phat_hien": [_capital(item) for item in findings if item][:MAX_FINDINGS],
+    # Each sentence opens with a capital, or with "Mục" before an item name; names keep their spelling.
+    return {"ket_luan": _opening(conclusion, facts),
+            "phat_hien": [_opening(item, facts) for item in findings if item][:MAX_FINDINGS],
             "luu_y": _caution(facts, shape), "gia_thuyet": ""}

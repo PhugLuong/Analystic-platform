@@ -101,7 +101,7 @@ def test_rising_rows_and_a_lowest_question_make_the_lowest_item_first():
     assert facts.named["chieu"].text == "Câu hỏi hỏi các mục thấp nhất; office_furniture là mục thấp nhất."
     assert facts.lines[1] == facts.named["chieu"].text
     text = fallback_text(facts, "ranking")["ket_luan"]
-    assert text == "Office_furniture có điểm đánh giá thấp nhất (3,62); cao nhất là consoles_games (4,07)."
+    assert text == "Mục office_furniture có điểm đánh giá thấp nhất (3,62); cao nhất là consoles_games (4,07)."
 
 
 def test_the_direction_comes_from_the_rows_alone_and_the_question_alone():
@@ -126,8 +126,8 @@ def test_the_lowest_first_pack_of_a_summable_metric():
     assert facts.named["lan_1_2"].text == "b gấp 6 lần a (5 đơn)."
     assert value(facts, "lan_1_cuoi") == 20.0 and "lan_1_tb" not in facts.named
     parts = fallback_text(facts, "ranking")
-    assert parts["ket_luan"].startswith("A thấp nhất về số đơn với 5, chiếm 2,9% trong tổng 175.")
-    assert parts["phat_hien"][0] == "B gấp 6 lần a (5)."
+    assert parts["ket_luan"].startswith("Mục a thấp nhất về số đơn với 5, chiếm 2,9% trong tổng 175.")
+    assert parts["phat_hien"][0] == "Mục b gấp 6 lần a (5)."
 
 
 # ---- C. multiples ---------------------------------------------------------------------------------------------
@@ -157,7 +157,7 @@ def test_a_close_first_pair_reads_as_a_percent_and_an_average_has_no_multiple():
     facts = compute_facts(result([("nhom", "VARCHAR"), ("so_don", "BIGINT")], rows), plan("ranking", ["số đơn"]))
     assert "lan_1_2" not in facts.named and value(facts, "hon_1_2_pt") == 10.0
     assert facts.named["hon_1_2_pt"].text == "a cao hơn b 10,0% (1.000 đơn)."
-    assert fallback_text(facts, "ranking")["phat_hien"][0] == "A cao hơn b 10,0%."
+    assert fallback_text(facts, "ranking")["phat_hien"][0] == "Mục a cao hơn b 10,0%."
     avg_rows = [["a", 300.0], ["b", 100.0], ["c", 50.0]]
     means = compute_facts(result([("nhom", "VARCHAR"), ("gia_tb", "DOUBLE")], avg_rows),
                           plan("ranking", ["giá trị trung bình"]))
@@ -189,7 +189,7 @@ def test_a_rate_comparison_and_the_rate_detection():
     facts = compute_facts(data, plan("comparison", ["tỷ lệ hủy"]))
     assert "ty_le_thay_doi" not in facts.named and value(facts, "chenh_diem_pt") == -1.5
     assert fallback_text(facts, "comparison")["ket_luan"] == (
-        "Vip đạt 2,5%, giảm 1,5 điểm phần trăm so với thường (4%).")
+        "Mục vip đạt 2,5%, giảm 1,5 điểm phần trăm so với thường (4%).")
     by_vi = compute_facts(result([("thang", "VARCHAR"), ("gia_tri", "DOUBLE")], months([10.0, 20.0, 15.0, 12.0])),
                           plan("trend", ["tỷ lệ hoàn thành (%)"]))
     assert by_vi.rate and "chenh_diem_pt" in by_vi.named
@@ -292,8 +292,10 @@ def test_the_prompt_has_rules_10_to_13_and_the_hypothesis_addition():
             "thẻ mẫu nếu nhãn khác.") in text
     assert ("12. Câu hỏi dạng 'những … nào' thì kết luận nêu tên 3 mục đầu và nói rõ tổng số mục; không liệt kê thiếu "
             "mà làm như đã đủ.") in text
-    assert ("13. Viết số kèm đơn vị theo `don_vi` (ví dụ '3.804 hóa đơn'); tỷ lệ thay đổi theo điểm phần trăm thì viết "
-            "'điểm phần trăm'.") in text
+    assert ("13. Viết số kèm đơn vị theo `don_vi` (ví dụ '3.804 hóa đơn'). Chỉ dùng 'điểm phần trăm' khi dữ kiện "
+            "có khóa `chenh_diem_pt…`; mọi thay đổi khác viết bằng '%'. Chênh lệch của điểm đánh giá hay giá trị "
+            "trung bình "
+            "thì viết bằng đơn vị của chỉ số (ví dụ 0,45 điểm), không quy ra phần trăm.") in text
     assert ("Yếu tố nêu trong giả thuyết phải là thứ kiểm tra được bằng các bảng và cột đã cho, hoặc là giới hạn của "
             "dữ liệu; không nêu mùa vụ khi kết quả không có chiều thời gian.") in text
 
