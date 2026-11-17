@@ -1,0 +1,54 @@
+{
+ "columns": [
+  "danh_muc",
+  "gia_tb_mon",
+  "so_mon"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "DOUBLE",
+  "BIGINT"
+ ],
+ "rows": [
+  [
+   "computers",
+   1098.34,
+   203
+  ],
+  [
+   "home_appliances_2",
+   476.12,
+   238
+  ],
+  [
+   "agro_industry_and_commerce",
+   342.12,
+   212
+  ],
+  [
+   "musical_instruments",
+   281.62,
+   680
+  ],
+  [
+   "small_appliances",
+   280.78,
+   679
+  ],
+  [
+   "fixed_telephony",
+   225.69,
+   264
+  ],
+  [
+   "construction_tools_safety",
+   208.99,
+   194
+  ],
+  [
+   "watches_gifts",
+   201.14,
+   5991
+  ]
+ ]
+}

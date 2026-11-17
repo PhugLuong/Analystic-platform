@@ -1,0 +1,24 @@
+{
+ "columns": [
+  "chi_nhanh",
+  "doanh_thu"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "HUGEINT"
+ ],
+ "rows": [
+  [
+   "Chi nhánh Cầu Giấy",
+   1000299900
+  ],
+  [
+   "Chi nhánh Hà Đông",
+   818878200
+  ],
+  [
+   "Chi nhánh Long Biên",
+   676025300
+  ]
+ ]
+}

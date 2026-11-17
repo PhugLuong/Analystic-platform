@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from viqa.bench import insight_eval
 from viqa.bench.cases import load_cases
 from viqa.bench.gold import check_gold
 from viqa.bench.metrics import diff_runs, render_summary_md, summarize
@@ -81,6 +82,7 @@ def _parser() -> argparse.ArgumentParser:
     diff = commands.add_parser("diff")
     diff.add_argument("run_dir_a")
     diff.add_argument("run_dir_b")
+    insight_eval.register(commands)  # T53d
     return parser
 
 
@@ -157,6 +159,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "run" and args.split in {"test", "all"} and not args.allow_test:
             print("Lỗi: Tập test chỉ dùng khi báo cáo", file=sys.stderr)
             return 1
+        if args.command in {"insight", "insight-blind", "insight-metrics"}:  # T53d: stored results, no database flag
+            return insight_eval.run_command(args)
         if args.command == "summarize":
             summary = summarize(args.run_dir)
             path = Path(args.run_dir)

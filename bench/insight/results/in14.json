@@ -1,0 +1,44 @@
+{
+ "columns": [
+  "ma_hd",
+  "kenh_ban",
+  "gia_tri_hoa_don"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "VARCHAR",
+  "BIGINT"
+ ],
+ "rows": [
+  [
+   "HD011741",
+   "Tại quầy",
+   3200500
+  ],
+  [
+   "HD011140",
+   "Giao hàng",
+   3119000
+  ],
+  [
+   "HD000608",
+   "Giao hàng",
+   3072000
+  ],
+  [
+   "HD009172",
+   "Giao hàng",
+   3000000
+  ],
+  [
+   "HD004112",
+   "Tại quầy",
+   2983000
+  ],
+  [
+   "HD009299",
+   "Tại quầy",
+   2864000
+  ]
+ ]
+}

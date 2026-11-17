@@ -30,6 +30,18 @@ ABSOLUTE_TOLERANCE = 0.01
 # Columns whose values must not be summed or shared out (averages, rates, percentages).
 _NOT_ADDITIVE = re.compile(r"trung_?binh|\btb\b|ty_?le|phan_?tram|pct|percent|ratio|rate|avg|mean|%|_tb$|^tb_",
                            re.IGNORECASE)
+_NOT_ADDITIVE_VI = re.compile(r"trung bình|trung vị|tỷ lệ|tỉ lệ|phần trăm|%", re.IGNORECASE)
+_RATE_STRONG = re.compile(r"ty_?le|tỷ lệ|tỉ lệ|phan_?tram|phần trăm|pct|percent|%", re.IGNORECASE)
+_RATE_WEAK = re.compile(r"ratio|rate", re.IGNORECASE)
+_MONEY = re.compile(r"doanh thu|giá trị|tiền|lợi nhuận")
+_UNIT_PREFIXES = ("số lượng ", "số ", "tổng ")
+_LOW_WORDS = ("thấp nhất", "ít nhất", "kém nhất", "chậm nhất", "nhỏ nhất")
+_HIGH_WORDS = ("cao nhất", "nhiều nhất", "lớn nhất", "đứng đầu", "nhanh nhất", "tốt nhất")
+THIN_RATIO = 0.5  # a last period below this share of the median of the full periods is "thiếu dữ liệu"
+MIN_MULTIPLE = 1.2  # "gấp r lần" only from this ratio up; below it the gap reads as a percent
+_MONTH = re.compile(r"^(\d{4})-(\d{2})$")
+_QUARTER = re.compile(r"^(\d{4})-Q([1-4])$")
+_YEAR = re.compile(r"^\d{4}$")
 _DATE = re.compile(r"^\d{4}(-\d{2}){0,2}$|^\d{4}-Q[1-4]$")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 
@@ -51,6 +63,8 @@ class Facts:
     metric: str = ""  # the value column's name
     metric_vi: str = ""  # display name when the plan has exactly one metric
     shape: str = "other"
+    rate: bool = False  # T53e: the value column is a rate (changes read in percentage points)
+    don_vi: str = ""  # T53e: counting unit taken from the display name ("hóa đơn"); empty for money, rates, averages
 
 
 def fmt(value: float) -> str:
@@ -113,7 +127,71 @@ def _numeric_category(rows: list[list[Any]], index: int) -> bool:
     return all(float(value).is_integer() for value in values) and len(set(values)) == len(values)
 
 
-def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None) -> Facts:
+def period_label(text: str) -> str:
+    """Period labels as a reader says them: '2025-10' -> 'tháng 10/2025', '2025-Q4' -> 'quý 4/2025'."""
+    if match := _MONTH.match(text):
+        return f"tháng {int(match.group(2))}/{match.group(1)}" if 1 <= int(match.group(2)) <= 12 else text
+    if match := _QUARTER.match(text):
+        return f"quý {match.group(2)}/{match.group(1)}"
+    return f"năm {text}" if _YEAR.match(text) else text
+
+
+def is_pct_key(key: str) -> bool:
+    """Keys whose number is a percentage and reads with one decimal."""
+    return key.startswith(("ty_", "hon_"))
+
+
+def _is_rate(metric: str, metric_vi: str, values: list[float]) -> bool:
+    """T53e: the metric is a rate/percentage (named so, or named like a ratio with every value in [0, 100])."""
+    if _RATE_STRONG.search(metric) or _RATE_STRONG.search(metric_vi):
+        return True
+    return bool(_RATE_WEAK.search(metric)) and all(0 <= value <= 100 for value in values)
+
+
+def unit_name(metric_vi: str, metric: str = "") -> str:
+    """'số hóa đơn' -> 'hóa đơn'. Empty for money, averages, rates and names without a counting prefix."""
+    text = metric_vi.strip().lower()
+    if (not text or _MONEY.search(text) or _NOT_ADDITIVE.search(metric) or _NOT_ADDITIVE_VI.search(text)
+            or _RATE_STRONG.search(text)):
+        return ""
+    stripped = text
+    for _ in range(2):
+        for prefix in _UNIT_PREFIXES:
+            if stripped.startswith(prefix):
+                stripped = stripped[len(prefix):].strip()
+                break
+    return stripped if stripped != text else ""
+
+
+def _direction(question: str, points: list[tuple[str, float]]) -> str:
+    """'thap_nhat' when the question asks for the lowest items or the rows already rise; else 'cao_nhat'."""
+    text = question.lower()
+    low = any(word in text for word in _LOW_WORDS)
+    high = any(word in text for word in _HIGH_WORDS)
+    if low and not high:
+        return "thap_nhat"
+    values = [value for _, value in points]
+    if len(values) >= 3 and all(a <= b for a, b in zip(values, values[1:], strict=False)) and values[0] < values[-1]:
+        return "thap_nhat"
+    return "cao_nhat"
+
+
+def thin_tail(values: list[float]) -> int:
+    """How many periods at the end (at most 3) are far below the median of the full periods before them."""
+    count = len(values)
+    if count < 4:
+        return 0
+    for tail in (3, 2, 1):
+        full = values[: count - tail]
+        if len(full) < 3:
+            continue
+        median = statistics.median(full)
+        if median > 0 and all(value < THIN_RATIO * median for value in values[count - tail:]):
+            return tail
+    return 0
+
+
+def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None, question: str = "") -> Facts:
     rows, names = result.rows, list(result.columns)
     if not rows or not names:
         return Facts()
@@ -122,8 +200,13 @@ def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None) -> Facts:
     if len(rows) == 1:
         shown = [i for i in nums if rows[0][i] is not None][:MAX_SINGLE_VALUES]
         lines = [f"{names[i]}: {fmt(float(rows[0][i]))}." for i in shown]
-        return Facts(lines, named=_single_named(rows[0], names, shown), metric_vi=_metric_vi(plan),
-                     shape=plan.answer_shape if plan is not None else "other")
+        metric_vi = _metric_vi(plan)
+        don_vi = unit_name(metric_vi, names[shown[0]]) if len(shown) == 1 else ""
+        named = _single_named(rows[0], names, shown, don_vi)
+        if don_vi:
+            named["don_vi"] = NamedFact("don_vi", don_vi, f"Đơn vị: {don_vi}.")
+        return Facts(lines, named=named, metric_vi=metric_vi, shape=plan.answer_shape if plan is not None else "other",
+                     don_vi=don_vi)
     labels = [i for i, kind in enumerate(kinds) if kind in {"str", "bool", "time"}]
     if not labels and len(nums) >= 2 and _numeric_category(rows, nums[0]):
         labels, nums = [nums[0]], nums[1:]  # T18a: "review_score, so_luong" reads as a category list
@@ -144,24 +227,36 @@ def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None) -> Facts:
     trend = len(labels) == 1 and (kinds[labels[0]] == "time" or shape == "trend" or all(
         isinstance(item, str) and _DATE.match(item) for item, _ in points))
     metric = names[value]
+    metric_vi = _metric_vi(plan)
+    rate = _is_rate(metric, metric_vi, [point for _, point in points])
+    don_vi = unit_name(metric_vi, metric)
+    suffix = "%" if rate else (f" {don_vi}" if don_vi else "")
     lines = [f"Kết quả có {fmt(len(rows))} dòng."]
     values = {_label(item): point for item, point in points}
     if len(points) <= MAX_LISTED:
         lines.append("Giá trị từng mục: " + "; ".join(f"{_label(item)} = {fmt(point)}" for item, point in points) + ".")
-    top = max(points, key=lambda point: point[1])
-    low = min(points, key=lambda point: point[1])
+    total = sum(point for _, point in points)
+    additive = (not _NOT_ADDITIVE.search(metric) and not _NOT_ADDITIVE_VI.search(metric_vi) and not rate
+                and all(point >= 0 for _, point in points) and total > 0)
+    thin = thin_tail([point for _, point in points]) if trend and additive else 0
+    kept = points[: len(points) - thin] if thin else points  # T53e: trend keys read the full periods only
+    top = max(kept, key=lambda point: point[1])
+    low = min(kept, key=lambda point: point[1])
     if trend:
-        (first_label, first), (last_label, last) = points[0], points[-1]
+        (first_label, first), (last_label, last) = kept[0], kept[-1]
         change = last - first
-        text = (f"{metric} từ {fmt(first)} ({_label(first_label)}) đến {fmt(last)} ({_label(last_label)}), "
-                f"{'tăng' if change >= 0 else 'giảm'} {fmt(abs(change))}")
-        lines.append(text + (f" ({pct(abs(change) / abs(first) * 100)}%)." if first else "."))
+        word = "tăng" if change >= 0 else "giảm"
+        if rate:
+            lines.append(f"{metric} từ {fmt(first)}% ({_label(first_label)}) đến {fmt(last)}% ({_label(last_label)}), "
+                         f"{word} {fmt(abs(change))} điểm phần trăm.")
+        else:
+            text = (f"{metric} từ {fmt(first)} ({_label(first_label)}) đến {fmt(last)} ({_label(last_label)}), "
+                    f"{word} {fmt(abs(change))}")
+            lines.append(text + (f" ({pct(abs(change) / abs(first) * 100)}%)." if first else "."))
         lines.append(f"Cao nhất ở {_label(top[0])} với {fmt(top[1])}; thấp nhất ở {_label(low[0])} với {fmt(low[1])}.")
     else:
         lines.append(f"Cao nhất: {_label(top[0])} với {metric} = {fmt(top[1])}.")
         lines.append(f"Thấp nhất: {_label(low[0])} với {metric} = {fmt(low[1])}.")
-    total = sum(point for _, point in points)
-    additive = not _NOT_ADDITIVE.search(metric) and all(point >= 0 for _, point in points) and total > 0
     if additive:
         lines.append(f"Tổng {metric}: {fmt(total)}.")
         if not trend:  # a month's share of the period total answers nothing a trend question asks
@@ -171,22 +266,28 @@ def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None) -> Facts:
                 lines.append(f"3 mục cao nhất chiếm {pct(head / total * 100)}% tổng.")
     comparison = shape == "comparison" and len(labels) == 1 and 2 <= len(points) <= 3
     if comparison:  # 2-3 groups read in the order given, even when their labels look like years
-        named, extra = _comparison_named(points), _COMPARISON_LINES
+        named, extra = _comparison_named(points, additive, rate, suffix), _COMPARISON_LINES
     elif trend:
-        named, extra = _trend_named(points), _TREND_LINES
+        named, extra = _trend_named(points, thin, rate, suffix), _TREND_LINES
     else:
-        named, extra = _grouped_named(points, additive, total), _GROUPED_LINES
+        direction = _direction(question, points)
+        named, extra = _grouped_named(points, additive, total, direction, rate, suffix), _GROUPED_LINES
+        if direction == "thap_nhat" and "chieu" in named:
+            lines.insert(1, named["chieu"].text)
     for key in extra:
         fact = named.get(key)
         if fact is not None and fact.text not in lines:
             lines.append(fact.text)
-    return Facts(lines[:MAX_FACTS], values, named, metric, _metric_vi(plan), shape)
+    if don_vi:
+        named["don_vi"] = NamedFact("don_vi", don_vi, f"Đơn vị: {don_vi}.")
+    return Facts(lines[:MAX_FACTS], values, named, metric, metric_vi, shape, rate, don_vi)
 
 
-_GROUPED_LINES = ("lan_1_2", "lan_1_tb", "so_muc_80", "ty_trong_duoi_1", "chenh_lech", "tb_muc", "trung_vi")
-_TREND_LINES = ("ty_le_ky_truoc", "ty_le_cung_ky", "ty_le_ky_cuoi_trung_vi", "so_ky_tang", "tb_ky", "ky_tang_manh",
-                "ky_giam_manh")
-_COMPARISON_LINES = ("ty_le_thay_doi", "chenh_lech", "lan_1_cuoi")
+_GROUPED_LINES = ("lan_1_2", "hon_1_2_pt", "lan_1_tb", "so_muc_80", "ty_trong_duoi_1", "chenh_lech", "tb_muc",
+                  "trung_vi", "muc_do_tap_trung", "khoang_cach_1_2")
+_TREND_LINES = ("ty_le_ky_truoc", "chenh_diem_pt_ky_truoc", "ty_le_cung_ky", "chenh_diem_pt_cung_ky",
+                "ky_cuoi_bat_thuong", "so_ky_tang", "tb_ky", "ky_tang_manh", "ky_giam_manh", "xu_huong")
+_COMPARISON_LINES = ("ty_le_thay_doi", "chenh_diem_pt", "chenh_lech", "lan_lon_nho", "hon_lon_nho_pt")
 _SHARE_COLUMN = re.compile(r"^(so|tong)_", re.IGNORECASE)
 _YEAR_MONTH = re.compile(r"^(\d{4})-(\d{2})$")
 
@@ -197,14 +298,15 @@ def _metric_vi(plan: AnalysisPlan | None) -> str:
 
 class _Named(dict):
     def put(self, key: str, value: float | str, text: str) -> None:
-        digits = 1 if key.startswith("ty_") else 2  # shares and rates read with one decimal, ratios with two
+        digits = 1 if is_pct_key(key) else 2  # shares and rates read with one decimal, ratios with two
         self[key] = NamedFact(key, round(value, digits) if isinstance(value, float) else value, text)
 
 
-def _single_named(row: list[Any], names: list[str], shown: list[int]) -> dict[str, NamedFact]:
+def _single_named(row: list[Any], names: list[str], shown: list[int], don_vi: str = "") -> dict[str, NamedFact]:
     named = _Named()
     for i in shown:
-        named.put(f"gia_tri_{names[i]}", float(row[i]), f"{names[i]}: {fmt(float(row[i]))}.")
+        unit = "%" if _RATE_STRONG.search(names[i]) else (f" {don_vi}" if don_vi and len(shown) == 1 else "")
+        named.put(f"gia_tri_{names[i]}", float(row[i]), f"{names[i]}: {fmt(float(row[i]))}{unit}.")
     if len(shown) == 2:
         first, second = float(row[shown[0]]), float(row[shown[1]])
         if (_SHARE_COLUMN.match(names[shown[0]]) and _SHARE_COLUMN.match(names[shown[1]])
@@ -214,40 +316,96 @@ def _single_named(row: list[Any], names: list[str], shown: list[int]) -> dict[st
     return dict(named)
 
 
-def _comparison_named(points: list[tuple[str, float]]) -> dict[str, NamedFact]:
+def _multiple(named: _Named, key: str, big_label: str, big: float, small_label: str, small: float, more_key: str,
+              show: Any) -> None:
+    """`big` over `small` (both > 0): 'gấp r lần' from 1,2 up, else the percent by which it is higher."""
+    if small <= 0 or big < small:
+        return
+    ratio = big / small
+    if ratio >= MIN_MULTIPLE:
+        named.put(key, ratio, f"{big_label} gấp {fmt(round(ratio, 2))} lần {small_label} ({show(small)}).")
+    elif big > small:
+        more = (big - small) / small * 100
+        named.put(more_key, more, f"{big_label} cao hơn {small_label} {pct(more)}% ({show(small)}).")
+
+
+def _comparison_named(points: list[tuple[str, float]], additive: bool = False, rate: bool = False,
+                      suffix: str = "") -> dict[str, NamedFact]:
     """2-3 groups, read in the order the result gives them (never re-sorted)."""
     named = _Named()
-    first_label, first = _label(points[0][0]), points[0][1]
-    second_label, second = _label(points[1][0]), points[1][1]
+
+    def show(number: float) -> str:
+        return fmt(number) + suffix
+
+    first_label, first = period_label(_label(points[0][0])), points[0][1]
+    second_label, second = period_label(_label(points[1][0])), points[1][1]
     named.put("muc_1", first_label, f"Mục thứ nhất: {first_label}.")
-    named.put("gia_tri_1", first, f"{first_label}: {fmt(first)}.")
+    named.put("gia_tri_1", first, f"{first_label}: {show(first)}.")
     named.put("muc_2", second_label, f"Mục thứ hai: {second_label}.")
-    named.put("gia_tri_2", second, f"{second_label}: {fmt(second)}.")
+    named.put("gia_tri_2", second, f"{second_label}: {show(second)}.")
     diff = second - first
     named.put("chenh_lech", diff, f"Chênh lệch tuyệt đối giữa {second_label} và {first_label} là {fmt(abs(diff))}.")
-    if first:
-        change = diff / abs(first) * 100
-        word = "tăng" if diff >= 0 else "giảm"
-        named.put("ty_le_thay_doi", change,
-                  f"{second_label} đạt {fmt(second)}, {word} {pct(abs(change))}% so với {first_label} ({fmt(first)}).")
+    word = "tăng" if diff >= 0 else "giảm"
+    if rate:  # a rate moves in percentage points, never as a relative percent
+        named.put("chenh_diem_pt", diff,
+                  f"{second_label} đạt {show(second)}, {word} {fmt(abs(diff))} điểm phần trăm so với {first_label} "
+                  f"({show(first)}).")
         named.put("tang_giam", word, f"{second_label} {word} so với {first_label}.")
-    last_label, last = _label(points[-1][0]), points[-1][1]
-    if last > 0:
-        named.put("lan_1_cuoi", first / last, f"{first_label} gấp {fmt(round(first / last, 2))} lần {last_label}.")
+    elif first:
+        change = diff / abs(first) * 100
+        named.put("ty_le_thay_doi", change,
+                  f"{second_label} đạt {show(second)}, {word} {pct(abs(change))}% so với {first_label} "
+                  f"({show(first)}).")
+        named.put("tang_giam", word, f"{second_label} {word} so với {first_label}.")
+    if additive:
+        big_label, big = max(((period_label(_label(label)), value) for label, value in points), key=lambda p: p[1])
+        small_label, small = min(((period_label(_label(label)), value) for label, value in points), key=lambda p: p[1])
+        named.put("muc_lon", big_label, f"Mục lớn nhất: {big_label}.")
+        named.put("muc_nho", small_label, f"Mục nhỏ nhất: {small_label}.")
+        _multiple(named, "lan_lon_nho", big_label, big, small_label, small, "hon_lon_nho_pt", show)
     return dict(named)
 
 
-def _grouped_named(points: list[tuple[str, float]], additive: bool, total: float) -> dict[str, NamedFact]:
+def _concentration(top_share: float, needed: int, count: int) -> str:
+    if top_share >= 50:
+        return "rất cao"
+    if needed <= 0.3 * count:
+        return "cao"
+    if top_share < 1.5 * (100 / count):
+        return "phân tán"
+    return "vừa"
+
+
+def _gap_label(big: float, small: float) -> str | None:
+    if small < 0 or big < small or big == 0:
+        return None
+    if small == 0 or big / small >= 2:
+        return "rất xa"
+    return "rõ" if big / small >= MIN_MULTIPLE else "sát nhau"
+
+
+def _grouped_named(points: list[tuple[str, float]], additive: bool, total: float, direction: str = "cao_nhat",
+                   rate: bool = False, suffix: str = "") -> dict[str, NamedFact]:
     named = _Named()
-    ranked = sorted(points, key=lambda point: point[1], reverse=True)
+    lowest_first = direction == "thap_nhat"
+    ranked = sorted(points, key=lambda point: point[1], reverse=not lowest_first)  # item 1 = the one asked about
+    descending = ranked[::-1] if lowest_first else ranked
     count = len(ranked)
+    word = "thấp" if lowest_first else "cao"
+
+    def show(number: float) -> str:
+        return fmt(number) + suffix
+
+    if count >= 2:
+        first_name = _label(ranked[0][0])
+        named.put("chieu", direction, f"Câu hỏi hỏi các mục {word} nhất; {first_name} là mục {word} nhất.")
     named.put("so_muc", float(count), f"Có {fmt(count)} mục.")
     if additive:
         named.put("tong", total, f"Tổng cộng {fmt(total)}.")
     for index in range(min(count, 2)):
         label, value = _label(ranked[index][0]), ranked[index][1]
         named.put(f"muc_{index + 1}", label, f"Mục xếp thứ {index + 1}: {label}.")
-        named.put(f"gia_tri_{index + 1}", value, f"{label}: {fmt(value)}.")
+        named.put(f"gia_tri_{index + 1}", value, f"{label}: {show(value)}.")
     for index in (3, 4):
         if count > index:
             label = _label(ranked[index][0])
@@ -256,8 +414,9 @@ def _grouped_named(points: list[tuple[str, float]], additive: bool, total: float
         top_label, top = _label(ranked[0][0]), ranked[0][1]
         low_label, low = _label(ranked[-1][0]), ranked[-1][1]
         second_label, second = _label(ranked[1][0]), ranked[1][1]
-        named.put("muc_cuoi", low_label, f"Mục thấp nhất: {low_label}.")
-        named.put("gia_tri_cuoi", low, f"{low_label}: {fmt(low)}.")
+        extreme = "cao" if lowest_first else "thấp"
+        named.put("muc_cuoi", low_label, f"Mục {extreme} nhất: {low_label}.")
+        named.put("gia_tri_cuoi", low, f"{low_label}: {show(low)}.")
         if additive:
             named.put("ty_trong_1", top / total * 100, f"{top_label} chiếm {pct(top / total * 100)}% tổng.")
             named.put("ty_trong_2", second / total * 100, f"{second_label} chiếm {pct(second / total * 100)}% tổng.")
@@ -267,30 +426,44 @@ def _grouped_named(points: list[tuple[str, float]], additive: bool, total: float
             if count > 3:
                 head = sum(value for _, value in ranked[:3])
                 named.put("ty_trong_top3", head / total * 100, f"3 mục đầu chiếm {pct(head / total * 100)}% tổng.")
-        if second > 0:
-            named.put("lan_1_2", top / second,
-                      f"{top_label} gấp {fmt(round(top / second, 2))} lần {second_label} ({fmt(second)}).")
+            big_first = ranked[1] if lowest_first else ranked[0]
+            small_first = ranked[0] if lowest_first else ranked[1]
+            _multiple(named, "lan_1_2", _label(big_first[0]), big_first[1], _label(small_first[0]), small_first[1],
+                      "hon_1_2_pt", show)
+            mean_all = total / count
+            if not lowest_first and mean_all > 0 and top / mean_all >= MIN_MULTIPLE:
+                named.put("lan_1_tb", top / mean_all,
+                          f"{top_label} gấp {fmt(round(top / mean_all, 2))} lần mức trung bình các mục.")
+            big_end, small_end = (ranked[-1], ranked[0]) if lowest_first else (ranked[0], ranked[-1])
+            if small_end[1] > 0 and big_end[1] / small_end[1] >= MIN_MULTIPLE:
+                named.put("lan_1_cuoi", big_end[1] / small_end[1],
+                          f"{_label(big_end[0])} gấp {fmt(round(big_end[1] / small_end[1], 2))} lần "
+                          f"{_label(small_end[0])}.")
+        highest, lowest = max(value for _, value in ranked), min(value for _, value in ranked)
         mean = sum(value for _, value in ranked) / count
-        if mean > 0:
-            named.put("lan_1_tb", top / mean,
-                      f"{top_label} gấp {fmt(round(top / mean, 2))} lần mức trung bình các mục.")
-        if low > 0:
-            named.put("lan_1_cuoi", top / low, f"{top_label} gấp {fmt(round(top / low, 2))} lần {low_label}.")
-        named.put("chenh_1_2", top - second, f"Chênh lệch giữa {top_label} và {second_label} là {fmt(top - second)}.")
-        named.put("chenh_lech", top - low, f"Chênh lệch giữa cao nhất và thấp nhất là {fmt(top - low)}.")
-        named.put("tb_muc", mean, f"Trung bình các mục: {fmt(round(mean, 2))}.")
+        named.put("chenh_1_2", abs(top - second),
+                  f"Chênh lệch giữa {top_label} và {second_label} là {fmt(abs(top - second))}.")
+        named.put("chenh_lech", highest - lowest, f"Chênh lệch giữa cao nhất và thấp nhất là {fmt(highest - lowest)}.")
+        named.put("tb_muc", mean, f"Trung bình các mục: {show(round(mean, 2))}.")
         median = statistics.median(value for _, value in ranked)
-        named.put("trung_vi", median, f"Trung vị các mục: {fmt(round(median, 2))}.")
-        if top:
-            named.put("ty_le_chenh", (top - low) / top * 100,
-                      f"Mục thấp nhất kém mục cao nhất {pct((top - low) / top * 100)}%.")
-    if additive and count >= 5:
-        running, needed = 0.0, count
-        for index, (_, value) in enumerate(ranked, start=1):
+        named.put("trung_vi", median, f"Trung vị các mục: {show(round(median, 2))}.")
+        if highest and not rate:
+            named.put("ty_le_chenh", (highest - lowest) / highest * 100,
+                      f"Mục thấp nhất kém mục cao nhất {pct((highest - lowest) / highest * 100)}%.")
+        label = _gap_label(max(top, second), min(top, second))
+        if label is not None:
+            named.put("khoang_cach_1_2", label, f"Khoảng cách giữa {top_label} và {second_label}: {label}.")
+    needed = count
+    if additive and count >= 4:
+        running = 0.0
+        for index, (_, value) in enumerate(descending, start=1):
             running += value
             if running >= 0.8 * total:
                 needed = index
                 break
+        level = _concentration(descending[0][1] / total * 100, needed, count)
+        named.put("muc_do_tap_trung", level, f"Mức độ tập trung của {fmt(count)} mục: {level}.")
+    if additive and count >= 5:
         named.put("so_muc_80", float(needed), f"{fmt(needed)} trong {fmt(count)} mục đã chiếm 80% tổng.")
     if additive and count >= 8:
         small = [value for _, value in ranked if value / total < 0.01]
@@ -299,32 +472,59 @@ def _grouped_named(points: list[tuple[str, float]], additive: bool, total: float
             named.put("so_muc_duoi_1", float(len(small)), f"{fmt(len(small))} mục mỗi mục dưới 1% tổng.")
             named.put("ty_trong_duoi_1", share,
                       f"{fmt(len(small))} mục nhỏ (mỗi mục dưới 1%) cộng lại chiếm {pct(share)}% tổng.")
-    return dict(named)
+    return dict(named)  # `chieu` was put first, so it leads the pack
 
 
-def _trend_named(points: list[tuple[str, float]]) -> dict[str, NamedFact]:
-    if len(points) < 2:
+def _xu_huong(values: list[float], rate: bool) -> str:
+    """'tăng', 'giảm', 'đi ngang' or 'biến động' over the full periods."""
+    count = len(values)
+    steps = [values[i] - values[i - 1] for i in range(1, count)]
+    ups, downs = sum(1 for step in steps if step > 0), sum(1 for step in steps if step < 0)
+    mean = sum(values) / count
+    if count >= 4 and abs(ups - downs) <= 1 and mean > 0 and max(values) - min(values) >= 0.3 * mean:
+        return "biến động"
+    first, last = values[0], values[-1]
+    moved = abs(last - first) >= 1 if rate else (abs(last - first) >= 0.1 * abs(first) if first else last != first)
+    if moved:
+        return "tăng" if last > first else "giảm"
+    return "đi ngang"
+
+
+def _trend_named(points: list[tuple[str, float]], thin: int = 0, rate: bool = False,
+                 suffix: str = "") -> dict[str, NamedFact]:
+    """Trend keys of the full periods; the `thin` last periods (almost empty) are named apart in `ky_thieu`."""
+    full = points[: len(points) - thin] if thin else points
+    if len(full) < 2:
         return {}
     named = _Named()
-    labels = [_label(label) for label, _ in points]
-    values = [value for _, value in points]
+    raw = [_label(label) for label, _ in full]
+    labels = [period_label(text) for text in raw]
+    values = [value for _, value in full]
+
+    def show(number: float) -> str:
+        return fmt(number) + suffix
+
     first_label, first, last_label, last = labels[0], values[0], labels[-1], values[-1]
     named.put("ky_dau", first_label, f"Kỳ đầu: {first_label}.")
-    named.put("gia_tri_dau", first, f"{first_label}: {fmt(first)}.")
+    named.put("gia_tri_dau", first, f"{first_label}: {show(first)}.")
     named.put("ky_cuoi", last_label, f"Kỳ cuối: {last_label}.")
-    named.put("gia_tri_cuoi", last, f"{last_label}: {fmt(last)}.")
-    if first:
+    named.put("gia_tri_cuoi", last, f"{last_label}: {show(last)}.")
+    if rate:
+        diff = last - first
+        named.put("chenh_diem_pt", diff, f"Từ {first_label} đến {last_label} {'tăng' if diff >= 0 else 'giảm'} "
+                                         f"{fmt(abs(diff))} điểm phần trăm.")
+    elif first:
         change = (last - first) / abs(first) * 100
         named.put("ty_le_thay_doi", change,
                   f"Từ {first_label} đến {last_label} {'tăng' if change >= 0 else 'giảm'} {pct(abs(change))}%.")
     peak = max(range(len(values)), key=lambda i: values[i])
     trough = min(range(len(values)), key=lambda i: values[i])
     named.put("ky_dinh", labels[peak], f"Cao nhất ở {labels[peak]}.")
-    named.put("gia_tri_dinh", values[peak], f"{labels[peak]}: {fmt(values[peak])}.")
+    named.put("gia_tri_dinh", values[peak], f"{labels[peak]}: {show(values[peak])}.")
     named.put("ky_day", labels[trough], f"Thấp nhất ở {labels[trough]}.")
-    named.put("gia_tri_day", values[trough], f"{labels[trough]}: {fmt(values[trough])}.")
+    named.put("gia_tri_day", values[trough], f"{labels[trough]}: {show(values[trough])}.")
     mean = sum(values) / len(values)
-    named.put("tb_ky", mean, f"Trung bình mỗi kỳ: {fmt(round(mean, 2))}.")
+    named.put("tb_ky", mean, f"Trung bình mỗi kỳ: {show(round(mean, 2))}.")
     steps = [values[i] - values[i - 1] for i in range(1, len(values))]
     ups, downs = sum(1 for step in steps if step > 0), sum(1 for step in steps if step < 0)
     text = f"Có {fmt(ups)} kỳ tăng và {fmt(downs)} kỳ giảm so với kỳ liền trước."
@@ -332,7 +532,14 @@ def _trend_named(points: list[tuple[str, float]]) -> dict[str, NamedFact]:
     named.put("so_ky_giam", float(downs), text)
     previous_label, previous = labels[-2], values[-2]
     named.put("ky_truoc", previous_label, f"Kỳ liền trước: {previous_label}.")
-    if previous:
+    unit = " điểm phần trăm" if rate else ""
+    if rate:
+        diff = last - previous
+        word = "tăng" if diff >= 0 else "giảm"
+        named.put("chenh_diem_pt_ky_truoc", diff,
+                  f"{last_label} {word} {fmt(abs(diff))} điểm phần trăm so với {previous_label}.")
+        named.put("tang_giam_ky_truoc", word, f"{last_label} {word} so với {previous_label}.")
+    elif previous:
         change = (last - previous) / abs(previous) * 100
         word = "tăng" if change >= 0 else "giảm"
         named.put("ty_le_ky_truoc", change, f"{last_label} {word} {pct(abs(change))}% so với {previous_label}.")
@@ -340,29 +547,41 @@ def _trend_named(points: list[tuple[str, float]]) -> dict[str, NamedFact]:
     up = max(range(len(steps)), key=lambda i: steps[i])
     if steps[up] > 0:
         named.put("ky_tang_manh", labels[up + 1], f"Tăng mạnh nhất ở {labels[up + 1]}.")
-        named.put("muc_tang_manh", steps[up], f"Tăng mạnh nhất ở {labels[up + 1]}, thêm {fmt(steps[up])}.")
+        named.put("muc_tang_manh", steps[up], f"Tăng mạnh nhất ở {labels[up + 1]}, thêm {fmt(steps[up])}{unit}.")
     down = min(range(len(steps)), key=lambda i: steps[i])
     if steps[down] < 0:
         named.put("ky_giam_manh", labels[down + 1], f"Giảm mạnh nhất ở {labels[down + 1]}.")
         named.put("muc_giam_manh", abs(steps[down]),
-                  f"Giảm mạnh nhất ở {labels[down + 1]}, bớt {fmt(abs(steps[down]))}.")
-    match = _YEAR_MONTH.match(last_label)
+                  f"Giảm mạnh nhất ở {labels[down + 1]}, bớt {fmt(abs(steps[down]))}{unit}.")
+    match = _YEAR_MONTH.match(raw[-1])
     if match:
         year_ago = f"{int(match.group(1)) - 1:04d}-{match.group(2)}"
-        before = values[labels.index(year_ago)] if year_ago in labels else 0.0
-        if before:
+        before = values[raw.index(year_ago)] if year_ago in raw else 0.0
+        ago_label = period_label(year_ago)
+        if before and rate:
+            diff = last - before
+            word = "tăng" if diff >= 0 else "giảm"
+            named.put("chenh_diem_pt_cung_ky", diff,
+                      f"{last_label} {word} {fmt(abs(diff))} điểm phần trăm so với cùng kỳ năm trước ({ago_label}).")
+            named.put("tang_giam_cung_ky", word, f"{last_label} {word} so với {ago_label}.")
+        elif before:
             change = (last - before) / abs(before) * 100
             word = "tăng" if change >= 0 else "giảm"
             named.put("ty_le_cung_ky", change,
-                      f"{last_label} {word} {pct(abs(change))}% so với cùng kỳ năm trước ({year_ago}).")
-            named.put("tang_giam_cung_ky", word, f"{last_label} {word} so với {year_ago}.")
-    if len(values) >= 4:
-        median = statistics.median(values[:-1])
-        if median > 0 and last < 0.5 * median:
-            warning = (f"{last_label} chỉ bằng {pct(last / median * 100)}% trung vị các kỳ trước; "
-                       "nhiều khả năng dữ liệu kỳ này chưa đủ.")
-            named.put("ty_le_ky_cuoi_trung_vi", last / median * 100, warning)
-            named.put("ky_cuoi_bat_thuong", 1.0, warning)
+                      f"{last_label} {word} {pct(abs(change))}% so với cùng kỳ năm trước ({ago_label}).")
+            named.put("tang_giam_cung_ky", word, f"{last_label} {word} so với {ago_label}.")
+    trend_word = _xu_huong(values, rate)
+    named.put("xu_huong", trend_word, f"Xu hướng chung của các kỳ đầy đủ: {trend_word}.")
+    if thin:
+        thin_labels = ", ".join(period_label(_label(label)) for label, _ in points[len(full):])
+        warning = (f"{thin_labels} có số liệu rất thấp ({fmt(thin)} kỳ cuối), nhiều khả năng dữ liệu chưa đủ "
+                   "nên không đưa vào so sánh.")
+        named.put("ky_thieu", thin_labels, warning)
+        named.put("so_ky_thieu", float(thin), warning)
+        named.put("ky_cuoi_bat_thuong", 1.0, warning)
+        median = statistics.median(values)
+        if median > 0:
+            named.put("ty_le_ky_cuoi_trung_vi", points[len(full)][1] / median * 100, warning)
     return dict(named)
 
 
@@ -375,6 +594,8 @@ def _allowed_numbers(facts: Facts, question: str) -> list[float]:
     for fact in facts.named.values():
         if isinstance(fact.value, int | float):
             allowed += [float(fact.value), abs(float(fact.value))]
+        else:
+            allowed += parse_numbers(fact.value)  # a period name such as "tháng 9/2018"
     return allowed
 
 
@@ -467,7 +688,7 @@ def keyed_facts(facts: Facts, names: str) -> str:
         if isinstance(fact.value, str):
             shown = fact.value
         else:
-            shown = pct(fact.value) if fact.key.startswith("ty_") else fmt(fact.value)
+            shown = pct(fact.value) if is_pct_key(fact.key) else fmt(fact.value)
         lines.append(f"- {fact.key} = {shown} — {fact.text}")
     return "\n".join(lines)
 

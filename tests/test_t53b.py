@@ -236,8 +236,8 @@ def test_a_conclusion_still_wrong_after_the_rewrite_falls_back_to_the_facts(cata
                    output("Delivered dẫn đầu với 88.888 đơn.", next_questions=["D", "E", "F"])])
     insight = write_insight_v2(llm, QUESTION, status_facts(), catalog.schema_context())
     assert insight.source == "facts" and len(llm.calls) == 2 and insight.dropped == 0
-    assert insight.parts["ket_luan"] == CONCLUSION  # the written-out fallback of T53a
-    assert insight.text == f"{CONCLUSION} {FINDING} 7 mục còn lại cộng lại chỉ chiếm 3,0%."
+    assert insight.parts["ket_luan"] == "Mục delivered" + CONCLUSION[len("Delivered"):]  # fallback of T53a/T53f
+    assert insight.text == f"Mục d{CONCLUSION[1:]} Mục d{FINDING[1:]} 7 mục còn lại cộng lại chỉ chiếm 3,0%."
     assert insight.next_questions == ["D", "E", "F"]  # the model's own questions are kept
 
 

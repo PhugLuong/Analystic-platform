@@ -1,0 +1,20 @@
+{
+ "columns": [
+  "nhom_khach",
+  "chi_tieu_tb_moi_khach"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "DOUBLE"
+ ],
+ "rows": [
+  [
+   "Thành viên",
+   1850256.0
+  ],
+  [
+   "VIP",
+   4023564.0
+  ]
+ ]
+}

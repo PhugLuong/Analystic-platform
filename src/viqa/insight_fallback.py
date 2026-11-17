@@ -4,26 +4,19 @@ Each sentence is a template over the keyed facts of `Facts.named`; a sentence wh
 """
 from __future__ import annotations
 
-import re
 from typing import Any
 
-from viqa.insight import FALLBACK_FACTS, Facts, fmt, pct
+from viqa.insight import FALLBACK_FACTS, Facts, fmt, is_pct_key, pct, period_label
 
 MAX_FINDINGS = 2
 MAX_SINGLE_SHOWN = 3
 _SINGLE_PREFIX = "gia_tri_"
-_MONTH = re.compile(r"^(\d{4})-(\d{2})$")
-_QUARTER = re.compile(r"^(\d{4})-Q([1-4])$")
-_YEAR = re.compile(r"^\d{4}$")
+_PERIOD_WORDS = ("tháng ", "quý ", "năm ", "ngày ", "tuần ")  # spoken period labels, capitalised as usual
 
 
 def _period(text: str) -> str:
-    """Period labels as a reader says them (prose only; `lines` and `named` keep the raw labels)."""
-    if match := _MONTH.match(text):
-        return f"tháng {int(match.group(2))}/{match.group(1)}" if 1 <= int(match.group(2)) <= 12 else text
-    if match := _QUARTER.match(text):
-        return f"quý {match.group(2)}/{match.group(1)}"
-    return f"năm {text}" if _YEAR.match(text) else text
+    """Period labels as a reader says them (prose only; `lines` keep the raw labels)."""
+    return period_label(text)
 
 
 def _show(facts: Facts, key: str, absolute: bool = False) -> str | None:
@@ -34,7 +27,9 @@ def _show(facts: Facts, key: str, absolute: bool = False) -> str | None:
     if isinstance(fact.value, str):
         return _period(fact.value)
     value = abs(fact.value) if absolute else fact.value
-    return pct(value) if key.startswith("ty_") else fmt(value)
+    if is_pct_key(key):
+        return pct(value)
+    return fmt(value) + ("%" if facts.rate and key.startswith(_SINGLE_PREFIX) else "")
 
 
 def _fill(template: str, facts: Facts, absolute: tuple[str, ...] = (), **extra: str) -> str:
@@ -58,10 +53,29 @@ def _capital(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
+def _opening(sentence: str, facts: Facts) -> str:
+    """Opens a sentence with a capital; one that starts with an item name (T53f) gets "Mục " before the name instead,
+    so the name keeps its spelling ("Mục office_furniture có ..."). A period label still reads "Tháng 8/2018 ..."."""
+    names = sorted({fact.value for key, fact in facts.named.items()
+                    if key.startswith("muc_") and isinstance(fact.value, str) and fact.value}, key=len, reverse=True)
+    for name in names:
+        if sentence.startswith(name) and name[:1].islower() and not name.startswith(_PERIOD_WORDS):
+            return "Mục " + sentence
+    return _capital(sentence)
+
+
 def _grouped(facts: Facts) -> tuple[str, list[str]]:
     metric = facts.metric_vi.replace("{", "(").replace("}", ")")
+    lowest = "chieu" in facts.named and facts.named["chieu"].value == "thap_nhat"
     if "tong" in facts.named and "ty_trong_1" in facts.named:
         about = f" về {metric}" if metric else ""
+        if lowest:
+            conclusion = _fill("{muc_1} thấp nhất" + about + " với {gia_tri_1}, chiếm {ty_trong_1}% trong tổng {tong}.",
+                               facts)
+            findings = [_fill("{muc_2} gấp {lan_1_2} lần {muc_1} ({gia_tri_1}).", facts)
+                        or _fill("{muc_2} cao hơn {muc_1} {hon_1_2_pt}%.", facts),
+                        _fill("Mục cao nhất là {muc_cuoi} ({gia_tri_cuoi}).", facts)]
+            return conclusion, findings
         conclusion = _fill("{muc_1} dẫn đầu" + about + " với {gia_tri_1}, chiếm {ty_trong_1}% trong tổng {tong}.",
                            facts)
         if facts.named.get("so_muc_80") is not None and facts.named["so_muc_80"].value == 1:
@@ -69,32 +83,48 @@ def _grouped(facts: Facts) -> tuple[str, list[str]]:
             concentration = _fill("{so_muc_con_lai} mục còn lại cộng lại chỉ chiếm {ty_trong_con_lai}%.", facts)
         else:
             concentration = _fill("{so_muc_80} trong {so_muc} mục đã chiếm 80% tổng.", facts)
-        findings = [_fill("{muc_1} gấp {lan_1_2} lần {muc_2} ({gia_tri_2}).", facts),
+        findings = [_fill("{muc_1} gấp {lan_1_2} lần {muc_2} ({gia_tri_2}).", facts)
+                    or _fill("{muc_1} cao hơn {muc_2} {hon_1_2_pt}%.", facts),
                     concentration or _fill("3 mục đầu chiếm {ty_trong_top3}% tổng.", facts)]
         return conclusion, findings
+    if lowest:
+        has = f" có {metric} thấp nhất" if metric else " thấp nhất"
+        conclusion = _fill("{muc_1}" + has + " ({gia_tri_1}); cao nhất là {muc_cuoi} ({gia_tri_cuoi}).", facts)
+        return conclusion, [_fill("Chênh lệch giữa cao nhất và thấp nhất là {chenh_lech}.", facts)]
     has = f" có {metric} cao nhất" if metric else " cao nhất"
     conclusion = _fill("{muc_1}" + has + " ({gia_tri_1}); thấp nhất là {muc_cuoi} ({gia_tri_cuoi}).", facts)
     return conclusion, [_fill("Chênh lệch giữa cao nhất và thấp nhất là {chenh_lech}.", facts)]
 
 
 def _trend(facts: Facts) -> tuple[str, list[str]]:
-    change = facts.named.get("ty_le_thay_doi")
+    change = facts.named.get("chenh_diem_pt" if facts.rate else "ty_le_thay_doi")
     conclusion = ""
     if change is not None and not isinstance(change.value, str):
         rising = change.value >= 0
-        conclusion = _fill(_capital(_metric(facts)) + (" tăng" if rising else " giảm")
-                           + " từ {gia_tri_dau} ({ky_dau}) " + ("lên" if rising else "xuống")
-                           + " {gia_tri_cuoi} ({ky_cuoi}), tương ứng " + ("tăng" if rising else "giảm")
-                           + " {ty_le_thay_doi}%.", facts, ("ty_le_thay_doi",))
-    findings = [_fill("Cao nhất ở {ky_dinh} ({gia_tri_dinh}), thấp nhất ở {ky_day} ({gia_tri_day}).", facts),
-                _fill("{ky_cuoi} {tang_giam_ky_truoc} {ty_le_ky_truoc}% so với {ky_truoc}.", facts,
-                      ("ty_le_ky_truoc",))]
+        direction = (_capital(_metric(facts)) + (" tăng" if rising else " giảm")
+                     + " từ {gia_tri_dau} ({ky_dau}) " + ("lên" if rising else "xuống")
+                     + " {gia_tri_cuoi} ({ky_cuoi}), tương ứng " + ("tăng" if rising else "giảm"))
+        if facts.rate:
+            conclusion = _fill(direction + " {chenh_diem_pt} điểm phần trăm.", facts, ("chenh_diem_pt",))
+        else:
+            conclusion = _fill(direction + " {ty_le_thay_doi}%.", facts, ("ty_le_thay_doi",))
+    if facts.rate:
+        last_step = _fill("{ky_cuoi} {tang_giam_ky_truoc} {chenh_diem_pt_ky_truoc} điểm phần trăm so với {ky_truoc}.",
+                          facts, ("chenh_diem_pt_ky_truoc",))
+    else:
+        last_step = _fill("{ky_cuoi} {tang_giam_ky_truoc} {ty_le_ky_truoc}% so với {ky_truoc}.", facts,
+                          ("ty_le_ky_truoc",))
+    findings = [_fill("Cao nhất ở {ky_dinh} ({gia_tri_dinh}), thấp nhất ở {ky_day} ({gia_tri_day}).", facts), last_step]
     return conclusion, findings
 
 
 def _comparison(facts: Facts) -> tuple[str, list[str]]:
-    conclusion = _fill("{muc_2} đạt {gia_tri_2}, {tang_giam} {ty_le_thay_doi}% so với {muc_1} ({gia_tri_1}).", facts,
-                       ("ty_le_thay_doi",))
+    if facts.rate:
+        conclusion = _fill("{muc_2} đạt {gia_tri_2}, {tang_giam} {chenh_diem_pt} điểm phần trăm so với {muc_1} "
+                           "({gia_tri_1}).", facts, ("chenh_diem_pt",))
+    else:
+        conclusion = _fill("{muc_2} đạt {gia_tri_2}, {tang_giam} {ty_le_thay_doi}% so với {muc_1} ({gia_tri_1}).",
+                           facts, ("ty_le_thay_doi",))
     return conclusion, [_fill("Chênh lệch tuyệt đối là {chenh_lech}.", facts, ("chenh_lech",))]
 
 
@@ -110,9 +140,9 @@ def _single(facts: Facts) -> tuple[str, list[str]]:
 
 def _caution(facts: Facts, shape: str) -> str:
     notes = []
-    if "ky_cuoi_bat_thuong" in facts.named:
-        notes.append(_fill("{ky_cuoi} chỉ bằng {ty_le_ky_cuoi_trung_vi}% trung vị các kỳ trước; "
-                           "nhiều khả năng dữ liệu kỳ này chưa đủ.", facts))
+    if "ky_thieu" in facts.named:
+        notes.append(_fill("{ky_thieu} có số liệu rất thấp ({so_ky_thieu} kỳ cuối), nhiều khả năng dữ liệu chưa đủ "
+                           "nên không đưa vào so sánh.", facts))
     if shape == "ranking" and "ty_trong_1" in facts.named:
         notes.append("Tỷ trọng tính trên các mục được liệt kê, không phải toàn bộ dữ liệu.")
     return " ".join(_capital(note) for note in notes if note)
@@ -135,6 +165,7 @@ def fallback_text(facts: Facts, shape: str) -> dict[str, Any]:
         # No keyed sentence could be written: the first lines, as before.
         head = facts.lines[:FALLBACK_FACTS - 1]
         return {"ket_luan": head[0] if head else "", "phat_hien": head[1:], "luu_y": "", "gia_thuyet": ""}
-    # Each sentence opens with a capital; item names inside a sentence keep their spelling.
-    return {"ket_luan": _capital(conclusion), "phat_hien": [_capital(item) for item in findings if item][:MAX_FINDINGS],
+    # Each sentence opens with a capital, or with "Mục" before an item name; names keep their spelling.
+    return {"ket_luan": _opening(conclusion, facts),
+            "phat_hien": [_opening(item, facts) for item in findings if item][:MAX_FINDINGS],
             "luu_y": _caution(facts, shape), "gia_thuyet": ""}

@@ -1,0 +1,24 @@
+{
+ "columns": [
+  "bang",
+  "gia_tri_tb_don"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "DOUBLE"
+ ],
+ "rows": [
+  [
+   "MG",
+   160.92
+  ],
+  [
+   "RJ",
+   166.85
+  ],
+  [
+   "SP",
+   143.69
+  ]
+ ]
+}

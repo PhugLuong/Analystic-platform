@@ -212,7 +212,7 @@ class Pipeline:
         """T17b: facts from the rows, then one LLM call to word them; a failed call never fails the answer."""
         if not self.settings.insight or answer.result is None or not answer.result.rows:
             return
-        facts = compute_facts(answer.result, answer.plan)
+        facts = compute_facts(answer.result, answer.plan, answer.question)
         if not facts.lines:
             return
         answer.facts = facts.lines

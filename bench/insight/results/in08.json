@@ -1,0 +1,44 @@
+{
+ "columns": [
+  "nhom_hang",
+  "doanh_thu"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "HUGEINT"
+ ],
+ "rows": [
+  [
+   "Sữa và chế phẩm",
+   539941500
+  ],
+  [
+   "Đồ gia dụng",
+   385729000
+  ],
+  [
+   "Gia vị và dầu ăn",
+   333295000
+  ],
+  [
+   "Chăm sóc cá nhân",
+   317417500
+  ],
+  [
+   "Lương thực",
+   297796900
+  ],
+  [
+   "Thực phẩm tươi",
+   275279500
+  ],
+  [
+   "Bánh kẹo và snack",
+   213497000
+  ],
+  [
+   "Đồ uống",
+   168028000
+  ]
+ ]
+}

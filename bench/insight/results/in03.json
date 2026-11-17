@@ -1,0 +1,16 @@
+{
+ "columns": [
+  "tong_the_tin_dung",
+  "tong_thanh_toan"
+ ],
+ "column_types": [
+  "DOUBLE",
+  "DOUBLE"
+ ],
+ "rows": [
+  [
+   12542084.19,
+   16008872.12
+  ]
+ ]
+}
