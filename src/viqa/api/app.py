@@ -36,7 +36,7 @@ from viqa.knowledge.fields import FieldDictionary, has_meaning
 from viqa.knowledge.vectors import connect_vectors
 from viqa.llm import LiteLLMClient, LLMClient, LLMError
 from viqa.manifest import load_manifest
-from viqa.manual_chart import CHART_GROUP_LIMIT, CHART_SAMPLE_ROWS, build_chart_sql
+from viqa.manual_chart import CHART_GROUP_LIMIT, CHART_SAMPLE_ROWS, UnknownTable, build_chart
 from viqa.pipeline import Pipeline
 from viqa.report import (
     DEFAULT_REQUEST,
@@ -295,14 +295,16 @@ class EncodingRequest(BaseModel):
 class ChartField(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=200)
+    table: str | None = Field(default=None, min_length=1, max_length=200)
     aggregate: Literal["none", "sum", "mean", "count", "min", "max"] = "none"
     time_unit: Literal["none", "day", "month", "quarter", "year"] = "none"
 
 
 class ChartDataRequest(BaseModel):
-    """T50a: one hand-built chart (no LLM): a table and 1-4 fields, aggregated by SQL over the whole table."""
+    """T50a/T51a: one hand-built chart (no LLM): 1-4 fields, aggregated by SQL; a field may name its own table
+    (tables are joined along the workspace relations), otherwise it takes the request `table`."""
     model_config = ConfigDict(extra="forbid")
-    table: str = Field(min_length=1, max_length=200)
+    table: str | None = Field(default=None, min_length=1, max_length=200)
     fields: list[ChartField] = Field(max_length=50)
 
 
@@ -1221,24 +1223,36 @@ def create_app(
             "rows": _json_rows(result.rows),
         }
 
-    def chart_data(selected: Catalog, name: str, fields: list[ChartField]) -> dict[str, object]:
-        """T50a: the SQL of a hand-built chart, checked and run like a preview. Raises HTTPException."""
-        table = next((item for item in selected.schema_context().tables if item.name == name), None)
-        if table is None:
-            raise HTTPException(status_code=404, detail="Không tìm thấy bảng")
+    def chart_data(selected: Catalog, name: str | None, fields: list[ChartField]) -> dict[str, object]:
+        """T50a/T51a: the SQL of a hand-built chart, checked and run like a preview. Raises HTTPException."""
+        tables = {
+            item.name: ([(column.name, column.dtype) for column in item.columns], item.row_count)
+            for item in selected.schema_context().tables
+        }
+
+        def relations() -> list[dict[str, object]]:
+            cursor = selected.cursor()
+            try:
+                return list_relations(cursor, selected.manifest)
+            finally:
+                cursor.close()
+
         try:
-            sql, sampled, _ = build_chart_sql(
-                name, [(column.name, column.dtype) for column in table.columns],
-                [field.model_dump() for field in fields], CHART_SAMPLE_ROWS, table.row_count)
+            query = build_chart(name, [field.model_dump() for field in fields], tables, relations,
+                                CHART_SAMPLE_ROWS, CHART_GROUP_LIMIT)
+        except UnknownTable as exc:
+            raise HTTPException(status_code=404, detail="Không tìm thấy bảng") from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        sql = query.sql
         if not check_read_only(sql, set(selected.table_names())).ok:
             raise HTTPException(status_code=500, detail="Không thể dựng dữ liệu biểu đồ")
         result = execute(selected, sql, CHART_GROUP_LIMIT if " GROUP BY " in sql
                          else CHART_SAMPLE_ROWS, current.query_timeout_s)
         if result.error:
             raise HTTPException(status_code=500, detail="Không thể dựng dữ liệu biểu đồ")
-        return {"sql": sql, "sampled": sampled, "result": result}
+        return {"sql": sql, "sampled": query.sampled, "result": result, "fanout": query.fanout,
+                "fields": query.fields, "tables_used": query.tables}
 
     @app.post("/api/workspaces/{wid}/chart-data")
     def workspace_chart_data(wid: str, request: ChartDataRequest) -> dict[str, object]:
@@ -1256,6 +1270,8 @@ def create_app(
             "rows": _json_rows(result.rows),  # type: ignore[attr-defined]
             "sql": built["sql"],
             "sampled": built["sampled"],
+            "fanout": built["fanout"],
+            "fields": built["fields"],
             "truncated": result.truncated,  # type: ignore[attr-defined]
             "row_count": result.row_count,  # type: ignore[attr-defined]
         }
@@ -1332,7 +1348,8 @@ def create_app(
         answer = Answer(question=request.title, sql=str(built["sql"]), result=built["result"])  # type: ignore[arg-type]
         record = _answer_record(answer, request.title, "manual")
         record.update({"workspace_id": workspace_id, "origin": "manual", "sampled": built["sampled"],
-                       "tables_used": [request.table], "encoding": request.encoding})
+                       "tables_used": built["tables_used"], "fanout": built["fanout"],
+                       "encoding": request.encoding})
         try:
             result_id = store.add(sid, record)
         except SessionLimitError as exc:
