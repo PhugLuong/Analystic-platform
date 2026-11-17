@@ -40,7 +40,7 @@ export function useAddToPage(
       dispatch(pageLoaded(await api.savePage(wid, toInput(next))));
     } catch (caught) {
       dispatch(pageLoaded(page));
-      setError(caught instanceof ApiError ? caught.detail : "Không thể lưu Page View");
+      setError(caught instanceof ApiError ? caught.detail : "Không thể lưu trang tổng quan");
     }
   }, [dispatch, onResult, page, session.sid, wid]);
 

@@ -44,11 +44,11 @@ describe("TopBar cloud disclosure", () => {
 
     expect(screen.getByRole("link", { name: "Workspace" })).toHaveAttribute("href", "#/");
     expect(screen.getByText("Shop")).toBeInTheDocument();
-    expect(screen.getByText("Model View")).toHaveAttribute("title", "Quan hệ giữa các bảng trong workspace");
+    expect(screen.getByText("Mô hình")).toHaveAttribute("title", "Quan hệ giữa các bảng trong workspace");
     expect(screen.queryByText(/bảng/)).not.toBeInTheDocument();
   });
 
-  it.each([["data", "Nguồn dữ liệu"], ["model", "Model View"], ["page", "Page View"], ["catalog", "Tri thức"]] as const)("names the %s screen", (name, label) => {
+  it.each([["data", "Dữ liệu"], ["model", "Mô hình"], ["page", "Tổng quan"], ["catalog", "Tri thức"]] as const)("names the %s screen", (name, label) => {
     const store = makeStore();
     store.dispatch(workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
     render(<Provider store={store}><TopBar wid="ws_x" screen={name} /></Provider>);

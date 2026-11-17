@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   ArrowUp, AtSign, Check, ChevronRight, CircleAlert, Copy, Eye, FileText, ListChecks, Loader2,
-  Pencil, RotateCcw, Square, SquarePlus, Table2, TableProperties as TablePlus, TriangleAlert, X,
+  Pencil, RotateCcw, Square, SquarePlus, TableProperties as TablePlus, TriangleAlert, X,
 } from "lucide-react";
 
 import { api } from "../api/client";
-import type { AskFn, KnowledgeItem, KnowledgeRef, ResultRecord } from "../api/types";
+import type { AskFn, ResultRecord } from "../api/types";
 import { answerText, pastSteps, type PastStep } from "../chat/steps";
 import { initialEncoding } from "../chart/initialEncoding";
 import { useAddToPage } from "../page/useAddToPage";
 import { useAppDispatch, useAppSelector } from "../store";
-import { modelSelected, viewSource, type AskStep } from "../store/appSlice";
+import { modelSelected, type AskStep } from "../store/appSlice";
 import type { Screen } from "../routing";
 import { ChatSessions } from "./ChatSessions";
 import { MiniChart } from "./MiniChart";
@@ -21,8 +21,6 @@ export const SAMPLES = [
   "Giá trị trung bình của một đơn hàng đã giao",
   "Số đơn theo trạng thái",
 ];
-
-export const MAX_CONTEXT_CHIPS = 3;
 
 /** Prose answer: the insight when present, otherwise the first two facts joined into one paragraph. */
 function proseOf(record: ResultRecord): string {
@@ -57,42 +55,6 @@ function StepList({ steps }: { steps: Step[] }) {
   </li>)}</ol>;
 }
 
-function KnowledgeChip({ item }: { item: KnowledgeRef }) {
-  const [open, setOpen] = useState(false); const [data, setData] = useState<KnowledgeItem | null>(null); const [failed, setFailed] = useState(false);
-  const root = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const key = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
-    const outside = (event: MouseEvent) => { if (root.current && !root.current.contains(event.target as Node)) setOpen(false); };
-    document.addEventListener("keydown", key); document.addEventListener("mousedown", outside);
-    return () => { document.removeEventListener("keydown", key); document.removeEventListener("mousedown", outside); };
-  }, [open]);
-  const toggle = () => {
-    if (open) { setOpen(false); return; }
-    setOpen(true);
-    if (data) return;
-    setFailed(false);
-    void api.knowledgeItem(item.id).then(setData).catch(() => setFailed(true));
-  };
-  return <span className="knowledge-chip-wrap" ref={root}>
-    <button type="button" className="knowledge-chip" aria-label={`Xem tri thức: ${item.title}`} aria-expanded={open} onClick={toggle}><i aria-hidden />{item.title}</button>
-    {open && <div className="knowledge-popover" role="dialog" aria-label={item.title}>
-      <button type="button" className="icon-button popover-close" aria-label="Đóng" title="Đóng" onClick={() => setOpen(false)}><X size={14} strokeWidth={1.75} /></button>
-      {failed ? <p className="field-error">Không tải được mục tri thức.</p> : !data ? <p className="muted">Đang tải…</p> : <>
-        <strong>{data.title}</strong>
-        <p className="popover-body">{data.body}</p>
-        {data.references && data.references.length > 0 && <ul className="knowledge-refs">{data.references.map((ref) => <li key={ref.url}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title}</a></li>)}</ul>}
-        <small className="popover-tag">Tri thức chung</small>
-      </>}
-    </div>}
-  </span>;
-}
-
-function MoreChip({ hidden, expanded, onToggle }: { hidden: number; expanded: boolean; onToggle: () => void }) {
-  if (hidden <= 0) return null;
-  return <button type="button" className="more-chip" aria-expanded={expanded} title={expanded ? "Thu gọn" : `Hiện thêm ${hidden} mục`} onClick={onToggle}>{expanded ? "Thu gọn" : `+${hidden}`}</button>;
-}
-
 function ResultMessage({ record, selected, running, pageReady, added, onAsk, onEdit, onOpen, onResult, onAdd }: {
   record: ResultRecord;
   selected: boolean;
@@ -105,16 +67,9 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
   onAdd: (record: ResultRecord) => Promise<void>;
   onResult: Props["onResult"];
 }) {
-  const dispatch = useAppDispatch();
   const encoding = useAppSelector((state) => state.app.encodings[record.id]) ?? initialEncoding(record);
   const [open, setOpen] = useState(false);
-  const [refsExpanded, setRefsExpanded] = useState(false);
-  const [tablesExpanded, setTablesExpanded] = useState(false);
   const steps = pastSteps(record);
-  const allRefs = record.knowledge_refs?.length ? record.knowledge_refs : (record.knowledge_top_refs ?? []);
-  const topRefs = (record.knowledge_top_refs?.length ? record.knowledge_top_refs : allRefs).slice(0, MAX_CONTEXT_CHIPS);
-  const shownRefs = refsExpanded ? allRefs : topRefs;
-  const shownTables = tablesExpanded ? record.tables_used : record.tables_used.slice(0, MAX_CONTEXT_CHIPS);
   const prose = proseOf(record);
   const dangerous = record.status !== "ok" && record.status !== "empty" && record.status !== "clarify";
   const asking = record.status === "clarify";
@@ -141,6 +96,7 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
     </button>
     {open && <StepList steps={steps} />}
     {asking ? <p className="insight-prose answer-bubble">{answerText(record)}</p>
+      : record.status === "ok" && !record.document ? null
       : <button type="button" className={`answer-text${outOfScope ? " answer-bubble" : dangerous ? " answer-bubble error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>}
     {prose && <p className="insight-prose answer-bubble">{prose}</p>}
     <MiniChart record={record} encoding={encoding} selected={selected} onOpen={onOpen} onResult={onResult} />
@@ -153,20 +109,12 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
     {record.status === "out_of_scope" && record.plan?.suggestions?.length ? <div className="suggestion-chips">
       {record.plan.suggestions.map((text) => <button type="button" key={text} disabled={running} onClick={() => onAsk(text)}>{text}</button>)}
     </div> : null}
-    {(allRefs.length || record.knowledge_used?.length || record.tables_used.length > 0) && <div className="message-chips">
-      <span className="section-label">Ngữ cảnh đã dùng</span>
-      {allRefs.length ? shownRefs.map((item) => <KnowledgeChip key={item.id} item={item} />)
-        : record.knowledge_used?.map((item) => <span className="knowledge-chip" key={item}><i aria-hidden />{item}</span>)}
-      <MoreChip hidden={allRefs.length - topRefs.length} expanded={refsExpanded} onToggle={() => setRefsExpanded((value) => !value)} />
-      {shownTables.map((name) => <button type="button" className="table-chip" key={name} aria-label={`Xem bảng ${name}`} onClick={() => dispatch(viewSource(name))}><Table2 size={12} strokeWidth={1.75} aria-hidden />{name}</button>)}
-      <MoreChip hidden={record.tables_used.length - MAX_CONTEXT_CHIPS} expanded={tablesExpanded} onToggle={() => setTablesExpanded((value) => !value)} />
-    </div>}
     <div className="message-actions">
       <button type="button" aria-label="Xem kết quả" title="Xem kết quả" onClick={() => onOpen(record.id)}><Eye size={14} strokeWidth={1.75} /></button>
       <button type="button" aria-label="Sao chép câu hỏi" title="Sao chép câu hỏi" onClick={() => void navigator.clipboard?.writeText(record.question)}><Copy size={14} strokeWidth={1.75} /></button>
       <button type="button" aria-label="Sửa câu hỏi" title="Sửa câu hỏi" onClick={() => onEdit(record.question)}><Pencil size={14} strokeWidth={1.75} /></button>
       <button type="button" aria-label="Hỏi lại" title="Hỏi lại" disabled={running} onClick={() => onAsk(record.question, record.parent_id ?? undefined)}><RotateCcw size={14} strokeWidth={1.75} /></button>
-      {record.status === "ok" && !record.document && <button type="button" aria-label={added ? "Đã có trên Page View" : "Thêm vào Page View"} title={added ? "Đã có trên Page View" : pageReady ? "Thêm vào Page View" : "Đang tải Page View…"} disabled={added || !pageReady} onClick={() => void onAdd(record)}>{added ? <Check size={14} strokeWidth={1.75} /> : <SquarePlus size={14} strokeWidth={1.75} />}</button>}
+      {record.status === "ok" && !record.document && <button type="button" aria-label={added ? "Đã có trên Tổng quan" : "Thêm vào Tổng quan"} title={added ? "Đã có trên Tổng quan" : pageReady ? "Thêm vào Tổng quan" : "Đang tải Tổng quan…"} disabled={added || !pageReady} onClick={() => void onAdd(record)}>{added ? <Check size={14} strokeWidth={1.75} /> : <SquarePlus size={14} strokeWidth={1.75} />}</button>}
     </div>
   </article>;
 }

@@ -44,7 +44,7 @@ function mockApi(options: { relations?: Relation[]; positions?: Record<string, {
   return calls;
 }
 const puts = (calls: Calls, suffix: string) => calls.filter((call) => call.method === "PUT" && call.url.endsWith(suffix));
-const show = (value = schema, onSchemaReload = vi.fn()) => { render(<ModelScreen wid="ws_x" sid="s1" schema={value} onViewData={() => undefined} onSchemaReload={onSchemaReload} />); return onSchemaReload; };
+const show = (value = schema, onSchemaReload = vi.fn()) => { render(<ModelScreen wid="ws_x" sid="s1" schema={value} onSchemaReload={onSchemaReload} />); return onSchemaReload; };
 const card = (name: string) => document.querySelector(`[data-table-card="${name}"]`) as HTMLElement;
 const head = (name: string) => within(card(name)).getByRole("button", { name: `Kéo bảng ${name}` });
 const row = (table: string, column: string) => document.querySelector(`li[data-table="${table}"][data-column="${column}"]`) as HTMLElement;
@@ -127,31 +127,11 @@ describe("ModelScreen", () => {
     expect(row("items", "f")).not.toBeNull();
     fireEvent.click(head("customers"));
     expect(card("customers")).toHaveClass("selected");
-    const pane = screen.getByRole("complementary", { name: "Thuộc tính" });
-    expect(within(pane).getByText("2 dòng × 2 cột")).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Thuộc tính" })).not.toBeInTheDocument();
     fireEvent.click(document.querySelector('[data-relation="orders.customer_id>customers.id"]')!);
-    expect(within(screen.getByRole("complementary", { name: "Thuộc tính" })).getByText("Nhiều–một (n:1)")).toBeInTheDocument();
-    expect(within(screen.getByRole("complementary", { name: "Thuộc tính" })).getByText("Tự động")).toBeInTheDocument();
-  });
-
-  it("keeps the table details in the properties pane", async () => {
-    mockApi();
-    const onViewData = vi.fn();
-    render(<ModelScreen wid="ws_x" sid="s1" schema={schema} onViewData={onViewData} />);
-    await ready();
-    const pane = screen.getByRole("complementary", { name: "Thuộc tính" });
-    expect(within(pane).getByText("120 dòng × 4 cột")).toBeInTheDocument();
-    expect(within(pane).getByText("Trạng thái chung")).toBeInTheDocument();
-    expect(within(pane).getByText("Mã đơn")).toBeInTheDocument();
-    expect(within(pane).getAllByText("Chưa có ý nghĩa").length).toBeGreaterThan(0);
-    fireEvent.click(within(pane).getByRole("button", { name: "Xem dữ liệu" }));
-    expect(onViewData).toHaveBeenCalledWith("orders");
-    expect(within(pane).getByRole("link", { name: "Sửa ý nghĩa" })).toHaveAttribute("href", "#/w/ws_x/s/s1/catalog");
-    const link = within(pane).getByRole("button", { name: /items\.order_id → orders\.id/ });
-    expect(link).toHaveAttribute("title", "items.order_id → orders.id");
-    expect(link.nextElementSibling?.textContent).toMatch(/^(\*:1|1:\*|1:1|\*:\*)$/);
-    fireEvent.click(link);
-    expect(within(screen.getByRole("complementary", { name: "Thuộc tính" })).getByText("Một–một (1:1)")).toBeInTheDocument();
+    expect(document.querySelector('[data-relation="orders.customer_id>customers.id"]')).toHaveClass("active");
+    expect(card("customers")).not.toHaveClass("selected");
+    expect(screen.queryByRole("complementary", { name: "Thuộc tính" })).not.toBeInTheDocument();
   });
 
   it("opens a prefilled dialog when a column is dragged onto another table and saves old plus new relations", async () => {
@@ -195,18 +175,25 @@ describe("ModelScreen", () => {
     expect(puts(calls, "/relations")).toHaveLength(1);
   });
 
-  it("edits a relation from the properties pane and shows its current cardinality", async () => {
+  it("edits a relation by double-clicking its line and shows its current cardinality", async () => {
     const calls = mockApi();
     show();
     await ready();
-    fireEvent.click(document.querySelector('[data-relation="items.order_id>orders.id"]')!);
-    fireEvent.click(within(screen.getByRole("complementary", { name: "Thuộc tính" })).getByRole("button", { name: "Sửa" }));
+    fireEvent.doubleClick(document.querySelector('[data-relation="items.order_id>orders.id"]')!);
     const dialog = await screen.findByRole("dialog", { name: "Sửa quan hệ" });
     expect(within(dialog).getByText("Bội số: Một–một (1:1)")).toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText("Cột nguồn"), { target: { value: "sku" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(puts(calls, "/relations")).toHaveLength(1));
     expect((puts(calls, "/relations")[0].body as { relations: unknown[] }).relations[1]).toEqual({ table: "items", column: "sku", ref_table: "orders", ref_column: "id", origin: "user" });
+  });
+
+  it("opens the edit dialog with Enter on a focused relation line", async () => {
+    mockApi();
+    show();
+    await ready();
+    fireEvent.keyDown(document.querySelector('[data-relation="items.order_id>orders.id"]')!, { key: "Enter" });
+    expect(await screen.findByRole("dialog", { name: "Sửa quan hệ" })).toBeInTheDocument();
   });
 
   it("adds only the selected automatic proposals", async () => {
@@ -282,8 +269,9 @@ describe("ModelScreen", () => {
     expect(screen.queryByRole("button", { name: "Thêm quan hệ" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Phát hiện quan hệ tự động" })).not.toBeInTheDocument();
     fireEvent.click(document.querySelector('[data-relation="items.order_id>orders.id"]')!);
-    const pane = screen.getByRole("complementary", { name: "Thuộc tính" });
-    expect(within(pane).queryByRole("button", { name: "Xóa" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Thuộc tính" })).not.toBeInTheDocument();
+    fireEvent.doubleClick(document.querySelector('[data-relation="items.order_id>orders.id"]')!);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.pointerDown(row("orders", "status"), { clientX: 1, clientY: 1, pointerId: 1, button: 0 });
     fireEvent.pointerUp(row("customers", "name"), { clientX: 2, clientY: 2, pointerId: 1 });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -309,7 +297,8 @@ describe("ModelScreen", () => {
     expect(within(rows[1]).getByText("nhiều–một", { exact: false })).toBeInTheDocument();
     expect(within(rows[2]).getByText("*:1")).toBeInTheDocument();
     fireEvent.click(rows[2]);
-    expect(within(screen.getByRole("complementary", { name: "Thuộc tính" })).getByText("Nhiều–một (n:1)")).toBeInTheDocument();
+    expect(rows[2]).toHaveClass("selected");
+    expect(screen.queryByRole("complementary", { name: "Thuộc tính" })).not.toBeInTheDocument();
   });
 
   it("shows the empty state of the list tab", async () => {

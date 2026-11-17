@@ -29,7 +29,7 @@ export function ChartToolbar({ columns, rows, encoding, onEncoding, customizing,
     return () => { document.removeEventListener("keydown", key); document.removeEventListener("mousedown", outside); };
   }, [menuOpen]);
   const CurrentIcon = CHART_TYPES[encoding.chartKind].icon;
-  const addLabel = added ? "Đã có trên Page View" : "Thêm vào Page View";
+  const addLabel = added ? "Đã có trên Tổng quan" : "Thêm vào Tổng quan";
   return <div className="chart-toolbar" role="toolbar" aria-label="Công cụ biểu đồ">
     <div className="toolbar-left">
       <div className="chart-type-control" ref={root}>
@@ -52,7 +52,7 @@ export function ChartToolbar({ columns, rows, encoding, onEncoding, customizing,
     </div>
     <div className="toolbar-right">
       <button className={sqlOpen ? "icon-button active" : "icon-button"} type="button" aria-label="SQL" title="SQL" aria-expanded={sqlOpen} onClick={onToggleSql}><Code2 size={16} strokeWidth={1.75} /></button>
-      <button className="icon-button" type="button" aria-label={addLabel} title={added ? addLabel : pageReady ? addLabel : "Đang tải Page View…"} disabled={added || !pageReady} onClick={onAdd}>{added ? <Check size={16} strokeWidth={1.75} /> : <SquarePlus size={16} strokeWidth={1.75} />}</button>
+      <button className="icon-button" type="button" aria-label={addLabel} title={added ? addLabel : pageReady ? addLabel : "Đang tải Tổng quan…"} disabled={added || !pageReady} onClick={onAdd}>{added ? <Check size={16} strokeWidth={1.75} /> : <SquarePlus size={16} strokeWidth={1.75} />}</button>
       {onPng && <button className="icon-button" type="button" aria-label="Tải PNG" title="Tải PNG" onClick={onPng}><ImageDown size={16} strokeWidth={1.75} /></button>}
       <button className="icon-button" type="button" aria-label="Tải CSV" title="Tải CSV" onClick={onCsv}><Download size={16} strokeWidth={1.75} /></button>
     </div>

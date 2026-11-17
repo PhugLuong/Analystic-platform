@@ -47,7 +47,7 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
   const pending = useRef<{ base: PageView; next: PageView } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const chartReady = useCallback(() => undefined, []);
-  const shownPage = page ?? (loadError ? { title: "Page View", subtitle: "", items: [], updated_at: null } : null);
+  const shownPage = page ?? (loadError ? { title: "Trang tổng quan", subtitle: "", items: [], updated_at: null } : null);
   const visible = useMemo(() => (page?.items ?? []).filter((card) => !card.hidden), [page?.items]);
 
   const save = useCallback(async (next: PageView, prior: PageView, record = true) => {
@@ -60,7 +60,7 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
       return true;
     } catch (reason) {
       dispatch(pageLoaded(prior));
-      setError(reason instanceof ApiError ? reason.detail : reason instanceof Error ? reason.message : "Không thể lưu Page View");
+      setError(reason instanceof ApiError ? reason.detail : reason instanceof Error ? reason.message : "Không thể lưu trang tổng quan");
       return false;
     }
   }, [dispatch, wid]);
@@ -116,7 +116,7 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", escape); };
   }, [editing, menu, onExitPresenting, presenting, reportOpen]);
 
-  if (!shownPage) return <main className="page-screen loading-page"><Loader2 className="spin" size={16} strokeWidth={1.75} aria-hidden />Đang tải Page View…</main>;
+  if (!shownPage) return <main className="page-screen loading-page"><Loader2 className="spin" size={16} strokeWidth={1.75} aria-hidden />Đang tải Tổng quan…</main>;
 
   const chooseTab = (value: Tab) => {
     setTab(value);
@@ -167,10 +167,10 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
   const commitLayout = (placed: Placed[]) => scheduleSave({ ...shownPage, items: applyLayouts(shownPage.items, placed) });
   const showLayout = presenting || tab === "layout";
   const title = editing === "title"
-    ? <input autoFocus aria-label="Tiêu đề Page View" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => headingKey(event, "title")} onBlur={() => finishHeading("title")} />
+    ? <input autoFocus aria-label="Tiêu đề trang tổng quan" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => headingKey(event, "title")} onBlur={() => finishHeading("title")} />
     : <h1 onClick={() => begin("title", shownPage.title)}>{shownPage.title}</h1>;
   const subtitle = editing === "subtitle"
-    ? <textarea autoFocus aria-label="Mô tả Page View" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setEditing(""); }} onBlur={() => finishHeading("subtitle")} />
+    ? <textarea autoFocus aria-label="Mô tả trang tổng quan" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setEditing(""); }} onBlur={() => finishHeading("subtitle")} />
     : <p onClick={() => begin("subtitle", shownPage.subtitle)}>{shownPage.subtitle || "Thêm mô tả"}</p>;
 
   return <main className={presenting ? "page-screen presenting" : "page-screen"}>
@@ -191,7 +191,7 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
         </div>}
       </header>
       {!presenting && <div className="page-tabs-row">
-        <div className="page-tabs" role="tablist" aria-label="Chế độ xem Page View">
+        <div className="page-tabs" role="tablist" aria-label="Chế độ xem trang tổng quan">
           <button type="button" role="tab" aria-selected={tab === "notebook"} className={tab === "notebook" ? "active" : ""} onClick={() => chooseTab("notebook")}><NotebookText size={16} strokeWidth={1.75} aria-hidden />Sổ tay</button>
           <button type="button" role="tab" aria-selected={tab === "layout"} className={tab === "layout" ? "active" : ""} onClick={() => chooseTab("layout")}><LayoutDashboard size={16} strokeWidth={1.75} aria-hidden />Bố cục</button>
         </div>

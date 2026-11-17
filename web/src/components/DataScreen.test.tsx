@@ -28,13 +28,13 @@ const result = (overrides: Partial<ResultRecord> = {}): ResultRecord => ({
   plan: null, warnings: [], timings_ms: {}, usage: {}, ...overrides,
 });
 
-function setup(origin: "upload" | "sample" = "upload") {
+function setup(origin: "upload" | "sample" = "upload", onSchemaReload = vi.fn()) {
   const store = makeStore();
   store.dispatch(workspaceChanged({ id: "ws_x", name: "Shop", origin }));
   store.dispatch(bootstrapped({ health: { status: "ok", dataset: "Shop", tables: 2, fake_llm: false }, schema, models: [] }));
   const onSource = vi.fn(); const onResult = vi.fn();
-  const view = render(<Provider store={store}><DataScreen wid="ws_x" workspaceSchema={schema} onSchemaReload={vi.fn()} onSource={onSource} onResult={onResult} /></Provider>);
-  return { store, onSource, onResult, ...view };
+  const view = render(<Provider store={store}><DataScreen wid="ws_x" workspaceSchema={schema} onSchemaReload={onSchemaReload} onSource={onSource} onResult={onResult} /></Provider>);
+  return { store, onSource, onResult, onSchemaReload, ...view };
 }
 
 describe("DataScreen", () => {
@@ -128,13 +128,53 @@ describe("DataScreen", () => {
     expect(screen.queryByRole("complementary", { name: "Dữ liệu" })).not.toBeInTheDocument();
   });
 
-  it("offers adding data only for uploaded workspaces", () => {
-    const upload = setup("upload");
-    expect(screen.getByRole("link", { name: "Thêm dữ liệu" })).toHaveAttribute("href", "#/w/ws_x/add");
-    upload.unmount();
-    setup("sample");
+  it("offers an add-table button on the Data tab and the pane head, without the old footer link (T49)", () => {
+    const { unmount } = setup("upload");
+    expect(screen.getAllByRole("button", { name: "Thêm bảng" })).toHaveLength(2);
     expect(screen.queryByRole("link", { name: "Thêm dữ liệu" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
+    expect(screen.queryByRole("button", { name: "Thêm bảng" })).not.toBeInTheDocument();
+    unmount();
+    setup("sample");
+    expect(screen.getAllByRole("button", { name: "Thêm bảng" })).toHaveLength(2);
     expect(screen.queryByRole("button", { name: /Tùy chọn bảng/ })).not.toBeInTheDocument();
+  });
+
+  it("opens the loader dialog for an upload workspace, closes it with Esc or Hủy", () => {
+    setup("upload");
+    fireEvent.click(screen.getAllByRole("button", { name: "Thêm bảng" })[0]);
+    const dialog = screen.getByRole("dialog", { name: "Thêm bảng" });
+    expect(within(dialog).getByLabelText("Chọn file")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Thêm bảng" })[1]);
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Thêm bảng" })).getByRole("button", { name: "Hủy" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("reloads the schema and selects the new table after a successful add", async () => {
+    const { store, onSchemaReload, onSource } = setup("upload");
+    fireEvent.click(screen.getAllByRole("button", { name: "Thêm bảng" })[0]);
+    const dialog = screen.getByRole("dialog", { name: "Thêm bảng" });
+    vi.mocked(globalThis.fetch).mockResolvedValue(new Response(JSON.stringify({ tables: [{ name: "orders" }, { name: "items" }, { name: "payments" }] }), { status: 201, headers: { "Content-Type": "application/json" } }));
+    fireEvent.change(within(dialog).getByLabelText("Chọn file"), { target: { files: [new File(["a,b\n1,2"], "payments.csv")] } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Thêm bảng" }));
+    await waitFor(() => expect(onSchemaReload).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(store.getState().app.view).toEqual({ kind: "source", table: "payments" });
+    expect(onSource).toHaveBeenCalledWith("payments");
+    expect(window.location.hash).not.toMatch(/model|catalog/);
+  });
+
+  it("explains that a sample workspace is read-only and links to the new-workspace page", () => {
+    setup("sample");
+    fireEvent.click(screen.getAllByRole("button", { name: "Thêm bảng" })[0]);
+    const dialog = screen.getByRole("dialog", { name: "Thêm bảng" });
+    expect(within(dialog).getByText("Workspace mẫu chỉ đọc nên không thêm bảng được. Hãy tạo workspace mới từ dữ liệu của bạn.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Tạo workspace mới" })).toHaveAttribute("href", "#/new");
+    expect(within(dialog).queryByLabelText("Chọn file")).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Đóng" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("opens one tab per viewed result, switches between them and closes the active tab (T25l)", async () => {
@@ -216,7 +256,7 @@ describe("DataScreen", () => {
       columns: [{ name: "nhom", duckdb_type: "VARCHAR", kind: "str" }, { name: "gia_tri", duckdb_type: "DOUBLE", kind: "num" }], rows: [["A", 1], ["B", 2]], row_count: 2,
     })] }));
     store.dispatch(viewResult("kq_1"));
-    for (const name of ["SQL", "Thêm vào Page View", "Tải PNG", "Tải CSV"]) {
+    for (const name of ["SQL", "Thêm vào Tổng quan", "Tải PNG", "Tải CSV"]) {
       const button = await screen.findByRole("button", { name });
       expect(button).toHaveAttribute("title");
     }
@@ -382,10 +422,10 @@ describe("DataScreen", () => {
     store.dispatch(sessionLoaded({ sid: "s1", results: [result()] }));
     store.dispatch(pageLoaded({ title: "Trang", subtitle: "", updated_at: null, items: [{ id: "old", kind: "note", width: 6, text: "Cũ", missing: false, result: null }] }));
     fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Thêm vào Page View" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Thêm vào Tổng quan" }));
     await waitFor(() => expect(vi.mocked(api.savePage).mock.calls.at(-1)?.[1].items.map((item) => item.id)[0]).toBe("old"));
     expect(vi.mocked(api.savePage).mock.calls.at(-1)?.[1].items.at(-1)).toMatchObject({ result_id: "kq_1", session_id: "s1" });
-    expect(await screen.findByRole("button", { name: "Đã có trên Page View" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Đã có trên Tổng quan" })).toBeDisabled();
   });
 
   it("disables Page View actions until the page has loaded without saving", async () => {
@@ -394,9 +434,9 @@ describe("DataScreen", () => {
     store.dispatch(sessionLoaded({ sid: "s1", results: [result()] }));
     fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
 
-    const add = await screen.findByRole("button", { name: "Thêm vào Page View" });
+    const add = await screen.findByRole("button", { name: "Thêm vào Tổng quan" });
     expect(add).toBeDisabled();
-    expect(add).toHaveAttribute("title", "Đang tải Page View…");
+    expect(add).toHaveAttribute("title", "Đang tải Tổng quan…");
     fireEvent.click(add);
     expect(savePage).not.toHaveBeenCalled();
   });
@@ -408,7 +448,7 @@ describe("DataScreen", () => {
     store.dispatch(sessionLoaded({ sid: "s1", results: [result()] }));
     store.dispatch(pageLoaded(prior));
     fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Thêm vào Page View" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Thêm vào Tổng quan" }));
 
     expect(await screen.findByText("Thẻ không hợp lệ")).toBeInTheDocument();
     expect(store.getState().app.page).toEqual(prior);
@@ -433,7 +473,7 @@ describe("DataScreen", () => {
     const { store } = setup();
     store.dispatch(sessionLoaded({ sid: "s1", results: [result({ status: "error", rows: [], error: "Hỏng" })] }));
     fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
-    expect(screen.queryByRole("button", { name: "Thêm vào Page View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm vào Tổng quan" })).not.toBeInTheDocument();
   });
 
   it("shows a data description document without chart or Page View actions (T21b)", async () => {
@@ -442,7 +482,7 @@ describe("DataScreen", () => {
     store.dispatch(sessionLoaded({ sid: "s1", results: [result({ sql: null, question_type: "describe", document })] }));
     fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
     expect(await screen.findByText("Dữ liệu gồm 1 bảng.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Thêm vào Page View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm vào Tổng quan" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tùy chỉnh biểu đồ" })).not.toBeInTheDocument();
   });
 });

@@ -1000,7 +1000,7 @@ def create_app(
 
     def page_view(wid: str) -> dict[str, object]:
         """`wid` is the page key: the workspace id, plus "@<user id>" once login is on."""
-        saved = store.get_page(wid) or {"title": "Page View", "subtitle": "", "items": [], "updated_at": None}
+        saved = store.get_page(wid) or {"title": "Trang tổng quan", "subtitle": "", "items": [], "updated_at": None}
         items = []
         for card in saved["items"]:  # type: ignore[union-attr]
             entry = dict(card)

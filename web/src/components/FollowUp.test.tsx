@@ -90,41 +90,10 @@ it("sends the selected successful result as parent until the follow-up chip is r
   expect(onAsk).toHaveBeenLastCalledWith("Câu hỏi mới", undefined);
 });
 
-describe("Assistant knowledge chips", () => {
-  const withRefs = { ...result, knowledge_refs: [{ id: "retail/revenue", title: "Quy ước sản phẩm" }] };
-
-  it("opens a popover for a clickable chip, loads the item and closes on Esc", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ id: "retail/revenue", title: "Doanh thu", body: "Tính đơn đã giao", tags: [], pack: "retail", references: [{ title: "Nguồn", url: "https://example.org", accessed: "" }] }), { status: 200 }));
-    renderAssistant(assistantStore([withRefs]));
-    fireEvent.click(screen.getByRole("button", { name: "Xem tri thức: Quy ước sản phẩm" }));
-    expect(await screen.findByText("Tính đơn đã giao")).toBeInTheDocument();
-    expect(String(fetchMock.mock.calls[0][0])).toBe("/api/knowledge/retail/revenue");
-    expect(screen.getByText("Tri thức chung")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Nguồn" })).toHaveAttribute("rel", "noreferrer");
-    fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByText("Tính đơn đã giao")).not.toBeInTheDocument());
-  });
-
-  it("shows an error in the popover and closes with the X button", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ detail: "x" }), { status: 404 }));
-    renderAssistant(assistantStore([withRefs]));
-    fireEvent.click(screen.getByRole("button", { name: "Xem tri thức: Quy ước sản phẩm" }));
-    expect(await screen.findByText("Không tải được mục tri thức.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
-    expect(screen.queryByText("Không tải được mục tri thức.")).not.toBeInTheDocument();
-  });
-
-  it("keeps legacy chips without knowledge_refs as plain text", () => {
-    renderAssistant();
-    expect(screen.getByText("Quy ước sản phẩm")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Xem tri thức/ })).not.toBeInTheDocument();
-  });
-});
-
 describe("Assistant conversation", () => {
   const child = { ...result, id: "kq_2", parent_id: "kq_1", question: "Chỉ lấy ba dòng", knowledge_used: ["Giới hạn kết quả"] };
 
-  it("renders result messages in order with collapsed steps and knowledge/table chips", () => {
+  it("renders result messages in order with collapsed steps and no context chips", () => {
     const store = assistantStore([result, child]);
     const view = renderAssistant(store);
     const messages = [...document.querySelectorAll(".chat-message")];
@@ -135,8 +104,8 @@ describe("Assistant conversation", () => {
     fireEvent.click(toggles[0]);
     expect(toggles[0]).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Ngữ cảnh lược đồ")).toBeInTheDocument();
-    expect(screen.getByText("Quy ước sản phẩm")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Xem bảng products" })).toHaveLength(2);
+    expect(screen.queryByText("Ngữ cảnh đã dùng")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Xem bảng products" })).not.toBeInTheDocument();
     expect(view.store.getState().app.session.results).toHaveLength(2);
   });
 
@@ -154,7 +123,6 @@ describe("Assistant conversation", () => {
 
     fireEvent.click(screen.getAllByTestId("question-bubble")[1]);
     expect(onOpen).toHaveBeenCalledWith("kq_2");
-    expect(screen.getAllByText("Ngữ cảnh đã dùng")).toHaveLength(2);
   });
 
   it("shows live steps expanded, inserts a table mention, and selects a model", () => {
@@ -203,7 +171,7 @@ describe("Assistant conversation", () => {
   it("hides Add to Page View for describe records", () => {
     const described = { ...result, id: "kq_d", question_type: "describe" as const, document: { summary: [], issues: [], relations: [], conventions: [], tables: [] } };
     renderAssistant(assistantStore([described]));
-    expect(screen.queryByRole("button", { name: "Thêm vào Page View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm vào Tổng quan" })).not.toBeInTheDocument();
   });
 
   it("keeps the App free of the old model row", () => {
@@ -216,9 +184,9 @@ describe("Assistant conversation", () => {
     const store = assistantStore([result, failed]);
     store.dispatch(pageLoaded({ title: "Trang", subtitle: "", updated_at: null, items: [{ id: "old", kind: "note", width: 6, text: "Cũ", missing: false, result: null }] }));
     renderAssistant(store);
-    expect(screen.getAllByRole("button", { name: "Thêm vào Page View" })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Thêm vào Page View" }));
+    expect(screen.getAllByRole("button", { name: "Thêm vào Tổng quan" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Thêm vào Tổng quan" }));
     await waitFor(() => expect(vi.mocked(api.savePage).mock.calls.at(-1)?.[1].items.at(-1)).toMatchObject({ result_id: "kq_1", session_id: "sid" }));
-    expect(await screen.findByRole("button", { name: "Đã có trên Page View" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Đã có trên Tổng quan" })).toBeDisabled();
   });
 });

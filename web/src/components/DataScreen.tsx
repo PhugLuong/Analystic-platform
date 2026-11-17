@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "vega";
-import { FileText, Loader2, MessageSquare, NotebookText, RotateCcw, Table2, X } from "lucide-react";
+import { FileText, Loader2, MessageSquare, NotebookText, Plus, RotateCcw, Table2, X } from "lucide-react";
 
 import type { AskFn, ResultRecord, WorkspaceSchema } from "../api/types";
 import { api } from "../api/client";
@@ -14,6 +14,7 @@ import { encodingChanged, tabClosed, tabOpened, viewResult, viewSource } from ".
 import { useAddToPage } from "../page/useAddToPage";
 import { Card } from "./Card";
 import { ChartToolbar } from "./ChartToolbar";
+import { DataLoader } from "./DataLoader";
 import { DataPane } from "./DataPane";
 import { ResultBody } from "./ResultParts";
 import { ReportView } from "./ReportView";
@@ -60,6 +61,20 @@ export function DataScreen({ wid, workspaceSchema, onSchemaReload, onSource, onR
   const selectedName = view.kind === "source" ? view.table : workspaceSchema.tables[0]?.name;
   const selectedTable = workspaceSchema.tables.find((table) => table.name === selectedName) ?? workspaceSchema.tables[0];
   const [columnFocus, setColumnFocus] = useState<ColumnFocus | undefined>();
+  const [addOpen, setAddOpen] = useState(false);
+  const uploadOrigin = workspace?.origin === "upload";
+  useEffect(() => {
+    if (!addOpen) return;
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setAddOpen(false); };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [addOpen]);
+  const tablesAdded = (names: string[]) => {
+    const existing = new Set(workspaceSchema.tables.map((table) => table.name));
+    const fresh = names.find((name) => !existing.has(name));
+    setAddOpen(false); onSchemaReload();
+    if (fresh) selectTable(fresh);
+  };
   const selectTable = (name: string) => { dispatch(viewSource(name)); onSource(name); };
   const selectColumn = (table: string, column: string) => {
     if (table !== selectedTable?.name) selectTable(table);
@@ -81,6 +96,7 @@ export function DataScreen({ wid, workspaceSchema, onSchemaReload, onSource, onR
         <button type="button" role="tab" aria-selected={tab === "data"} className={tab === "data" ? "active" : ""} onClick={() => setTabState((value) => ({ ...value, tab: "data" }))}><Table2 size={16} strokeWidth={1.75} />Dữ liệu</button>
         <button type="button" role="tab" aria-selected={tab === "analysis"} className={tab === "analysis" ? "active" : ""} onClick={() => setTabState((value) => ({ ...value, tab: "analysis" }))}><NotebookText size={16} strokeWidth={1.75} />Phân tích</button>
       </div>
+      {tab === "data" && <button type="button" className="primary toolbar-add" onClick={() => setAddOpen(true)}><Plus size={16} strokeWidth={1.75} aria-hidden />Thêm bảng</button>}
     </div>
     <div className={tab === "data" ? "data-layout with-pane" : "data-layout"}>
       <main className={tab === "analysis" ? "data-content analysis-content" : "data-content data-view-content"}>
@@ -100,9 +116,19 @@ export function DataScreen({ wid, workspaceSchema, onSchemaReload, onSource, onR
           {!visibleRecord && ask.status !== "running" && <div className="analysis-empty"><NotebookText size={32} strokeWidth={1.75} aria-hidden /><p>Chưa có câu hỏi nào. Đặt câu hỏi ở khung trợ lý bên phải.</p></div>}
         </div>}
       </main>
-      {tab === "data" && <DataPane wid={wid} tables={workspaceSchema.tables} selected={selectedTable?.name} upload={workspace?.origin === "upload"}
+      {tab === "data" && <DataPane wid={wid} tables={workspaceSchema.tables} selected={selectedTable?.name} upload={uploadOrigin} onAddTable={() => setAddOpen(true)}
         onSelectTable={selectTable} onSelectColumn={selectColumn} onSchemaReload={onSchemaReload} />}
     </div>
+    {addOpen && (uploadOrigin
+      ? <div className="dialog-backdrop"><section className="create-dialog add-table-dialog" role="dialog" aria-modal="true" aria-labelledby="add-table-title">
+        <header><h2 id="add-table-title">Thêm bảng</h2><button type="button" className="icon-button" aria-label="Đóng" title="Đóng" onClick={() => setAddOpen(false)}><X size={16} strokeWidth={1.75} /></button></header>
+        <DataLoader wid={wid} embedded onCancel={() => setAddOpen(false)} onDone={tablesAdded} />
+      </section></div>
+      : <div className="dialog-backdrop"><section className="create-dialog readonly-dialog" role="dialog" aria-modal="true" aria-labelledby="add-table-title">
+        <header><h2 id="add-table-title">Thêm bảng</h2></header>
+        <p>Workspace mẫu chỉ đọc nên không thêm bảng được. Hãy tạo workspace mới từ dữ liệu của bạn.</p>
+        <div className="loader-actions"><button type="button" onClick={() => setAddOpen(false)}>Đóng</button><a className="primary button-link" href="#/new">Tạo workspace mới</a></div>
+      </section></div>)}
   </div>;
 }
 

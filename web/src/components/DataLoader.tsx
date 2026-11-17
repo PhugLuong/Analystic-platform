@@ -15,7 +15,7 @@ function validate(files: File[]): string {
   return large ? `File "${large.name}" vượt quá 50 MB` : "";
 }
 
-export function DataLoader({ wid, models = [], selectedModel = "", embedded = false, onCancel }: { wid?: string; models?: ModelInfo[]; selectedModel?: string; embedded?: boolean; onCancel?: () => void }) {
+export function DataLoader({ wid, models = [], selectedModel = "", embedded = false, onCancel, onDone }: { wid?: string; models?: ModelInfo[]; selectedModel?: string; embedded?: boolean; onCancel?: () => void; onDone?: (tables: string[]) => void }) {
   const [name, setName] = useState(""); const [files, setFiles] = useState<File[]>([]);
   const [tab, setTab] = useState<"files" | "paste">("files"); const [paste, setPaste] = useState("");
   const [tableName, setTableName] = useState("du_lieu_dan"); const [serverError, setServerError] = useState("");
@@ -43,6 +43,7 @@ export function DataLoader({ wid, models = [], selectedModel = "", embedded = fa
       const response = await apiFetch(wid ? `/api/workspaces/${encodeURIComponent(wid)}/tables` : "/api/workspaces", { method: "POST", body, signal: controller.current.signal });
       if (!response.ok) { const payload = await response.json() as { detail?: string }; throw new ApiError(response.status, payload.detail ?? "Không thể nạp dữ liệu"); }
       const payload = await response.json() as { id?: string; tables?: unknown[] };
+      if (wid && onDone) { onDone(payload.tables?.map((table) => typeof table === "string" ? table : (table as { name?: string }).name ?? "").filter(Boolean) ?? []); return; }
       const destination = wid ?? payload.id;
       const infer = !wid && useAi && Boolean(payload.id);
       if (infer) { setInferring(true); try { await api.inferWorkspace(destination!, selectedModel || undefined); } catch { /* the notes tab shows the retry option */ } }
