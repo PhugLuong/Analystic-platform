@@ -257,7 +257,7 @@ class SessionStore:
             created_at = str(stored.get("created_at") or timestamp)
             parent_id = stored.get("parent_id")
             title = str(session["title"])
-            if count == 0 and title == "Phiên mới":
+            if title == "Phiên mới" and stored.get("origin") != "manual" and not self._has_asked(session_id):
                 title = _automatic_title(stored.get("question"))
             self._connection.execute(
                 """
@@ -321,6 +321,11 @@ class SessionStore:
                 "DELETE FROM results WHERE session_id = ? AND id = ?", (session_id, result_id)
             )
             return cursor.rowcount > 0
+
+    def _has_asked(self, session_id: str) -> bool:
+        """True when the session already holds a result that is not a hand-built chart (T50d)."""
+        rows = self._connection.execute("SELECT record FROM results WHERE session_id = ?", (session_id,)).fetchall()
+        return any(json.loads(row["record"]).get("origin") != "manual" for row in rows)
 
     def _session_row(self, session_id: str) -> sqlite3.Row:
         row = self._connection.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()

@@ -296,6 +296,7 @@ class ChartField(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=200)
     aggregate: Literal["none", "sum", "mean", "count", "min", "max"] = "none"
+    time_unit: Literal["none", "day", "month", "quarter", "year"] = "none"
 
 
 class ChartDataRequest(BaseModel):

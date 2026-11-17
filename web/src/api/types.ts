@@ -269,7 +269,8 @@ export interface UserUpdateBody { role?: UserRole; password?: string; status?: "
 export interface RegisterResult { username: string; status: UserStatus }
 export interface ResetRequestResult { message: string }
 
-export interface ChartDataField { name: string; aggregate: "none" | "sum" | "mean" | "count" | "min" | "max" }
+export type TimeUnit = "none" | "day" | "month" | "quarter" | "year";
+export interface ChartDataField { name: string; aggregate: "none" | "sum" | "mean" | "count" | "min" | "max"; time_unit?: TimeUnit }
 export interface ChartDataRequest { table: string; fields: ChartDataField[] }
 export interface ChartDataResponse {
   columns: Column[];

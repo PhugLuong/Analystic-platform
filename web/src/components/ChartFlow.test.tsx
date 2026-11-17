@@ -8,6 +8,7 @@ import { ApiError, api } from "../api/client";
 import { makeStore } from "../store";
 import { bootstrapped, pageLoaded, sessionLoaded, viewResult, workspaceChanged } from "../store/appSlice";
 import { DataScreen } from "./DataScreen";
+import { displayEncoding, fieldsOf, titleOf } from "./ChartBuilder";
 
 vi.mock("vega-embed", () => ({ default: vi.fn(async () => ({ view: { toImageURL: vi.fn(async () => "data:image/png;base64,x"), finalize: vi.fn(), width: vi.fn(() => 300) } })) }));
 
@@ -43,6 +44,35 @@ async function openBar() {
   fireEvent.click(await screen.findByRole("button", { name: "Cột đứng" }));
   await waitFor(() => expect(within(screen.getByRole("group", { name: "Kênh y" })).getByText("gia")).toBeInTheDocument());
 }
+
+describe("fieldsOf and titleOf (T50d)", () => {
+  const cols = [
+    { name: "ngay", duckdb_type: "TIMESTAMP", kind: "time" as const },
+    { name: "gia", duckdb_type: "DOUBLE", kind: "num" as const },
+  ];
+  const bar = { chartKind: "barV" as const, ordered: false, channels: { x: { field: "ngay", aggregate: "none" as const }, y: { field: "gia", aggregate: "sum" as const } } };
+
+  it("sends time_unit (month by default, the chosen unit otherwise) only for a time dimension", () => {
+    expect(fieldsOf(bar, cols)).toEqual([{ name: "ngay", aggregate: "none", time_unit: "month" }, { name: "gia", aggregate: "sum" }]);
+    expect(fieldsOf(bar, cols, { x: "quarter" })[0]).toEqual({ name: "ngay", aggregate: "none", time_unit: "quarter" });
+    expect(fieldsOf({ ...bar, chartKind: "table" }, cols)).toEqual([{ name: "ngay", aggregate: "none" }, { name: "gia", aggregate: "none" }]);
+  });
+
+  it("sends the row count as * with count, whatever aggregate the channel holds", () => {
+    const count = { chartKind: "barV" as const, ordered: false, channels: { x: bar.channels.x, y: { field: "so_dong", aggregate: "none" as const } } };
+    expect(fieldsOf(count, cols)[1]).toEqual({ name: "*", aggregate: "count" });
+    const shown = displayEncoding(count, fieldsOf(count, cols), { ...grouped, columns: [grouped.columns[0], { name: "so_dong", duckdb_type: "BIGINT", kind: "num" }] }, cols);
+    expect(shown.channels.y).toEqual({ field: "so_dong", aggregate: "none" });
+  });
+
+  it("names the unit in the title", () => {
+    const shown = { ...bar, channels: { x: { field: "ngay", aggregate: "none" as const }, y: { field: "tong_gia", aggregate: "none" as const } } };
+    const response = { ...grouped, columns: [{ name: "ngay", duckdb_type: "DATE", kind: "time" as const }, grouped.columns[1]] };
+    expect(titleOf(shown, response, "orders", { x: "month" })).toBe("Cột đứng: tong_gia theo ngay (tháng)");
+    expect(titleOf(shown, response, "orders", { x: "year" })).toBe("Cột đứng: tong_gia theo ngay (năm)");
+    expect(titleOf(shown, response, "orders")).toBe("Cột đứng: tong_gia theo ngay");
+  });
+});
 
 describe("manual chart flow (T50c)", () => {
   beforeEach(() => {

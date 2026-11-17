@@ -133,10 +133,11 @@ export function Assistant({ wid, screen, onAsk, onStop, onRetry, onResult, onOpe
   const scrollArea = useRef<HTMLDivElement>(null);
   const parent = viewed?.status === "ok" && viewed.sql && viewed.question_type !== "report" && !viewed.document && dismissedParent !== viewed.id ? viewed : undefined;
   const running = ask.status === "running";
-  const empty = session.results.length === 0 && !running;
   const attachedReportResults = new Set(session.results.flatMap((record) => record.question_type === "report" ? (record.report_steps ?? []).map((step) => step.result_id) : []));
   // A hand-built chart (T50c) has no LLM question: it lives in its result tab, not in the chat.
   const visibleResults = session.results.filter((record) => record.origin !== "manual" && (record.origin !== "report" || !attachedReportResults.has(record.id)));
+  // The greeting and starter questions show while no result is in the chat (T50d): a saved manual chart does not count.
+  const empty = visibleResults.length === 0 && !running;
 
   useEffect(() => {
     if (!empty || !workspace || requestedStarterWorkspaces.current.has(workspace.id)) return;

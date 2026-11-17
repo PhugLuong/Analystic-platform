@@ -2,9 +2,10 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { describe, expect, it, vi } from "vitest";
 
+import { api } from "../api/client";
 import type { ResultRecord } from "../api/types";
 import { makeStore } from "../store";
-import { resultLoaded, sessionLoaded, viewResult } from "../store/appSlice";
+import { resultLoaded, sessionLoaded, viewResult, workspaceChanged } from "../store/appSlice";
 import { Assistant } from "./Assistant";
 
 const base = (id: string, question: string): ResultRecord => ({
@@ -46,6 +47,17 @@ describe("Assistant report timeline", () => {
     render(<Provider store={store}><Assistant onAsk={vi.fn()} onStop={vi.fn()} onRetry={vi.fn()} onResult={vi.fn()} onOpen={vi.fn()} /></Provider>);
     expect(screen.queryByText("Cột đứng: tong_gia theo danh_muc")).not.toBeInTheDocument();
     expect(screen.getByText("Số đơn theo tháng")).toBeInTheDocument();
+  });
+
+  it("still greets and offers starter questions when the only result is a manual chart (T50d)", async () => {
+    vi.spyOn(api, "starters").mockResolvedValue({ questions: ["Có bao nhiêu đơn?"] } as Awaited<ReturnType<typeof api.starters>>);
+    const manual = { ...base("kq_5", "Cột đứng: tong_gia theo danh_muc"), origin: "manual" as const };
+    const store = makeStore();
+    store.dispatch(workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
+    store.dispatch(sessionLoaded({ sid: "s1", results: [manual] }));
+    render(<Provider store={store}><Assistant onAsk={vi.fn()} onStop={vi.fn()} onRetry={vi.fn()} onResult={vi.fn()} onOpen={vi.fn()} /></Provider>);
+    expect(screen.getByText("Hỏi bất cứ điều gì về dữ liệu của bạn.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Có bao nhiêu đơn?" })).toBeInTheDocument();
   });
 });
 

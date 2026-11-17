@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 
 import { ApiError, api } from "../api/client";
-import type { ChartDataField, ChartDataResponse, Column, TableSchema } from "../api/types";
+import type { ChartDataField, ChartDataResponse, Column, TableSchema, TimeUnit } from "../api/types";
 import { buildSpec } from "../chart/buildSpec";
-import { CHART_TYPES, switchKind, type Aggregate, type Channel, type ChartEncoding, type ChartKind } from "../chart/chartTypes";
+import { DEFAULT_TIME_UNIT, ROW_COUNT, isRowCount, pickDefaults } from "../chart/manualDefaults";
+import { CHART_TYPES, type Aggregate, type Channel, type ChannelField, type ChartEncoding, type ChartKind } from "../chart/chartTypes";
 import { displayValue, formatNumber } from "../format";
 import { ChartView } from "./ChartView";
 import { DataTable } from "./ResultParts";
@@ -28,12 +29,30 @@ export function isReady(encoding: ChartEncoding): boolean {
   return (Object.keys(CHART_TYPES[encoding.chartKind].required) as Channel[]).every((channel) => Boolean(encoding.channels[channel]));
 }
 
-/** Fields sent to the backend: the distinct (column, aggregate) pairs of the channels; a table chart shows the first columns raw. */
-export function fieldsOf(encoding: ChartEncoding, columns: Column[]): ChartDataField[] {
+type TimeUnits = Partial<Record<Channel, TimeUnit>>;
+const UNIT_LABELS: Record<Exclude<TimeUnit, "none">, string> = { day: "ngày", month: "tháng", quarter: "quý", year: "năm" };
+
+/** The unit a channel is cut by: only a time column that is not aggregated, month unless the user chose another. */
+function unitOf(channel: Channel, value: ChannelField, columns: Column[], timeUnits: TimeUnits): TimeUnit {
+  const column = columns.find((item) => item.name === value.field);
+  return column?.kind === "time" && value.aggregate === "none" ? timeUnits[channel] ?? DEFAULT_TIME_UNIT : "none";
+}
+
+function fieldOf(channel: Channel, value: ChannelField, columns: Column[], timeUnits: TimeUnits): ChartDataField {
+  if (isRowCount(value.field, columns)) return { name: "*", aggregate: "count" };
+  const unit = unitOf(channel, value, columns, timeUnits);
+  return unit === "none" ? { name: value.field, aggregate: value.aggregate } : { name: value.field, aggregate: value.aggregate, time_unit: unit };
+}
+
+const same = (first: ChartDataField, second: ChartDataField) => first.name === second.name && first.aggregate === second.aggregate && (first.time_unit ?? "none") === (second.time_unit ?? "none");
+
+/** Fields sent to the backend: the distinct (column, aggregate, time unit) triples of the channels; a table chart shows the first columns raw. */
+export function fieldsOf(encoding: ChartEncoding, columns: Column[], timeUnits: TimeUnits = {}): ChartDataField[] {
   if (encoding.chartKind === "table") return columns.slice(0, MAX_FIELDS).map((column) => ({ name: column.name, aggregate: "none" }));
   const fields: ChartDataField[] = [];
-  for (const [, value] of assigned(encoding)) {
-    if (!fields.some((field) => field.name === value.field && field.aggregate === value.aggregate)) fields.push({ name: value.field, aggregate: value.aggregate });
+  for (const [channel, value] of assigned(encoding)) {
+    const field = fieldOf(channel, value, columns, timeUnits);
+    if (!fields.some((item) => same(item, field))) fields.push(field);
   }
   return fields;
 }
@@ -43,7 +62,7 @@ function outputOf(fields: ChartDataField[]): Array<ChartDataField & { alias: str
   const output = fields.filter((field) => field.aggregate === "none").map((field) => ({ ...field, alias: field.name }));
   for (const field of fields) {
     if (field.aggregate === "none") continue;
-    let alias = `${PREFIX[field.aggregate]}${field.name}`;
+    let alias = field.name === "*" ? ROW_COUNT : `${PREFIX[field.aggregate]}${field.name}`;
     while (output.some((item) => item.alias === alias)) alias += "_";
     output.push({ ...field, alias });
   }
@@ -51,24 +70,28 @@ function outputOf(fields: ChartDataField[]): Array<ChartDataField & { alias: str
 }
 
 /** The encoding of the chart actually drawn: every channel points at the column the API returned (an alias once aggregated), never aggregated again. */
-export function displayEncoding(encoding: ChartEncoding, fields: ChartDataField[], response: ChartDataResponse): ChartEncoding {
+export function displayEncoding(encoding: ChartEncoding, fields: ChartDataField[], response: ChartDataResponse, columns: Column[] = [], timeUnits: TimeUnits = {}): ChartEncoding {
   const output = outputOf(fields);
   const channels: ChartEncoding["channels"] = {};
   for (const [channel, value] of assigned(encoding)) {
-    const index = output.findIndex((item) => item.name === value.field && item.aggregate === value.aggregate);
+    const wanted = fieldOf(channel, value, columns, timeUnits);
+    const index = output.findIndex((item) => same(item, wanted));
     const alias = (index >= 0 ? response.columns[index]?.name ?? output[index].alias : undefined) ?? value.field;
     channels[channel] = { field: alias, aggregate: "none" };
   }
   return { ...encoding, channels };
 }
 
-export function titleOf(display: ChartEncoding, response: ChartDataResponse, table: string): string {
+export function titleOf(display: ChartEncoding, response: ChartDataResponse, table: string, units: TimeUnits = {}): string {
   const numeric = (field?: string) => field !== undefined && response.columns.find((column) => column.name === field)?.kind === "num";
-  const { x, y, color } = display.channels;
+  const { x, y } = display.channels;
   const measure = y?.field ?? (numeric(x?.field) ? x?.field : undefined);
-  const by = [x?.field, color?.field].find((field) => field !== undefined && field !== measure);
+  const byChannel = (["x", "color"] as const).find((channel) => display.channels[channel] !== undefined && display.channels[channel]?.field !== measure);
+  const by = byChannel ? display.channels[byChannel]?.field : undefined;
+  const unit = byChannel ? units[byChannel] : undefined;
+  const byText = by ? `${by}${unit && unit !== "none" ? ` (${UNIT_LABELS[unit]})` : ""}` : undefined;
   const label = CHART_TYPES[display.chartKind].label;
-  const text = measure ? `${label}: ${measure}${by ? ` theo ${by}` : ""}` : `${label}: ${by ?? table}`;
+  const text = measure ? `${label}: ${measure}${byText ? ` theo ${byText}` : ""}` : `${label}: ${byText ?? table}`;
   return text.slice(0, TITLE_LIMIT);
 }
 
@@ -89,7 +112,7 @@ export function ChartBuilder({ wid, tables, initialTable, kind, saving, saveErro
   const schema = tables.find((item) => item.name === table);
   const columns = useMemo(() => schema?.columns ?? [], [schema]);
   const [preview, setPreview] = useState<{ table: string; rows: unknown[][] } | null>(null);
-  const [state, setState] = useState<{ table: string; encoding: ChartEncoding } | null>(null);
+  const [state, setState] = useState<{ table: string; encoding: ChartEncoding; timeUnits: TimeUnits } | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
 
   useEffect(() => {
@@ -100,13 +123,14 @@ export function ChartBuilder({ wid, tables, initialTable, kind, saving, saveErro
     );
     return () => { live = false; };
   }, [table, wid]);
-  // The shelf is (re)filled once the preview of the chosen table is known: the default aggregate needs its rows.
+  // The shelf is (re)filled once the preview of the chosen table is known: the defaults need its rows.
   const previewRows = preview?.table === table ? preview.rows : undefined;
-  if (previewRows && state?.table !== table) setState({ table, encoding: switchKind({ chartKind: kind, channels: {}, ordered: false }, kind, columns, previewRows) });
+  if (previewRows && state?.table !== table) setState({ table, ...pickDefaults(kind, columns, previewRows) });
   const encoding = state?.table === table ? state.encoding : undefined;
+  const timeUnits = useMemo<TimeUnits>(() => (state?.table === table ? state.timeUnits : {}), [state, table]);
 
   const ready = encoding !== undefined && isReady(encoding);
-  const fields = useMemo(() => (encoding && ready ? fieldsOf(encoding, columns) : []), [columns, encoding, ready]);
+  const fields = useMemo(() => (encoding && ready ? fieldsOf(encoding, columns, timeUnits) : []), [columns, encoding, ready, timeUnits]);
   const key = ready && fields.length > 0 ? JSON.stringify([table, fields]) : "";
   useEffect(() => {
     if (!key) return undefined;
@@ -122,7 +146,7 @@ export function ChartBuilder({ wid, tables, initialTable, kind, saving, saveErro
 
   const current = loaded?.key === key && key ? loaded : undefined;
   const response = current?.response;
-  const display = useMemo(() => (encoding && response ? displayEncoding(encoding, fields, response) : undefined), [encoding, fields, response]);
+  const display = useMemo(() => (encoding && response ? displayEncoding(encoding, fields, response, columns, timeUnits) : undefined), [columns, encoding, fields, response, timeUnits]);
   const rows = useMemo(() => response?.rows ?? [], [response]);
   const spec = useMemo(() => (display && response ? buildSpec(display, response.columns, rows) : null), [display, response, rows]);
   const loading = key !== "" && !current;
@@ -135,7 +159,9 @@ export function ChartBuilder({ wid, tables, initialTable, kind, saving, saveErro
   const kpi = display?.chartKind === "kpi" && response ? displayValue(rows[0]?.[response.columns.findIndex((column) => column.name === kpiField)]).text : "";
   const save = (addToPage: boolean) => {
     if (!display || !response || saving) return;
-    onSave({ table, fields, title: titleOf(display, response, table), encoding: display }, addToPage);
+    const units: TimeUnits = {};
+    if (encoding) for (const [channel, value] of assigned(encoding)) units[channel] = unitOf(channel, value, columns, timeUnits);
+    onSave({ table, fields, title: titleOf(display, response, table, units), encoding: display }, addToPage);
   };
 
   return <section className="chart-builder" aria-label="Biểu đồ mới">
@@ -150,7 +176,9 @@ export function ChartBuilder({ wid, tables, initialTable, kind, saving, saveErro
     </header>
     <div className="chart-builder-body">
       <div className="chart-builder-shelf">
-        {encoding ? <EncodingShelf columns={columns} rows={previewRows ?? []} encoding={encoding} onChange={(value) => setState({ table, encoding: value })} />
+        {encoding ? <EncodingShelf columns={columns} rows={previewRows ?? []} encoding={encoding} rowCount
+          onChange={(value) => setState({ table, encoding: value, timeUnits })}
+          timeUnits={timeUnits} onTimeUnit={(channel, unit) => setState({ table, encoding, timeUnits: { ...timeUnits, [channel]: unit } })} />
           : <p className="muted">Đang tải bảng…</p>}
       </div>
       <div className="chart-builder-preview">
