@@ -83,7 +83,6 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   const dispatch = useAppDispatch(); const app = useAppSelector((state) => state.app);
   const [workspaceSchema, setWorkspaceSchema] = useState<WorkspaceSchema | null>(null); const [ready, setReady] = useState(false);
   const [assistantHidden, setAssistantHidden] = useState(() => storageGet(localStorage, "viqa.assistant-hidden") === "1");
-  const [flowOpen, setFlowOpen] = useState(() => storageGet(localStorage, "viqa.flow-open") === "1");
   const [presenting, setPresenting] = useState(false); const [pageLoadError, setPageLoadError] = useState("");
   const [initialScreen] = useState(screen);
   const controller = useRef<AbortController | null>(null); const lastRequest = useRef<RetryRequest | null>(null);
@@ -163,9 +162,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
     void loadResult(id);
     if (screen !== "data") window.location.hash = routeHref(sid ? { kind: "session", wid, sid, screen: "data" } : { kind: "workspace", wid, screen: "data" });
   };
-  const screenContent = screen === "data" ? <DataScreen wid={wid} workspaceSchema={workspaceSchema} flowOpen={flowOpen}
-    onFlowOpenChange={(open) => { setFlowOpen(open); storageSet(localStorage, "viqa.flow-open", open ? "1" : ""); }}
-    onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={loadResult}
+  const screenContent = screen === "data" ? <DataScreen wid={wid} workspaceSchema={workspaceSchema} onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={loadResult}
     onAsk={(question, parentId, noClarify) => void ask(question, parentId, noClarify)} />
     : screen === "model" ? <main className="screen-content"><ModelScreen wid={wid} sid={sid} schema={workspaceSchema} onViewData={navigateToData} /></main>
     : screen === "page" ? <PageScreen wid={wid} presenting={presenting} onExitPresenting={() => setPresenting(false)} loadError={pageLoadError} onRetry={() => void loadPage()} onReport={writeReport} />

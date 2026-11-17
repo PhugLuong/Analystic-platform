@@ -8,7 +8,6 @@ import { makeStore } from "../store";
 import { bootstrapped, eventReceived, pageLoaded, questionStarted, sessionLoaded, viewResult, workspaceChanged } from "../store/appSlice";
 import { api } from "../api/client";
 import { Assistant, SAMPLES } from "./Assistant";
-import { DataFlow } from "./DataFlow";
 import appSource from "../App.tsx?raw";
 
 const result: ResultRecord = {
@@ -222,20 +221,4 @@ describe("Assistant conversation", () => {
     await waitFor(() => expect(vi.mocked(api.savePage).mock.calls.at(-1)?.[1].items.at(-1)).toMatchObject({ result_id: "kq_1", session_id: "sid" }));
     expect(await screen.findByRole("button", { name: "Đã có trên Page View" })).toBeDisabled();
   });
-});
-
-it("renders follow-up results directly after their parent as a nested tree", () => {
-  const child = { ...result, id: "kq_2", parent_id: "kq_1", question: "Chỉ lấy ba dòng" };
-  const sibling = { ...result, id: "kq_3", parent_id: "kq_1", question: "Sắp xếp tăng dần" };
-  const grandchild = { ...result, id: "kq_4", parent_id: "kq_2", question: "Lấy dòng đầu" };
-  const store = makeStore();
-  store.dispatch(sessionLoaded({ sid: "sid", results: [result, child, sibling, grandchild] }));
-
-  const { container } = render(<Provider store={store}><DataFlow onSource={vi.fn()} onResult={vi.fn()} /></Provider>);
-  const cards = [...container.querySelectorAll(".result-card strong")].map((node) => node.textContent);
-
-  expect(cards).toEqual(["kq_1", "kq_2", "kq_4", "kq_3"]);
-  expect(screen.getAllByText("từ kq_1")).toHaveLength(2);
-  expect(screen.getByText("từ kq_2")).toBeInTheDocument();
-  expect(container.querySelector(".branch-depth-2")).toBeInTheDocument();
 });

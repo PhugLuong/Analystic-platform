@@ -6,7 +6,6 @@ import type { ResultRecord } from "../api/types";
 import { makeStore } from "../store";
 import { bootstrapped, eventReceived, questionStarted, sessionLoaded, workspaceChanged } from "../store/appSlice";
 import { Assistant } from "./Assistant";
-import { DataFlow } from "./DataFlow";
 import { StatusCard } from "./ResultParts";
 
 const choices = ["Khách hàng nào có số đơn nhiều nhất?", "Khách hàng nào có doanh thu cao nhất?", "Khách hàng nào mua lại nhiều nhất?"];
@@ -62,12 +61,5 @@ describe("clarifying answer", () => {
     expect(screen.getByRole("heading", { name: "Cần làm rõ câu hỏi" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: choices[2] }));
     expect(onAsk).toHaveBeenCalledWith(choices[2], undefined, true);
-  });
-
-  it("DataFlow labels it and shows no row count or thumbnail", () => {
-    render(<Provider store={storeWith([clarify])}><DataFlow onSource={vi.fn()} onResult={vi.fn()} /></Provider>);
-    expect(screen.getByText("Cần làm rõ")).toBeInTheDocument();
-    expect(screen.queryByText(/dòng ×/)).not.toBeInTheDocument();
-    expect(document.querySelector(".mini-chart, .thumbnail")).toBeNull();
   });
 });
