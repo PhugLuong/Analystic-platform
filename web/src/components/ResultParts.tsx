@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import type { View } from "vega";
-import { ChevronLeft, ChevronRight, Copy, Maximize2, MessageCircleQuestion, Minimize2, Send, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Maximize2, MessageCircleQuestion, Minimize2, Send, X, ZoomIn, ZoomOut } from "lucide-react";
 
 import { ApiError, api } from "../api/client";
 import { buildSpec } from "../chart/buildSpec";
@@ -15,7 +15,22 @@ import { KindIcon } from "./KindIcon";
 
 type ResultRecord = import("../api/types").ResultRecord;
 type AskFn = import("../api/types").AskFn;
-const MIN_CHART_HEIGHT = 240;
+const MIN_CHART_HEIGHT = 160;
+const MIN_RATIO = 0.2;
+const MAX_RATIO = 0.8;
+const DEFAULT_RATIO = 0.5;
+const SPLIT_KEY = "viqa.result-split";
+const clampRatio = (value: number) => Math.min(MAX_RATIO, Math.max(MIN_RATIO, Math.round(value * 1000) / 1000));
+function readRatio(): number {
+  try {
+    const raw = window.localStorage.getItem(SPLIT_KEY);
+    const stored = Number(raw);
+    return raw !== null && Number.isFinite(stored) ? clampRatio(stored) : DEFAULT_RATIO;
+  } catch { return DEFAULT_RATIO; }
+}
+function writeRatio(value: number) {
+  try { window.localStorage.setItem(SPLIT_KEY, String(value)); } catch { /* storage unavailable */ }
+}
 const stageLabels: Record<string, string> = { initial: "lần đầu", repair: "tự sửa lỗi" };
 
 /** Body of an analysis result: chart stage, optional right-hand drawers (encoding, SQL) and the data table at the bottom. */
@@ -34,12 +49,15 @@ export function ResultBody({ record, encoding, onEncoding, showEncoding, onClose
   const sid = useAppSelector((state) => state.app.session.sid);
   const running = useAppSelector((state) => state.app.ask.status === "running");
   const [maximized, setMaximized] = useState(false);
+  const [ratio, setRatioState] = useState(readRatio);
+  const setRatio = (value: number) => { const next = clampRatio(value); setRatioState(next); writeRatio(next); };
+  const bodyRef = useRef<HTMLDivElement>(null);
   const fillRef = useRef<HTMLDivElement>(null);
   const [fillHeight, setFillHeight] = useState(0);
   const rows = useMemo(() => record.rows ?? [], [record.rows]);
   const baseSpec = useMemo(() => buildSpec(encoding, record.columns, rows), [encoding, record.columns, rows]);
   // The chart grows with the stage (at least MIN_CHART_HEIGHT) so no large blank area is left below it.
-  const spec = useMemo(() => baseSpec && fillHeight > 0 ? { ...baseSpec, height: Math.max(MIN_CHART_HEIGHT, baseSpec.height, fillHeight - 8) } : baseSpec, [baseSpec, fillHeight]);
+  const spec = useMemo(() => baseSpec && fillHeight > 0 ? { ...baseSpec, height: Math.max(MIN_CHART_HEIGHT, encoding.chartKind === "barH" ? Math.max(baseSpec.height, fillHeight - 8) : fillHeight - 8) } : baseSpec, [baseSpec, fillHeight, encoding.chartKind]);
   const hasChart = baseSpec !== null;
   useEffect(() => {
     const node = fillRef.current;
@@ -54,9 +72,12 @@ export function ResultBody({ record, encoding, onEncoding, showEncoding, onClose
   if (record.document) return <DataDocumentView document={record.document} />;
   const kpiField = encoding.channels.y?.field;
   const kpiValue = displayValue(rows[0]?.[record.columns.findIndex((column) => column.name === kpiField)]).text;
-  return <div className={maximized ? "result-body table-max" : "result-body"}>
+  const isKpi = encoding.chartKind === "kpi";
+  const split = !maximized && !isKpi && hasChart;
+  const bodyClass = ["result-body", maximized ? "table-max" : "", isKpi ? "kpi-result" : "", !isKpi && !hasChart ? "table-only" : ""].filter(Boolean).join(" ");
+  return <div className={bodyClass} ref={bodyRef}>
     {record.warnings.map((warning) => <p className="notice warning" key={warning}>{warning}</p>)}
-    <div className="chart-row">
+    <div className="chart-row" style={split ? { flexGrow: ratio } : undefined}>
       <section className="chart-stage">
         <h2 className="stage-title">{record.question}</h2>
         {record.parent_id && <p className="stage-parent">Hỏi tiếp từ <button className="parent-result" type="button" onClick={() => onOpenParent?.(record.parent_id!)}>{record.parent_id}</button></p>}
@@ -75,7 +96,9 @@ export function ResultBody({ record, encoding, onEncoding, showEncoding, onClose
         {record.facts?.length ? <section className="key-facts"><span className="section-label">Số liệu chính</span><ul>{record.facts.map((fact) => <li key={fact}>{fact}</li>)}</ul></section> : null}
       </aside>}
     </div>
-    <ResultTable record={record} rows={rows} maximized={maximized} onToggle={() => setMaximized((value) => !value)} />
+    {split && <SplitHandle ratio={ratio} bodyRef={bodyRef} onChange={setRatio} />}
+    <ResultTable record={record} rows={rows} maximized={maximized} onToggle={() => setMaximized((value) => !value)} style={split ? { flexGrow: 1 - ratio } : undefined}
+      zoom={split ? { ratio, onChange: setRatio } : undefined} />
   </div>;
 }
 
@@ -115,13 +138,46 @@ function ChartEditForm({ record, encoding, onEncoding }: { record: ResultRecord;
   </>;
 }
 
-function ResultTable({ record, rows, maximized, onToggle }: { record: ResultRecord; rows: unknown[][]; maximized: boolean; onToggle: () => void }) {
+/** Horizontal drag bar between the chart and the table; keyboard, double-click and pointer drag all adjust the chart share. */
+function SplitHandle({ ratio, bodyRef, onChange }: { ratio: number; bodyRef: { current: HTMLDivElement | null }; onChange: (value: number) => void }) {
+  const dragging = useRef(false);
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    dragging.current = true;
+    try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* synthetic pointers have no capture */ }
+    event.preventDefault();
+  };
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!dragging.current || !bodyRef.current) return;
+    const rect = bodyRef.current.getBoundingClientRect();
+    if (rect.height > 0) onChange((event.clientY - rect.top) / rect.height);
+  };
+  const stop = (event: PointerEvent<HTMLDivElement>) => {
+    dragging.current = false;
+    try { event.currentTarget.releasePointerCapture?.(event.pointerId); } catch { /* not captured */ }
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const next = event.key === "ArrowUp" ? ratio - 0.05 : event.key === "ArrowDown" ? ratio + 0.05 : event.key === "Home" ? MIN_RATIO : event.key === "End" ? MAX_RATIO : null;
+    if (next === null) return;
+    event.preventDefault();
+    onChange(next);
+  };
+  return <div className="split-handle" role="separator" aria-orientation="horizontal" aria-label="Kéo để đổi kích thước biểu đồ và bảng" aria-valuenow={Math.round(ratio * 100)} aria-valuemin={20} aria-valuemax={80} tabIndex={0}
+    onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={stop} onPointerCancel={stop} onKeyDown={onKeyDown} onDoubleClick={() => onChange(DEFAULT_RATIO)}><span className="split-grip" /></div>;
+}
+
+function ResultTable({ record, rows, maximized, onToggle, style, zoom }: { record: ResultRecord; rows: unknown[][]; maximized: boolean; onToggle: () => void; style?: CSSProperties; zoom?: { ratio: number; onChange: (value: number) => void } }) {
   const [page, setPage] = useState(0);
   const label = maximized ? "Thu nhỏ bảng" : "Phóng to bảng";
-  return <section className="result-table">
+  return <section className="result-table" style={style}>
     <header className="result-table-head">
       <span><strong>{record.id}</strong> · {formatNumber(record.row_count)} dòng × {record.columns.length} cột</span>
-      <button className="icon-button" type="button" aria-label={label} title={label} aria-pressed={maximized} onClick={onToggle}>{maximized ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}</button>
+      <span className="result-table-actions">
+        {zoom && <>
+          <button className="icon-button" type="button" aria-label="Thu nhỏ biểu đồ" title="Thu nhỏ biểu đồ" onClick={() => zoom.onChange(zoom.ratio - 0.1)}><ZoomOut size={14} strokeWidth={1.75} /></button>
+          <button className="icon-button" type="button" aria-label="Phóng to biểu đồ" title="Phóng to biểu đồ" onClick={() => zoom.onChange(zoom.ratio + 0.1)}><ZoomIn size={14} strokeWidth={1.75} /></button>
+        </>}
+        <button className="icon-button" type="button" aria-label={label} title={label} aria-pressed={maximized} onClick={onToggle}>{maximized ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}</button>
+      </span>
     </header>
     <DataTable columns={record.columns} rows={rows.slice(page * 100, page * 100 + 100)} computed startIndex={page * 100} />
     {rows.length > 100 && <div className="pagination"><button disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft size={14} strokeWidth={1.75} aria-hidden />Trước</button><span>Trang {page + 1}</span><button disabled={(page + 1) * 100 >= rows.length} onClick={() => setPage(page + 1)}>Sau<ChevronRight size={14} strokeWidth={1.75} aria-hidden /></button></div>}

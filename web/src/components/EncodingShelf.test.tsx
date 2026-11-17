@@ -103,6 +103,18 @@ describe("EncodingShelf in the chart builder (T50d)", () => {
     expect(onChange.mock.calls.at(-1)?.[0].channels.y).toEqual({ field: "so_dong", aggregate: "count" });
   });
 
+  it("hides the kinds and the field list on request and shows a qualified name as column then table (T51b)", () => {
+    const qualified: Column[] = [{ name: "customers.state", kind: "str", duckdb_type: "VARCHAR" }, { name: "order_items.price", kind: "num", duckdb_type: "DOUBLE" }];
+    const encoding: ChartEncoding = { chartKind: "barV", channels: { x: { field: "customers.state", aggregate: "none" }, y: { field: "order_items.price", aggregate: "sum" } }, ordered: false };
+    render(<EncodingShelf columns={qualified} rows={[]} encoding={encoding} onChange={vi.fn()} showKinds={false} showFields={false} qualified />);
+    expect(screen.queryByRole("heading", { name: "LOẠI BIỂU ĐỒ" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "TRƯỜNG" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cột đứng" })).not.toBeInTheDocument();
+    const name = within(screen.getByRole("group", { name: "Kênh y" })).getByTitle("order_items.price");
+    expect(name).toHaveTextContent("price · order_items");
+    expect(name.querySelector("strong")).toHaveTextContent("price");
+  });
+
   it("lets a channel row shrink: the name is ellipsised with a title, the select is capped", () => {
     render(<EncodingShelf columns={columns} rows={[]} encoding={initial} onChange={vi.fn()} />);
     const name = within(screen.getByRole("group", { name: "Kênh x" })).getByText("category");
