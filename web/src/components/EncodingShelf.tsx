@@ -80,7 +80,7 @@ export function EncodingShelf({ columns, rows, encoding, onChange }: {
           className={`channel-drop${over === channel && isValidDrag ? " valid" : ""}${over === channel && dragged && !isValidDrag ? " invalid" : ""}`}
           onDragOver={(event) => { event.preventDefault(); setOver(channel); }} onDragLeave={() => setOver(null)} onDrop={(event) => drop(event, channel)}>
           {assigned && column ? <><div className="assigned-field"><KindIcon kind={column.kind} /><span>{column.name}</span>
-            {column.kind === "num" && encoding.chartKind !== "histogram" && <select aria-label={`Gộp kênh ${channelLabels[channel]}`} value={assigned.aggregate}
+            {column.kind === "num" && encoding.chartKind !== "histogram" && encoding.chartKind !== "density" && <select aria-label={`Gộp kênh ${channelLabels[channel]}`} value={assigned.aggregate}
               onChange={(event) => onChange({ ...encoding, channels: { ...encoding.channels, [channel]: { ...assigned, aggregate: event.target.value as Aggregate } } })}>
               {aggregateLabels.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>}
             <button type="button" aria-label={`Bỏ trường khỏi kênh ${channelLabels[channel]}`} onClick={() => { const channels = { ...encoding.channels }; delete channels[channel]; onChange({ ...encoding, channels }); }}><X size={14} aria-hidden /></button>

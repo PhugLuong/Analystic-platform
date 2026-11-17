@@ -30,12 +30,17 @@ CHART_RULES: dict[str, tuple[dict[str, set[str]], dict[str, set[str]]]] = {
     "boxplot": ({"y": {"num"}}, {"x": {"str", "bool"}}),
     "kpi": ({"y": {"num"}}, {}),
     "table": ({}, {}),
+    "lollipop": ({"x": {"str", "time", "bool"}, "y": {"num"}}, {}),
+    "strip": ({"y": {"num"}}, {"x": {"str", "bool"}, "color": {"str", "bool"}}),
+    "regression": ({"x": {"num"}, "y": {"num"}}, {"color": {"str", "bool"}}),
+    "density": ({"x": {"num"}}, {"color": {"str", "bool"}}),
 }
 AGGREGATES = ("none", "sum", "mean", "count", "min", "max")
 CHART_LABELS = {
     "barV": "cột đứng", "barH": "cột ngang", "stackedBar": "cột chồng", "groupedBar": "cột nhóm", "line": "đường",
     "area": "miền", "scatter": "phân tán", "pie": "tròn", "heatmap": "nhiệt", "histogram": "phân bố",
     "boxplot": "hộp", "kpi": "chỉ số", "table": "chỉ bảng",
+    "lollipop": "kẹo mút", "strip": "dải điểm", "regression": "hồi quy", "density": "mật độ",
 }
 _DATE = re.compile(r"^\d{4}(-\d{2}){0,2}$|^\d{4}-Q[1-4]$")
 _SHARE = re.compile(r"tỷ trọng|tỉ trọng|cơ cấu|phần trăm|tỷ lệ .*tổng|chiếm bao nhiêu")

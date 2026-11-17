@@ -233,3 +233,18 @@ def test_dev_fake_mode_supports_the_three_calls():
     assert validate_encoding(other.chart_kind, {}, COLUMNS) is not None
     assert llm.complete([], ExplainOutput)[0].steps
     assert len(llm.complete([], StartersOutput)[0].questions) == 4
+
+
+def test_validate_encoding_accepts_the_t50b_kinds():
+    columns = {"a": "num", "b": "num", "g": "str"}
+    ok = {"x": {"field": "a"}, "y": {"field": "b"}, "color": {"field": "g"}}
+    assert validate_encoding("regression", ok, columns) is None
+    assert validate_encoding("density", {"x": {"field": "a"}}, columns) is None
+    assert validate_encoding("lollipop", {"x": {"field": "g"}, "y": {"field": "a"}}, columns) is None
+    assert validate_encoding("strip", {"y": {"field": "a"}}, columns) is None
+
+
+def test_validate_encoding_rejects_a_bad_regression():
+    columns = {"a": "num", "g": "str"}
+    assert "cần kênh y" in validate_encoding("regression", {"x": {"field": "a"}}, columns)
+    assert "không nhận cột g" in validate_encoding("regression", {"x": {"field": "g"}, "y": {"field": "a"}}, columns)
