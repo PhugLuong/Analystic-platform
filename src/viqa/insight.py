@@ -12,9 +12,10 @@ from datetime import date, datetime
 from typing import Any
 
 from viqa import prompts
-from viqa.contracts import AnalysisPlan, ExecutionResult, InsightOutput, SchemaContext, Usage
+from viqa.contracts import AnalysisPlan, ExecutionResult, InsightOutput, InsightOutputV2, SchemaContext, Usage
 from viqa.kinds import column_kind
 from viqa.knowledge.model import KnowledgeItem
+from viqa.knowledge.styles import StyleCard, style_cards_block
 from viqa.llm import LLMClient, LLMError
 
 MAX_FACTS = 14
@@ -369,13 +370,25 @@ def _close(number: float, other: float) -> bool:
     return abs(number - other) <= max(RELATIVE_TOLERANCE * abs(other), ABSOLUTE_TOLERANCE)
 
 
-def numbers_supported(text: str, facts: Facts, question: str) -> bool:
-    """Every number must come from the facts or the question, and a number written right after an item's label
-    (`A (6.000)`, `A: 6.000`, `A = 6.000`) must be that item's own value: a real number on the wrong item fails."""
+def _allowed_numbers(facts: Facts, question: str) -> list[float]:
     allowed = parse_numbers(" ".join(facts.lines)) + parse_numbers(question)
     for fact in facts.named.values():
         if isinstance(fact.value, int | float):
             allowed += [float(fact.value), abs(float(fact.value))]
+    return allowed
+
+
+def unsupported_numbers(text: str, facts: Facts, question: str) -> list[str]:
+    """The numbers of `text` (as written) that are in neither the facts nor the question."""
+    allowed = _allowed_numbers(facts, question)
+    return [token for token in _NUMBER.findall(text)
+            if not any(_close(number, other) for number in parse_numbers(token) for other in allowed)]
+
+
+def numbers_supported(text: str, facts: Facts, question: str) -> bool:
+    """Every number must come from the facts or the question, and a number written right after an item's label
+    (`A (6.000)`, `A: 6.000`, `A = 6.000`) must be that item's own value: a real number on the wrong item fails."""
+    allowed = _allowed_numbers(facts, question)
     for number in parse_numbers(text):
         if not any(_close(number, other) for other in allowed):
             return False
@@ -402,6 +415,7 @@ class Insight:
     usage: Usage
     warning: str | None = None
     parts: dict[str, Any] | None = None  # T53a: the written-out fallback (ket_luan, phat_hien, luu_y, gia_thuyet)
+    dropped: int = 0  # T53b: sentences removed by the per-sentence number check
 
 
 def write_insight(llm: LLMClient, question: str, facts: Facts, schema: SchemaContext,
@@ -425,3 +439,111 @@ def write_insight(llm: LLMClient, question: str, facts: Facts, schema: SchemaCon
     if not text or not numbers_supported(text, facts, question):
         return Insight(fallback, "facts", questions, usage, None, parts)
     return Insight(text, "llm", questions, usage)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# T53b: the analyst's answer in parts, checked sentence by sentence.
+
+HYPOTHESIS_LABEL = "Giả thuyết (cần kiểm chứng):"
+_SENTENCE_END = re.compile(r"(?<=[.;])\s+")
+_DIGIT = re.compile(r"\d")
+
+
+def split_sentences(text: str) -> list[str]:
+    """Sentences cut after '. ' or '; '; a number such as 1.234,5 has no space after its dot and stays whole."""
+    return [piece.strip() for piece in _SENTENCE_END.split(text.strip()) if piece.strip()]
+
+
+def display_names(columns: list[str], plan: AnalysisPlan | None) -> str:
+    """Display names of the result columns: the plan's metrics and dimensions, else the column names with spaces."""
+    planned = [name.strip() for name in (plan.metrics + plan.dimensions if plan is not None else []) if name.strip()]
+    return ", ".join(planned or [name.replace("_", " ") for name in columns])
+
+
+def keyed_facts(facts: Facts, names: str) -> str:
+    """The facts as `- key = value — sentence` lines, led by the display names of the result's columns."""
+    lines = [f"- metric_vi = {names or facts.metric_vi or 'giá trị'} — tên hiển thị của các cột kết quả"]
+    for fact in facts.named.values():
+        if isinstance(fact.value, str):
+            shown = fact.value
+        else:
+            shown = pct(fact.value) if fact.key.startswith("ty_") else fmt(fact.value)
+        lines.append(f"- {fact.key} = {shown} — {fact.text}")
+    return "\n".join(lines)
+
+
+def compose_text(parts: dict[str, Any]) -> str:
+    """The flat text older readers use: conclusion and findings, then the labelled hypothesis."""
+    text = " ".join([parts["ket_luan"], *parts["phat_hien"]]).strip()
+    if parts["gia_thuyet"]:
+        text = f"{text} {HYPOTHESIS_LABEL} {parts['gia_thuyet']}".strip()
+    return text
+
+
+def _keep_supported(text: str, facts: Facts, question: str) -> tuple[str, int]:
+    """`text` without the sentences that carry a number the facts do not have, and how many were removed."""
+    kept, dropped = [], 0
+    for sentence in split_sentences(text):
+        if numbers_supported(sentence, facts, question):
+            kept.append(sentence)
+        else:
+            dropped += 1
+    return " ".join(kept), dropped
+
+
+def _check_parts(output: InsightOutputV2, facts: Facts, question: str) -> tuple[dict[str, Any], int]:
+    """Filter each part: unsupported sentences of findings and caveat go, a hypothesis with any digit goes.
+    The conclusion is returned as written; the caller decides whether it needs a second try."""
+    dropped = 0
+    findings = []
+    for item in output.phat_hien:
+        text, count = _keep_supported(item, facts, question)
+        dropped += count
+        if text:
+            findings.append(text)
+    caveat, count = _keep_supported(output.luu_y, facts, question)
+    dropped += count
+    hypothesis = output.gia_thuyet.strip()
+    if _DIGIT.search(hypothesis):
+        hypothesis, dropped = "", dropped + 1
+    return {"ket_luan": output.ket_luan.strip(), "phat_hien": findings, "luu_y": caveat,
+            "gia_thuyet": hypothesis}, dropped
+
+
+def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: SchemaContext, names: str = "",
+                     methods: list[KnowledgeItem] | None = None, cards: list[StyleCard] | None = None) -> Insight:
+    """One call for the analyst's parts, a number check per sentence, and at most one rewrite of a bad conclusion."""
+    from viqa.insight_fallback import fallback_text  # late import: that module needs this one's formatters
+
+    fallback_parts = fallback_text(facts, facts.shape)
+    fallback = compose_text(fallback_parts) or " ".join(facts.lines[:FALLBACK_FACTS])
+    guide = "\n".join(f"- {item.prompt_line()}" for item in methods or []) or "- (không có)"
+    system = prompts.render("insight_v2", facts=keyed_facts(facts, names), tables=_tables(schema), methods=guide,
+                            cards=style_cards_block(cards or []))
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
+    try:
+        output, usage = llm.complete(messages, InsightOutputV2)
+    except LLMError as error:
+        return Insight(fallback, "facts", [], error.usage, f"Không viết được nhận xét: {error}", fallback_parts)
+    questions = [item.strip() for item in output.next_questions if item.strip()][:MAX_NEXT_QUESTIONS]
+    parts, dropped = _check_parts(output, facts, question)
+    source = "llm"
+    if not parts["ket_luan"] or not numbers_supported(parts["ket_luan"], facts, question):
+        bad = unsupported_numbers(parts["ket_luan"], facts, question) or ["(một số gắn sai mục)"]
+        retry = (f"Kết luận có số {', '.join(dict.fromkeys(bad))} không có trong dữ kiện. "
+                 "Viết lại toàn bộ JSON, chỉ dùng số trong dữ kiện.")
+        messages = [*messages, {"role": "assistant", "content": output.model_dump_json()},
+                    {"role": "user", "content": retry}]
+        try:
+            second, extra = llm.complete(messages, InsightOutputV2)
+        except LLMError as error:
+            usage.add(error.usage)
+            return Insight(fallback, "facts", questions, usage, f"Không viết lại được nhận xét: {error}",
+                           fallback_parts)
+        usage.add(extra)
+        questions = [item.strip() for item in second.next_questions if item.strip()][:MAX_NEXT_QUESTIONS] or questions
+        parts, dropped = _check_parts(second, facts, question)
+        source = "llm_retry"
+        if not parts["ket_luan"] or not numbers_supported(parts["ket_luan"], facts, question):
+            return Insight(fallback, "facts", questions, usage, None, fallback_parts)
+    return Insight(compose_text(parts), source, questions, usage, None, parts, dropped)

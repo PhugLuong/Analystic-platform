@@ -115,7 +115,7 @@ def _caution(facts: Facts, shape: str) -> str:
                            "nhiều khả năng dữ liệu kỳ này chưa đủ.", facts))
     if shape == "ranking" and "ty_trong_1" in facts.named:
         notes.append("Tỷ trọng tính trên các mục được liệt kê, không phải toàn bộ dữ liệu.")
-    return " ".join(note for note in notes if note)
+    return " ".join(_capital(note) for note in notes if note)
 
 
 def fallback_text(facts: Facts, shape: str) -> dict[str, Any]:
@@ -135,5 +135,6 @@ def fallback_text(facts: Facts, shape: str) -> dict[str, Any]:
         # No keyed sentence could be written: the first lines, as before.
         head = facts.lines[:FALLBACK_FACTS - 1]
         return {"ket_luan": head[0] if head else "", "phat_hien": head[1:], "luu_y": "", "gia_thuyet": ""}
-    return {"ket_luan": conclusion, "phat_hien": [item for item in findings if item][:MAX_FINDINGS],
+    # Each sentence opens with a capital; item names inside a sentence keep their spelling.
+    return {"ket_luan": _capital(conclusion), "phat_hien": [_capital(item) for item in findings if item][:MAX_FINDINGS],
             "luu_y": _caution(facts, shape), "gia_thuyet": ""}

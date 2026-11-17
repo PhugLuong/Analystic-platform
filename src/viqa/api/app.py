@@ -530,6 +530,8 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
         "chart_spec": answer.chart_spec,
         "insight": answer.insight,
         "insight_source": answer.insight_source,
+        "insight_parts": answer.insight_parts,
+        "insight_dropped": answer.insight_dropped,
         "next_questions": list(answer.next_questions),
         "facts": list(answer.facts),
         "encoding": None,
@@ -1667,7 +1669,7 @@ def _event_payload(event: Event) -> dict[str, object] | None:
     if event.type == "stats":
         return {"facts": event.payload.get("facts", [])}
     if event.type == "insight":
-        return {key: event.payload.get(key) for key in ("text", "source", "next_questions")}
+        return {key: event.payload.get(key) for key in ("text", "source", "next_questions", "parts", "dropped")}
     if event.type == "document":
         return {"tables": event.payload.get("tables", []), "issues": event.payload.get("issues", 0)}
     if event.type == "sql":

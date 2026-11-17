@@ -43,8 +43,8 @@ def test_status_ranking_has_shares_ratios_and_concentration():
     assert value(facts, "muc_1") == "delivered" and value(facts, "muc_cuoi") == "approved"
     assert value(facts, "gia_tri_cuoi") == 2 and value(facts, "tong") == 99441
     parts = fallback_text(facts, "list")
-    assert parts["ket_luan"] == "delivered dẫn đầu về số đơn với 96.478, chiếm 97,0% trong tổng 99.441."
-    assert parts["phat_hien"][0] == "delivered gấp 87,15 lần shipped (1.107)."
+    assert parts["ket_luan"] == "Delivered dẫn đầu về số đơn với 96.478, chiếm 97,0% trong tổng 99.441."
+    assert parts["phat_hien"][0] == "Delivered gấp 87,15 lần shipped (1.107)."
     assert parts["phat_hien"][1] == "7 mục còn lại cộng lại chỉ chiếm 3,0%." and parts["luu_y"] == ""
     assert numbers_supported(" ".join([parts["ket_luan"], *parts["phat_hien"]]), facts, "")
     spread = compute_facts(result(STATUS_COLUMNS, [["a", 30], ["b", 25], ["c", 20], ["d", 15], ["e", 10]]),
@@ -63,7 +63,7 @@ def test_monthly_trend_names_peak_trough_and_last_step():
     assert parts["ket_luan"] == ("Số đơn giảm từ 7.269 (tháng 1/2018) xuống 6.512 (tháng 8/2018), "
                                  "tương ứng giảm 10,4%.")
     assert parts["phat_hien"] == ["Cao nhất ở tháng 1/2018 (7.269), thấp nhất ở tháng 6/2018 (6.167).",
-                                  "tháng 8/2018 tăng 3,5% so với tháng 7/2018."]
+                                  "Tháng 8/2018 tăng 3,5% so với tháng 7/2018."]
     assert numbers_supported(" ".join([parts["ket_luan"], *parts["phat_hien"]]), facts, "")
 
 
@@ -72,7 +72,7 @@ def test_a_last_month_far_below_the_median_is_flagged():
     facts = compute_facts(result(MONTH_COLUMNS, month_rows(values)), plan("trend", ["số đơn"]))
     assert value(facts, "ky_cuoi_bat_thuong") == 1.0 and value(facts, "ty_le_ky_cuoi_trung_vi") < 50
     note = fallback_text(facts, "trend")["luu_y"]
-    assert note.startswith("tháng 12/2018 chỉ bằng ") and note.endswith("nhiều khả năng dữ liệu kỳ này chưa đủ.")
+    assert note.startswith("Tháng 12/2018 chỉ bằng ") and note.endswith("nhiều khả năng dữ liệu kỳ này chưa đủ.")
     quiet = compute_facts(result(MONTH_COLUMNS, month_rows(MONTHS)), plan("trend"))
     assert fallback_text(quiet, "trend")["luu_y"] == ""
 
@@ -103,7 +103,7 @@ def test_two_rows_compare_in_the_order_given():
     assert value(facts, "ty_le_thay_doi") == 25.0 and value(facts, "tang_giam") == "tăng"
     assert value(facts, "chenh_lech") == 50 and value(facts, "lan_1_cuoi") == 0.8
     parts = fallback_text(facts, "comparison")
-    assert parts["ket_luan"] == "năm 2018 đạt 250, tăng 25,0% so với năm 2017 (200)."
+    assert parts["ket_luan"] == "Năm 2018 đạt 250, tăng 25,0% so với năm 2017 (200)."
     assert parts["phat_hien"] == ["Chênh lệch tuyệt đối là 50."]
     swapped = result([("nam", "VARCHAR"), ("doanh_thu", "DOUBLE")], [["2018", 250.0], ["2017", 200.0]])
     reversed_rows = compute_facts(swapped, plan("comparison"))
@@ -139,7 +139,7 @@ def test_the_fallback_prefers_the_display_name_over_the_raw_column():
     text = fallback_text(with_name, "list")["ket_luan"]
     assert "số đơn hàng" in text and "so_don" not in text and "so don" not in text
     without = compute_facts(result(STATUS_COLUMNS, STATUS), plan("ranking"))
-    assert fallback_text(without, "list")["ket_luan"].startswith("delivered dẫn đầu với 96.478, chiếm")
+    assert fallback_text(without, "list")["ket_luan"].startswith("Delivered dẫn đầu với 96.478, chiếm")
 
 
 def test_without_keyed_facts_the_fallback_uses_the_first_lines():

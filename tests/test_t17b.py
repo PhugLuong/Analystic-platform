@@ -184,7 +184,8 @@ def test_api_streams_insight_and_saves_the_chart_encoding(catalog, monkeypatch, 
         stream = events(client.post(f"/api/sessions/{sid}/ask", json={"question": "Sản phẩm đặt nhiều nhất"}))
         names = [name for name, _ in stream]
         assert names == ["schema", "sql", "result", "stats", "insight", "answer", "end"]
-        assert stream[4][1] == {"text": stream[-2][1]["insight"], "source": "facts", "next_questions": ["Q1", "Q2"]}
+        assert stream[4][1] == {"text": stream[-2][1]["insight"], "source": "facts", "next_questions": ["Q1", "Q2"],
+                            "parts": stream[-2][1]["insight_parts"], "dropped": 0}
         record = stream[-2][1]
         assert record["chart_spec"]["chartKind"] == "barV" and record["encoding"] is None
         rid = record["id"]
