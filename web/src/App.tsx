@@ -4,7 +4,7 @@ import { thumbnailCache } from "./chart/thumbnailCache";
 import { Loader2 } from "lucide-react";
 
 import { ApiError, api, setUnauthorizedHandler } from "./api/client";
-import type { AskRequest, AuthMe, ModelInfo, ReportRequestBody, ResultRecord, WorkspaceSchema } from "./api/types";
+import type { AskRequest, AuthMe, ReportRequestBody, ResultRecord, WorkspaceSchema } from "./api/types";
 import { postSSE } from "./api/sse";
 import { Assistant } from "./components/Assistant";
 import { DataLoader } from "./components/DataLoader";
@@ -16,10 +16,12 @@ import { Rail } from "./components/Rail";
 import { ModelScreen } from "./components/ModelScreen";
 import { TopBar } from "./components/TopBar";
 import { UsersScreen } from "./components/UsersScreen";
-import { WorkspaceList } from "./components/WorkspaceList";
+import { HomeScreen, LAST_WORKSPACE_KEY, PENDING_ASK_KEY } from "./components/HomeScreen";
 import { parseRoute, routeHref, type Route, type Screen } from "./routing";
 import { useAppDispatch, useAppSelector } from "./store";
 import { authLost, authResolved, bootstrapped, eventReceived, modelSelected, pageLoaded, previewLoaded, questionFailed, questionStarted, questionStopped, resultLoaded, resultsMerged, sessionLoaded, signedOut, viewResult, viewSource, workspaceChanged } from "./store/appSlice";
+
+const PENDING_ASK_TTL_MS = 2 * 60 * 1000;
 
 type RetryRequest = { kind: "ask"; question: string; parentId?: string; noClarify?: boolean } | { kind: "report"; body: ReportRequestBody };
 
@@ -52,6 +54,7 @@ function AppRoutes() {
     const change = () => { setRoute(parseRoute(window.location.hash)); if (denied.current) { denied.current = false; setFlash("Cần quyền quản trị viên."); } }; window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
+  const closeCreate = useCallback(() => { window.location.hash = "#/"; }, []);
   const missingWorkspace = () => { setFlash("Không tìm thấy workspace"); window.location.hash = "#/"; };
   const blockedUsers = route.kind === "users" && (auth.status === "disabled" || auth.role !== "admin");
   useEffect(() => {
@@ -59,7 +62,7 @@ function AppRoutes() {
     denied.current = auth.status !== "disabled";
     window.location.hash = "#/";
   }, [auth.status, blockedUsers]);
-  const content = route.kind === "users" ? (blockedUsers ? null : <Standalone><Rail /><UsersScreen /></Standalone>) : route.kind === "list" ? <Standalone><Rail /><WorkspaceList /></Standalone> : route.kind === "new" ? <Standalone><Rail /><NewWorkspace /></Standalone>
+  const content = route.kind === "users" ? (blockedUsers ? null : <Standalone><Rail /><UsersScreen /></Standalone>) : route.kind === "list" ? <Standalone><Rail /><HomeScreen /></Standalone> : route.kind === "new" ? <Standalone><Rail /><HomeScreen createOpen onCloseCreate={closeCreate} /></Standalone>
     : route.kind === "add" ? <Standalone><Rail wid={route.wid} screen="data" /><AddRoute wid={route.wid} onMissing={missingWorkspace} /></Standalone>
       : <WorkspaceRoute key={`${route.wid}:${route.kind === "session" ? route.sid : ""}`} wid={route.wid} sid={route.kind === "session" ? route.sid : undefined} onMissing={missingWorkspace}
         screen={route.screen} onSessionMissing={() => { setFlash("Phiên không còn tồn tại"); window.location.hash = routeHref({ kind: "workspace", wid: route.wid, screen: route.screen }); }} />;
@@ -68,14 +71,6 @@ function AppRoutes() {
 
 function Standalone({ children }: { children: ReactNode }) {
   return <div className="standalone-shell">{children}</div>;
-}
-
-function NewWorkspace() {
-  const [models, setModels] = useState<ModelInfo[]>([]);
-  useEffect(() => { void api.models().then(setModels).catch(() => setModels([])); }, []);
-  const saved = storageGet(localStorage, "viqa.model");
-  const selectedModel = (models.find((model) => model.id === saved && model.available) ?? models.find((model) => model.default && model.available) ?? models.find((model) => model.available))?.id ?? "";
-  return <DataLoader models={models} selectedModel={selectedModel} />;
 }
 
 function AddRoute({ wid, onMissing }: { wid: string; onMissing: () => void }) {
@@ -116,7 +111,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
         const results = await api.results(sid);
         dispatch(sessionLoaded({ sid, results, sessions }));
         const source = schema.tables[0]?.name; if (source) await loadPreview(source);
-        if (active) setReady(true);
+        if (active) { storageSet(localStorage, LAST_WORKSPACE_KEY, wid); setReady(true); }
       } catch (error) { if (error instanceof ApiError && error.status === 404) onMissing(); else dispatch(questionFailed(error instanceof Error ? error.message : "Không thể khởi tạo giao diện")); }
     })();
     return () => { active = false; controller.current?.abort(); };
@@ -130,6 +125,15 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
     catch (error) { if (!controller.current.signal.aborted) dispatch(questionFailed(error instanceof ApiError && error.status === 409 && error.detail === "Mô hình chưa sẵn sàng" ? "Mô hình chưa được cấu hình trên máy chủ" : error instanceof Error ? error.message : "Lỗi mạng")); }
     finally { if (finalAnswer?.question_type === "report" || controller.current.signal.aborted) { try { dispatch(resultsMerged(await api.results(app.session.sid))); } catch { /* keep streamed records */ } } }
   }, [app.ask.status, app.selectedModel, app.session.sid, dispatch]);
+  useEffect(() => {
+    if (!ready || !app.session.sid) return;
+    const raw = storageGet(sessionStorage, PENDING_ASK_KEY); if (!raw) return;
+    try { sessionStorage.removeItem(PENDING_ASK_KEY); } catch { /* private mode */ }
+    let pending: { wid?: unknown; question?: unknown; at?: unknown } | null;
+    try { pending = JSON.parse(raw) as { wid?: unknown; question?: unknown; at?: unknown } | null; } catch { return; }
+    if (!pending || pending.wid !== wid || typeof pending.question !== "string" || !pending.question.trim() || typeof pending.at !== "number" || Date.now() - pending.at > PENDING_ASK_TTL_MS) return;
+    void ask(pending.question);
+  }, [ask, app.session.sid, ready, wid]);
   const writeReport = useCallback(async (body: ReportRequestBody) => {
     if (!app.session.sid || app.ask.status === "running") return;
     const question = body.focus || "Báo cáo từ Page View";

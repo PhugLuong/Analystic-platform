@@ -15,7 +15,7 @@ function validate(files: File[]): string {
   return large ? `File "${large.name}" vượt quá 50 MB` : "";
 }
 
-export function DataLoader({ wid, models = [], selectedModel = "" }: { wid?: string; models?: ModelInfo[]; selectedModel?: string }) {
+export function DataLoader({ wid, models = [], selectedModel = "", embedded = false, onCancel }: { wid?: string; models?: ModelInfo[]; selectedModel?: string; embedded?: boolean; onCancel?: () => void }) {
   const [name, setName] = useState(""); const [files, setFiles] = useState<File[]>([]);
   const [tab, setTab] = useState<"files" | "paste">("files"); const [paste, setPaste] = useState("");
   const [tableName, setTableName] = useState("du_lieu_dan"); const [serverError, setServerError] = useState("");
@@ -50,8 +50,9 @@ export function DataLoader({ wid, models = [], selectedModel = "" }: { wid?: str
     } catch (caught) { if (!(caught instanceof DOMException && caught.name === "AbortError")) setServerError(caught instanceof ApiError ? caught.detail : "Không thể kết nối máy chủ"); }
     finally { setSending(false); setInferring(false); }
   };
-  return <main className="loader-page"><a className="back-link" href={wid ? `#/w/${encodeURIComponent(wid)}` : "#/"}><ArrowLeft size={16} strokeWidth={1.75} aria-hidden />Quay lại</a>
-    <div className="loader-panel"><h1>{wid ? "Thêm bảng" : "Tạo workspace mới"}</h1><p className="loader-sub">Tải CSV, TSV, JSON, XLSX hoặc dán bảng từ Excel.</p>
+  const Shell = embedded ? "div" : "main";
+  return <Shell className={embedded ? "loader-embedded" : "loader-page"}>{!embedded && <a className="back-link" href={wid ? `#/w/${encodeURIComponent(wid)}` : "#/"}><ArrowLeft size={16} strokeWidth={1.75} aria-hidden />Quay lại</a>}
+    <div className="loader-panel">{!embedded && <h1>{wid ? "Thêm bảng" : "Tạo workspace mới"}</h1>}<p className="loader-sub">Tải CSV, TSV, JSON, XLSX hoặc dán bảng từ Excel.</p>
     {!wid && <label>Tên workspace<input aria-label="Tên workspace" value={name} maxLength={80} onBlur={() => setNameInteracted(true)} onChange={(event) => { setName(event.target.value); setNameInteracted(true); }} /></label>}
     {nameError && <p className="field-error">{nameError}</p>}
     <div className="loader-tabs" role="tablist"><button type="button" role="tab" aria-selected={tab === "files"} className={tab === "files" ? "active" : ""} onClick={() => setTab("files")}><Upload size={16} strokeWidth={1.75} aria-hidden />Tải file</button><button type="button" role="tab" aria-selected={tab === "paste"} className={tab === "paste" ? "active" : ""} onClick={() => setTab("paste")}><ClipboardPaste size={16} strokeWidth={1.75} aria-hidden />Dán dữ liệu</button></div>
@@ -63,7 +64,7 @@ export function DataLoader({ wid, models = [], selectedModel = "" }: { wid?: str
     {!wid && <div className="ai-box"><label className="ai-option"><input type="checkbox" aria-label="Để AI đề xuất mô tả cột và quy tắc sau khi tải lên" checked={useAi} onChange={(event) => setUseAi(event.target.checked)} />Để AI đề xuất mô tả cột và quy tắc sau khi tải lên</label>
       {useAi && cloudModel && <p className="muted">Lược đồ và vài giá trị mẫu sẽ được gửi tới {cloudModel.label}</p>}</div>}
     <p className="privacy-note"><Cloud size={14} strokeWidth={1.75} aria-hidden />Dữ liệu được lưu trên máy chủ ViSight. Khi hỏi đáp, lược đồ và vài giá trị mẫu được gửi tới mô hình ngôn ngữ đã chọn.</p>
-    <div className="loader-actions"><button type="button" onClick={() => sending ? controller.current?.abort() : history.back()}>Hủy</button><button type="button" className="primary" disabled={disabled} onClick={() => void submit()}>{inferring ? <><Loader2 className="spin" size={14} strokeWidth={1.75} aria-hidden />Đang để AI đọc dữ liệu…</> : sending ? "Đang nạp…" : wid ? "Thêm bảng" : "Tạo workspace"}</button></div>
+    <div className="loader-actions"><button type="button" onClick={() => sending ? controller.current?.abort() : onCancel ? onCancel() : history.back()}>Hủy</button><button type="button" className="primary" disabled={disabled} onClick={() => void submit()}>{inferring ? <><Loader2 className="spin" size={14} strokeWidth={1.75} aria-hidden />Đang để AI đọc dữ liệu…</> : sending ? "Đang nạp…" : wid ? "Thêm bảng" : "Tạo workspace"}</button></div>
     </div>
-  </main>;
+  </Shell>;
 }

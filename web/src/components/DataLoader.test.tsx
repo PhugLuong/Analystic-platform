@@ -158,4 +158,15 @@ describe("DataLoader", () => {
     rerender(<DataLoader wid="ws_x" models={models} selectedModel="m1" />);
     expect(screen.queryByRole("checkbox", { name: AI_LABEL })).not.toBeInTheDocument();
   });
+
+  it("embedded has no back link or page frame and Hủy calls onCancel instead of history.back", () => {
+    const back = vi.spyOn(history, "back").mockImplementation(() => undefined);
+    const cancel = vi.fn();
+    const { container } = render(<DataLoader embedded onCancel={cancel} />);
+    expect(screen.queryByText("Quay lại")).not.toBeInTheDocument();
+    expect(container.querySelector("main")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hủy" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(back).not.toHaveBeenCalled();
+  });
 });

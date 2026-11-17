@@ -47,7 +47,7 @@ describe("App sign-in", () => {
     renderApp();
     expect(await screen.findByText("Không kết nối được máy chủ.")).toBeInTheDocument();
     up = true; fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
-    expect(await screen.findByText("Olist")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Olist" })).toBeInTheDocument();
   });
 
   it("signs in with the right password and shows the workspace list", async () => {
@@ -60,7 +60,7 @@ describe("App sign-in", () => {
     renderApp();
     await screen.findByRole("button", { name: "Đăng nhập" });
     signIn("an.user", "pass-1234");
-    expect(await screen.findByText("Olist")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Olist" })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/login", expect.objectContaining({ body: JSON.stringify({ username: "an.user", password: "pass-1234" }) }));
     expect(screen.getByRole("button", { name: "Tài khoản an.user" })).toHaveTextContent("A");
   });
@@ -87,7 +87,7 @@ describe("App sign-in", () => {
   it("runs without an account menu when login is off", async () => {
     mockServer((url) => url === "/api/auth/me" ? authOff() : undefined);
     renderApp();
-    expect(await screen.findByText("Olist")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Olist" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Tài khoản/ })).not.toBeInTheDocument();
   });
 
@@ -107,7 +107,7 @@ describe("App sign-in", () => {
       return undefined;
     });
     renderApp();
-    expect(await screen.findByText("Olist")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Olist" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Tài khoản an.user" }));
     fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
     expect(await screen.findByRole("button", { name: "Đăng nhập" })).toBeInTheDocument();
@@ -117,7 +117,7 @@ describe("App sign-in", () => {
     fireEvent.change(password, { target: { value: "pass-1234" } });
     // jsdom has no implicit submission: Enter is the key event plus the form submit a browser would then fire.
     fireEvent.keyDown(password, { key: "Enter" }); fireEvent.submit(password.closest("form")!);
-    expect(await screen.findByText("Olist")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Olist" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tài khoản an.user" })).toBeInTheDocument();
   });
 
@@ -132,7 +132,7 @@ describe("App sign-in", () => {
     mockServer((url) => url === "/api/auth/me" ? authOff() : undefined);
     renderApp("#/users");
     await waitFor(() => expect(window.location.hash).toBe("#/"));
-    expect(await screen.findByText("Olist")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Olist" })).toBeInTheDocument();
     expect(screen.queryByText("Cần quyền quản trị viên.")).not.toBeInTheDocument();
   });
 });
