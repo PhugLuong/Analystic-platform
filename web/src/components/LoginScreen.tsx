@@ -2,9 +2,11 @@ import { useState, type FormEvent } from "react";
 
 import { ApiError, api } from "../api/client";
 import type { AuthMe } from "../api/types";
+import { Brand } from "./Brand";
 
 type Mode = "login" | "register" | "reset";
 const NAME_PATTERN = /^[a-z0-9_.-]{3,32}$/;
+const TITLES: Record<Mode, string> = { login: "Đăng nhập", register: "Đăng ký tài khoản", reset: "Quên mật khẩu" };
 const REGISTERED = "Đã gửi yêu cầu đăng ký. Bạn có thể đăng nhập sau khi quản trị viên duyệt.";
 
 export function LoginScreen({ notice, onSignedIn }: { notice: string; onSignedIn: (me: AuthMe) => void }) {
@@ -31,7 +33,8 @@ export function LoginScreen({ notice, onSignedIn }: { notice: string; onSignedIn
   };
   return <main className="auth-page">
     <form className="login-card" onSubmit={(event) => void submit(event)}>
-      <h1>ViSight</h1><p className="login-sub">Hỏi đáp dữ liệu bán lẻ bằng tiếng Việt</p>
+      <h1 className="login-brand"><Brand size={36} /></h1><p className="login-sub">Hỏi đáp dữ liệu bán lẻ bằng tiếng Việt</p>
+      <h2 className="login-mode">{TITLES[mode]}</h2>
       {notice && mode === "login" && <p className="login-notice">{notice}</p>}
       {info && <p className="login-ok" role="status">{info}</p>}
       <label>Tên đăng nhập<input name="username" autoComplete="username" autoFocus value={username} onChange={(event) => setUsername(event.target.value)} /></label>
@@ -48,6 +51,7 @@ export function LoginScreen({ notice, onSignedIn }: { notice: string; onSignedIn
       <div className="login-links">{mode === "login"
         ? <><button className="link-button" type="button" onClick={() => switchTo("register")}>Đăng ký tài khoản</button><button className="link-button" type="button" onClick={() => switchTo("reset")}>Quên mật khẩu?</button></>
         : <button className="link-button" type="button" onClick={() => switchTo("login")}>Quay lại đăng nhập</button>}</div>
+      <p className="login-foot">© ViSight · Đồ án tốt nghiệp</p>
     </form>
   </main>;
 }

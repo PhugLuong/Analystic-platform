@@ -3,6 +3,7 @@ import { BookOpen, Database, LayoutDashboard, LogOut, Network, Plus, Users } fro
 
 import { api } from "../api/client";
 import { thumbnailCache } from "../chart/thumbnailCache";
+import { Brand } from "./Brand";
 import { routeHref, type Screen } from "../routing";
 import { useAppDispatch, useAppSelector } from "../store";
 import { signedOut } from "../store/appSlice";
@@ -39,7 +40,7 @@ function UserMenu() {
 export function Rail({ wid, sid, screen }: { wid?: string; sid?: string; screen?: Screen }) {
   const isNew = !wid && window.location.hash === "#/new";
   return <nav className="rail" aria-label="Màn hình">
-    <a className="rail-logo" href="#/" aria-label="ViSight" title="ViSight"><span>V</span></a>
+    <a className="rail-logo" href="#/" aria-label="ViSight" title="ViSight"><Brand size={28} wordmark={false} /></a>
     <a className={isNew ? "rail-item active" : "rail-item"} href="#/new" aria-label="Workspace mới" title="Workspace mới" aria-current={isNew ? "page" : undefined}>
       <Plus size={18} strokeWidth={1.75} aria-hidden />
     </a>

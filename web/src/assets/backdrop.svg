@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dbe6f7"/>
+      <stop offset="0.55" stop-color="#eef3fb"/>
+      <stop offset="1" stop-color="#f7f5ef"/>
+    </linearGradient>
+    <filter id="wash" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="46"/>
+    </filter>
+    <filter id="paper" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="7" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.35  0 0 0 0 0.45  0 0 0 0 0.65  0 0 0 0.9 -0.25"/>
+    </filter>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#sky)"/>
+  <g filter="url(#wash)">
+    <ellipse cx="260" cy="170" rx="360" ry="190" fill="#9db8e6" opacity="0.4"/>
+    <ellipse cx="1280" cy="130" rx="300" ry="150" fill="#b9cdee" opacity="0.42"/>
+    <path d="M520 520C700 380 980 430 1080 580C1160 720 920 820 700 790C500 760 400 640 520 520Z" fill="#b9cdee" opacity="0.3"/>
+    <ellipse cx="170" cy="840" rx="300" ry="170" fill="#9db8e6" opacity="0.3"/>
+    <ellipse cx="1420" cy="560" rx="240" ry="200" fill="#9db8e6" opacity="0.26"/>
+  </g>
+  <rect width="1600" height="1000" filter="url(#paper)" opacity="0.07"/>
+  <rect width="1600" height="1000" fill="url(#grid)" opacity="0.35"/>
+  <g fill="#2753d8" opacity="0.1">
+    <rect x="1010" y="850" width="34" height="70" rx="4"/>
+    <rect x="1070" y="815" width="34" height="105" rx="4"/>
+    <rect x="1130" y="835" width="34" height="85" rx="4"/>
+    <rect x="1190" y="780" width="34" height="140" rx="4"/>
+    <rect x="1250" y="740" width="34" height="180" rx="4"/>
+    <rect x="1310" y="700" width="34" height="220" rx="4"/>
+  </g>
+  <polyline points="1000,800 1087,770 1147,785 1207,720 1267,680 1327,630 1420,570" fill="none" stroke="#2753d8" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.12"/>
+  <g fill="#2753d8" opacity="0.12">
+    <circle cx="1087" cy="770" r="5"/>
+    <circle cx="1207" cy="720" r="5"/>
+    <circle cx="1327" cy="630" r="5"/>
+    <circle cx="1420" cy="570" r="5"/>
+  </g>
+</svg>
