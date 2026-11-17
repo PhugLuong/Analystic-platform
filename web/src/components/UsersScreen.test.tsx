@@ -155,6 +155,8 @@ describe("UsersScreen", () => {
       setup(undefined, false, queue);
       const box = await screen.findByRole("region", { name: "Chờ xử lý" });
       expect(within(box).getByText("cho.duyet")).toBeInTheDocument();
+      expect(within(box).getByText("Chờ duyệt")).toBeInTheDocument();
+      expect(within(box).getByText("Yêu cầu đặt lại mật khẩu")).toBeInTheDocument();
       expect(within(box).getByText(/14\/11\/2026 09:05/)).toBeInTheDocument();
       expect(within(box).getByText("Báo mật khẩu mới cho người dùng qua kênh nội bộ.")).toBeInTheDocument();
       const table = screen.getByRole("table");

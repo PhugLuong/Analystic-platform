@@ -214,7 +214,7 @@ function RulesTab({ wid, schema, onSchemaReload }: { wid: string; schema: Worksp
 export function CatalogScreen({ wid, schema, onSchemaReload, modelId }: { wid: string; schema: WorkspaceSchema; onSchemaReload: () => Promise<void> | void; modelId?: string }) {
   const [tab, setTab] = useState<Tab>("catalog");
   return <main className="screen-content">
-    <header className="screen-head"><h1>Tri thức</h1><p>Ý nghĩa các trường và quy tắc nghiệp vụ của workspace</p></header>
+    <div className="screen-intro"><p>Ý nghĩa của bảng, cột và quy tắc nghiệp vụ giúp trợ lý trả lời đúng.</p></div>
     <p className="knowledge-status">{summary(schema)}</p>
     <div className="data-tabs catalog-tabs" role="tablist" aria-label="Tri thức">
       <button type="button" role="tab" aria-selected={tab === "catalog"} className={tab === "catalog" ? "active" : ""} onClick={() => setTab("catalog")}><BookOpen size={16} strokeWidth={1.75} />Catalog</button>

@@ -49,7 +49,7 @@ export function UsersScreen() {
   const waiting = users?.filter((user) => user.status === "pending") ?? []; const resets = users?.filter((user) => user.status === "active" && user.reset_requested_at) ?? [];
   const reject = (user: UserRow) => { if (window.confirm(`Từ chối và xóa yêu cầu của “${user.username}”?`)) void act(() => api.deleteUser(user.id), "Không thể từ chối yêu cầu"); };
   return <main className="users-page">
-    <h1>Người dùng</h1>
+    <header className="users-head"><h1>Người dùng</h1><p className="users-sub">Quản lý tài khoản, vai trò và các yêu cầu đang chờ xử lý.</p></header>
     <form className="user-add" onSubmit={(event) => { event.preventDefault(); if (nameOk && passwordOk && !adding) void add(); }}>
       <div className="user-add-row">
         <div className="user-add-field"><input aria-label="Tên đăng nhập" placeholder="Tên đăng nhập" autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} />
@@ -65,9 +65,9 @@ export function UsersScreen() {
     {loadError && <div className="notice error" role="alert">{loadError}<button type="button" onClick={() => void load()}>Thử lại</button></div>}
     {(waiting.length > 0 || resets.length > 0) && <section className="pending-box" aria-label="Chờ xử lý">
       <h2>Chờ xử lý</h2>
-      {waiting.map((user) => <div className="pending-row" key={user.id}><span><span className="mono">{user.username}</span><span className="muted"> · chờ duyệt đăng ký, {dateLabel(user.created_at)}</span></span>
+      {waiting.map((user) => <div className="pending-row" key={user.id}><span><span className="mono">{user.username}</span><span className="tag-small">Chờ duyệt</span><span className="muted"> · đăng ký {dateLabel(user.created_at)}</span></span>
         <div className="user-actions"><button type="button" onClick={() => void act(() => api.updateUser(user.id, { status: "active" }), "Không thể duyệt tài khoản")}>Duyệt</button><button className="danger-button" type="button" onClick={() => reject(user)}>Từ chối</button></div></div>)}
-      {resets.map((user) => <div className="pending-row" key={user.id}><span><span className="mono">{user.username}</span><span className="muted"> · yêu cầu đặt lại mật khẩu lúc {timeLabel(user.reset_requested_at ?? "")}</span></span>
+      {resets.map((user) => <div className="pending-row" key={user.id}><span><span className="mono">{user.username}</span><span className="tag-small">Yêu cầu đặt lại mật khẩu</span><span className="muted"> · lúc {timeLabel(user.reset_requested_at ?? "")}</span></span>
         <div className="user-actions"><button type="button" onClick={() => { setResetting(user.id); setNewPassword(""); }}>Đặt mật khẩu mới</button></div></div>)}
       <p className="pending-note">Báo mật khẩu mới cho người dùng qua kênh nội bộ.</p>
     </section>}

@@ -226,6 +226,24 @@ data: {}
     expect(screen.queryByRole("button", { name: "Số đơn theo trạng thái" })).not.toBeInTheDocument();
   });
 
+  it("shows the add-data page inside the workspace frame with a breadcrumb header", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/auth/me") return authOff();
+      if (url === "/api/workspaces/ws_x/schema") return json({ ...schema, dataset: "Shop", workspace_id: "ws_x", readonly: false, edited: { tables: [], columns: [] } });
+      throw new Error(url);
+    });
+    const { container } = renderApp("#/w/ws_x/add");
+    expect(await screen.findByRole("heading", { name: "Thêm bảng" })).toBeInTheDocument();
+    const frame = container.querySelector(".app-shell") as HTMLElement;
+    expect(frame.querySelector(".rail")).not.toBeNull();
+    const header = frame.querySelector(".topbar") as HTMLElement;
+    expect(within(header).getByText("Shop")).toBeInTheDocument();
+    expect(within(header).getByText("Thêm dữ liệu")).toBeInTheDocument();
+    expect(container.querySelector(".standalone-shell")).toBeNull();
+    expect(container.querySelector(".screen-head")).toBeNull();
+  });
+
   it("shows the model screen without the assistant", async () => {
     mockApi();
     renderApp("#/w/olist/s/new-session/model");
@@ -248,7 +266,8 @@ data: {}
     mockApi();
     renderApp("#/w/olist/s/new-session/catalog");
 
-    expect(await screen.findByRole("heading", { name: "Tri thức" })).toBeInTheDocument();
+    expect(await screen.findByText("Ý nghĩa của bảng, cột và quy tắc nghiệp vụ giúp trợ lý trả lời đúng.")).toBeInTheDocument();
+    expect(document.querySelector(".screen-head")).toBeNull();
     expect(screen.getByText("Workspace mẫu chỉ đọc.")).toBeInTheDocument();
     expect(document.querySelector(".assistant")).not.toBeInTheDocument();
   });

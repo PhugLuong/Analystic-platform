@@ -63,7 +63,7 @@ function AppRoutes() {
     window.location.hash = "#/";
   }, [auth.status, blockedUsers]);
   const content = route.kind === "users" ? (blockedUsers ? null : <Standalone><Rail /><UsersScreen /></Standalone>) : route.kind === "list" ? <Standalone><Rail /><HomeScreen /></Standalone> : route.kind === "new" ? <Standalone><Rail /><HomeScreen createOpen onCloseCreate={closeCreate} /></Standalone>
-    : route.kind === "add" ? <Standalone><Rail wid={route.wid} screen="data" /><AddRoute wid={route.wid} onMissing={missingWorkspace} /></Standalone>
+    : route.kind === "add" ? <AddRoute wid={route.wid} onMissing={missingWorkspace} />
       : <WorkspaceRoute key={`${route.wid}:${route.kind === "session" ? route.sid : ""}`} wid={route.wid} sid={route.kind === "session" ? route.sid : undefined} onMissing={missingWorkspace}
         screen={route.screen} onSessionMissing={() => { setFlash("Phiên không còn tồn tại"); window.location.hash = routeHref({ kind: "workspace", wid: route.wid, screen: route.screen }); }} />;
   return <>{flash && <div className="notice error route-flash">{flash}</div>}{content}</>;
@@ -74,9 +74,15 @@ function Standalone({ children }: { children: ReactNode }) {
 }
 
 function AddRoute({ wid, onMissing }: { wid: string; onMissing: () => void }) {
-  const [ready, setReady] = useState(false);
-  useEffect(() => { void api.workspaceSchema(wid).then((schema) => { if (schema.readonly) window.location.hash = `#/w/${encodeURIComponent(wid)}`; else setReady(true); }).catch(onMissing); }, [onMissing, wid]);
-  return ready ? <DataLoader wid={wid} /> : <p className="loading-page"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải…</p>;
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => { void api.workspaceSchema(wid).then((schema) => { if (schema.readonly) window.location.hash = `#/w/${encodeURIComponent(wid)}`; else setName(schema.display_name || schema.dataset); }).catch(onMissing); }, [onMissing, wid]);
+  return <div className="app-shell assistant-hidden">
+    <Rail wid={wid} screen="data" />
+    <section className="workspace-center">
+      <header className="topbar"><nav className="crumbs" aria-label="Đường dẫn"><a className="crumb-root" href="#/">Workspace</a><span className="crumb-sep" aria-hidden>›</span><span className="crumb-ws">{name ?? "…"}</span><span className="crumb-sep" aria-hidden>›</span><span className="crumb-screen">Thêm dữ liệu</span></nav></header>
+      <div className="screen-scroll">{name === null ? <p className="loading-page"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải…</p> : <DataLoader wid={wid} />}</div>
+    </section>
+  </div>;
 }
 
 function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid: string; sid?: string; screen: Screen; onMissing: () => void; onSessionMissing: () => void }) {
@@ -151,7 +157,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   }, [app.ask.status, app.selectedModel, app.session.sid, dispatch, wid]);
   // Repeat the exact request that failed: follow-up context, no_clarify flag, or the report body.
   const retry = () => { const last = lastRequest.current; if (!last) return; if (last.kind === "ask") void ask(last.question, last.parentId, last.noClarify); else void writeReport(last.body); };
-  if (!ready || !workspaceSchema) return <p className="loading-page"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải workspace…</p>;
+  if (!ready || !workspaceSchema) return <p className="loading-page fill"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải workspace…</p>;
   const assistantVisible = (screen === "data" || screen === "page") && !assistantHidden;
   const navigateToData = (name: string) => {
     dispatch(viewSource(name)); void loadPreview(name);
