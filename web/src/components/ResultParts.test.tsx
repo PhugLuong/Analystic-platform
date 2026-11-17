@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api } from "../api/client";
 import type { DataDocument, ResultRecord } from "../api/types";
@@ -8,6 +8,8 @@ import type { ChartEncoding } from "../chart/chartTypes";
 import { makeStore } from "../store";
 import { bootstrapped, sessionLoaded } from "../store/appSlice";
 import { ResultBody, StatusCard } from "./ResultParts";
+
+vi.mock("./ChartView", () => ({ ChartView: () => <div data-testid="chart" /> }));
 
 const document_: DataDocument = {
   summary: ["Tóm tắt"], issues: [], relations: [], conventions: [],
@@ -127,5 +129,99 @@ describe("StatusCard out of scope", () => {
   it("omits the suggestion heading when there are none", () => {
     render(<StatusCard status="out_of_scope" error={null} sql={null} scopeReason="x" suggestions={[]} />);
     expect(screen.queryByText("Bạn có thể hỏi:")).not.toBeInTheDocument();
+  });
+});
+
+describe("ResultBody split", () => {
+  const chartEncoding: ChartEncoding = { chartKind: "barV", channels: { x: { field: "g", aggregate: "none" }, y: { field: "n", aggregate: "sum" } }, ordered: false };
+  const chartRecord: ResultRecord = { ...base, columns: [{ name: "g", duckdb_type: "VARCHAR", kind: "str" }, { name: "n", duckdb_type: "BIGINT", kind: "num" }], rows: [["a", 1], ["b", 2]], row_count: 2 };
+  const chartProps = { encoding: chartEncoding };
+  const separator = () => screen.getByRole("separator", { name: "Kéo để đổi kích thước biểu đồ và bảng" });
+  const stored = () => window.localStorage.getItem("viqa.result-split");
+  afterEach(() => { vi.restoreAllMocks(); window.localStorage.clear(); });
+
+  it("shows a separator at 50 percent by default", () => {
+    renderResult(chartRecord, chartProps);
+    expect(separator()).toHaveAttribute("aria-valuenow", "50");
+    expect(separator()).toHaveAttribute("aria-orientation", "horizontal");
+    expect(separator()).toHaveAttribute("tabindex", "0");
+  });
+
+  it("changes with keys and double-click and persists the value", () => {
+    const { container } = renderResult(chartRecord, chartProps);
+    fireEvent.keyDown(separator(), { key: "ArrowDown" });
+    expect(separator()).toHaveAttribute("aria-valuenow", "55");
+    fireEvent.keyDown(separator(), { key: "ArrowUp" });
+    fireEvent.keyDown(separator(), { key: "ArrowUp" });
+    expect(separator()).toHaveAttribute("aria-valuenow", "45");
+    fireEvent.keyDown(separator(), { key: "Home" });
+    expect(separator()).toHaveAttribute("aria-valuenow", "20");
+    expect(stored()).toBe("0.2");
+    fireEvent.keyDown(separator(), { key: "End" });
+    expect(separator()).toHaveAttribute("aria-valuenow", "80");
+    fireEvent.doubleClick(separator());
+    expect(separator()).toHaveAttribute("aria-valuenow", "50");
+    expect(stored()).toBe("0.5");
+    expect(container.querySelector<HTMLElement>(".chart-row")!.style.flexGrow).toBe("0.5");
+  });
+
+  it("follows a pointer drag and clamps to 0.2 and 0.8", () => {
+    const { container } = renderResult(chartRecord, chartProps);
+    vi.spyOn(container.querySelector(".result-body")!, "getBoundingClientRect").mockReturnValue({ top: 100, height: 500, bottom: 600, left: 0, right: 0, width: 0, x: 0, y: 100, toJSON: () => ({}) });
+    fireEvent.pointerDown(separator(), { clientY: 350, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(separator(), { clientY: 250, pointerId: 1 });
+    expect(separator()).toHaveAttribute("aria-valuenow", "30");
+    fireEvent.pointerMove(separator(), { clientY: 110, pointerId: 1 });
+    expect(separator()).toHaveAttribute("aria-valuenow", "20");
+    fireEvent.pointerMove(separator(), { clientY: 900, pointerId: 1 });
+    expect(separator()).toHaveAttribute("aria-valuenow", "80");
+    fireEvent.pointerUp(separator(), { pointerId: 1 });
+    fireEvent.pointerMove(separator(), { clientY: 250, pointerId: 1 });
+    expect(separator()).toHaveAttribute("aria-valuenow", "80");
+    expect(stored()).toBe("0.8");
+  });
+
+  it("zooms the chart with the quick buttons without passing the limits", () => {
+    renderResult(chartRecord, chartProps);
+    fireEvent.click(screen.getByRole("button", { name: "Phóng to biểu đồ" }));
+    expect(separator()).toHaveAttribute("aria-valuenow", "60");
+    fireEvent.click(screen.getByRole("button", { name: "Thu nhỏ biểu đồ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Thu nhỏ biểu đồ" }));
+    expect(separator()).toHaveAttribute("aria-valuenow", "40");
+    for (let i = 0; i < 6; i += 1) fireEvent.click(screen.getByRole("button", { name: "Phóng to biểu đồ" }));
+    expect(separator()).toHaveAttribute("aria-valuenow", "80");
+  });
+
+  it("restores a stored ratio and ignores an invalid one", () => {
+    window.localStorage.setItem("viqa.result-split", "0.7");
+    const first = renderResult(chartRecord, chartProps);
+    expect(separator()).toHaveAttribute("aria-valuenow", "70");
+    first.unmount();
+    window.localStorage.setItem("viqa.result-split", "abc");
+    renderResult(chartRecord, chartProps);
+    expect(separator()).toHaveAttribute("aria-valuenow", "50");
+  });
+
+  it("has no separator for KPI results, table-only results or a maximized table", () => {
+    const kpi = renderResult(base, { encoding: { chartKind: "kpi", channels: { y: { field: "n", aggregate: "none" } }, ordered: false } });
+    expect(screen.queryByRole("separator")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Phóng to biểu đồ" })).toBeNull();
+    kpi.unmount();
+    const plain = renderResult(base);
+    expect(screen.queryByRole("separator")).toBeNull();
+    plain.unmount();
+    renderResult(chartRecord, chartProps);
+    expect(separator()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Phóng to bảng" }));
+    expect(screen.queryByRole("separator")).toBeNull();
+  });
+
+  it("still renders at 0.5 when localStorage throws", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("denied"); });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("denied"); });
+    renderResult(chartRecord, chartProps);
+    expect(separator()).toHaveAttribute("aria-valuenow", "50");
+    fireEvent.keyDown(separator(), { key: "ArrowDown" });
+    expect(separator()).toHaveAttribute("aria-valuenow", "55");
   });
 });
