@@ -17,7 +17,12 @@ Quy tắc viết:
 5. Có đơn vị nếu biết (đơn, sản phẩm, khách...).
 6. Chỉ dùng số có trong dữ kiện và chép đúng định dạng đã viết (giữ dấu chấm, dấu phẩy). Không tự tính số mới.
 7. luu_y: chỉ khi dữ kiện cho thấy giới hạn (kỳ cuối bất thường, tỷ trọng tính trên danh sách giới hạn, chỉ số không cộng dồn); nếu không thì để rỗng.
-8. gia_thuyet: tối đa 1 câu; giải thích khả dĩ cho điểm đáng chú ý nhất, dựa trên hiểu biết về bán lẻ; không chứa con số; viết như điều cần kiểm chứng ("có thể...", "nhiều khả năng..."); để rỗng nếu không có giả thuyết hợp lý.
+8. gia_thuyet: tối đa 1 câu; giải thích khả dĩ cho điểm đáng chú ý nhất, dựa trên hiểu biết về bán lẻ; không chứa con số; viết như điều cần kiểm chứng ("có thể...", "nhiều khả năng..."); để rỗng nếu không có giả thuyết hợp lý. Yếu tố nêu trong giả thuyết phải là thứ kiểm tra được bằng các bảng và cột đã cho, hoặc là giới hạn của dữ liệu; không nêu mùa vụ khi kết quả không có chiều thời gian.
 9. next_questions: đúng 3 câu hỏi tiếng Việt, mỗi câu trả lời được bằng các bảng và cột ở trên, không lặp lại câu người dùng vừa hỏi. Nếu có gia_thuyet thì câu đầu tiên phải là câu kiểm chứng giả thuyết đó.
+
+10. Trả lời đúng chiều câu hỏi: hỏi thấp nhất thì kết luận nêu mục thấp nhất.
+11. Chỉ dùng tính từ đánh giá (rõ, sát nhau, tập trung, phân tán, tăng, giảm, đi ngang, biến động) khi dữ kiện có nhãn tương ứng (`khoang_cach_1_2`, `muc_do_tap_trung`, `xu_huong`); không chép lời đánh giá của thẻ mẫu nếu nhãn khác.
+12. Câu hỏi dạng 'những … nào' thì kết luận nêu tên 3 mục đầu và nói rõ tổng số mục; không liệt kê thiếu mà làm như đã đủ.
+13. Viết số kèm đơn vị theo `don_vi` (ví dụ '3.804 hóa đơn'); tỷ lệ thay đổi theo điểm phần trăm thì viết 'điểm phần trăm'.
 
 Trả về JSON đúng lược đồ: ket_luan (chuỗi), phat_hien (danh sách chuỗi), luu_y (chuỗi), gia_thuyet (chuỗi), next_questions (danh sách chuỗi).

@@ -4,6 +4,7 @@ Three versions write on the same rows: V0 (old prompt), V1 (analyst frame, no st
 Commands (registered in `viqa.bench.__main__`):
     python -m viqa.bench insight --variant V0|V1|V2 --model <id> --out runs/insight/<tag> [--resume]
     python -m viqa.bench insight-blind --v0 DIR --v1 DIR --v2 DIR --out DIR [--seed N]
+    python -m viqa.bench insight-metrics --run DIR [--cases FILE]   (T53e: metrics again from stored texts, no LLM)
 """
 from __future__ import annotations
 
@@ -38,6 +39,11 @@ MAX_BLIND_ROWS = 10
 
 COMPARISON_WORDS = ("chiếm", "gấp", "chênh", "so với", "cao hơn", "thấp hơn", "tăng", "giảm")
 VAGUE_WORDS = ("khá", "đáng kể", "ấn tượng", "rất cao", "rất thấp")
+# T53e: wording mistakes the new fact pack is meant to prevent.
+_BAD_RATIO = re.compile(r"gấp\s+(?:0[,.]\d+|1[,.][01]\d*)\s+lần", re.IGNORECASE)
+_UNIT_DUP = re.compile(r"\d\s+số\s+[a-zà-ỹ]", re.IGNORECASE)
+_RAW_PERIOD = re.compile(r"\b\d{4}-\d{2}\b|\b\d{4}-Q\d\b")
+_RELATIVE_RATE = re.compile(r"(?:tăng|giảm)\s+\d+(?:[.,]\d+)?\s*%", re.IGNORECASE)
 _RAW_COLUMN = re.compile(r"\b[a-z]+_[a-z_]+\b")
 _WORD = re.compile(r"\w+")
 # Words that do not make a question "about" a hypothesis (function words and hedges, Vietnamese syllables).
@@ -174,6 +180,27 @@ def has_raw_column(text: str, columns: list[str]) -> bool:
     return any(token in names for token in _RAW_COLUMN.findall(text))
 
 
+def has_bad_ratio(text: str) -> bool:
+    """'gấp 0,86 lần', 'gấp 1,04 lần': a multiple below 1,2 that should read as a percent or a difference."""
+    return bool(_BAD_RATIO.search(text))
+
+
+def has_unit_dup(text: str) -> bool:
+    """'3.804 số hóa đơn': the display name copied with its counting word."""
+    return bool(_UNIT_DUP.search(text))
+
+
+def has_raw_period(text: str) -> bool:
+    """'2025-10' or '2025-Q4' written as such instead of 'tháng 10/2025' or 'quý 4/2025'."""
+    return bool(_RAW_PERIOD.search(text))
+
+
+def has_relative_rate(text: str) -> bool:
+    """A sentence that says a rate rose or fell by N% without 'điểm phần trăm'."""
+    return any(_RELATIVE_RATE.search(sentence) and "điểm phần trăm" not in sentence.lower()
+               for sentence in split_sentences(text))
+
+
 def content_words(text: str) -> set[str]:
     return {word for word in _WORD.findall(text.lower()) if len(word) >= 3 and word not in STOPWORDS}
 
@@ -200,19 +227,23 @@ def _rate(hits: int, total: int) -> float | None:
 
 
 def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase], variant: str,
-                    model: str) -> dict[str, Any]:
+                    model: str, previous: dict[str, Any] | None = None) -> dict[str, Any]:
+    """`previous`: an earlier metrics.json whose `numbers_ok_rate` is kept (the facts of that run are gone)."""
     records = [record for record in records if record["id"] in cases]
     scored = [record for record in records if not record.get("error") and record.get("insight_source")]
     units = [unit for record in scored for unit in _units(record)]
     ok = 0
     for record in scored:
         case = cases.get(record["id"])
-        facts = compute_facts(case.result, case.plan()) if case is not None else None
+        facts = compute_facts(case.result, case.plan(), case.question) if case is not None else None
         ok += facts is not None and numbers_supported(record.get("insight") or "", facts, record["question"])
     with_hypothesis = [record for record in scored if (record.get("insight_parts") or {}).get("gia_thuyet")]
     checked = sum(1 for record in with_hypothesis
                   if record.get("next_questions")
                   and shares_content(record["insight_parts"]["gia_thuyet"], record["next_questions"][0]))
+    rate_scored = [record for record in scored
+                   if compute_facts(cases[record["id"]].result, cases[record["id"]].plan(), record["question"]).rate]
+    texts = [_full_text(record) for record in scored]
     metrics: dict[str, Any] = {
         "variant": variant, "model": model, "n": len(records), "n_scored": len(scored),
         "n_error": sum(1 for record in records if record.get("error")),
@@ -224,7 +255,14 @@ def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase]
         "raw_column_rate": _rate(sum(has_raw_column(_full_text(r), r.get("columns", [])) for r in scored), len(scored)),
         "vague_rate": _rate(sum(has_vague_without_comparison(_full_text(r)) for r in scored), len(scored)),
         "hypothesis_rate": None, "hypothesis_checked_rate": None,
-        "numbers_ok_rate": _rate(ok, len(scored)),
+        "numbers_ok_rate": (previous["numbers_ok_rate"] if previous and "numbers_ok_rate" in previous
+                            else _rate(ok, len(scored))),
+        "bad_ratio_rate": _rate(sum(has_bad_ratio(text) for text in texts), len(scored)),
+        "unit_dup_rate": _rate(sum(has_unit_dup(text) for text in texts), len(scored)),
+        "raw_period_rate": _rate(sum(has_raw_period(text) for text in texts), len(scored)),
+        "rate_relative_rate": _rate(sum(has_relative_rate(_full_text(record)) for record in rate_scored),
+                                    len(rate_scored)),
+        "n_rate_cases": len(rate_scored),
         "dropped_mean": _rate_mean([r.get("insight_dropped", 0) for r in scored]),
         "mean_input_tokens": _rate_mean([r["usage"]["input_tokens"] for r in scored]),
         "mean_output_tokens": _rate_mean([r["usage"]["output_tokens"] for r in scored]),
@@ -233,6 +271,22 @@ def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase]
     if variant != "V0":
         metrics["hypothesis_rate"] = _rate(len(with_hypothesis), len(scored))
         metrics["hypothesis_checked_rate"] = _rate(checked, len(with_hypothesis))
+    return metrics
+
+
+def recompute_metrics(run_dir: str | Path, cases: list[InsightCase]) -> dict[str, Any]:
+    """T53e: reads `cases.jsonl` of a finished run (never changed) and rewrites its `metrics.json`; no LLM call."""
+    run = Path(run_dir)
+    records = list(_read_records(run / "cases.jsonl").values())
+    if not records:
+        raise ValueError(f"Không có kết quả trong {run / 'cases.jsonl'}")
+    meta_path, metrics_path = run / "meta.json", run / "metrics.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+    previous = json.loads(metrics_path.read_text(encoding="utf-8")) if metrics_path.exists() else None
+    variant = meta.get("variant") or records[0]["variant"]
+    model = meta.get("model") or records[0]["model"]
+    metrics = compute_metrics(records, {case.id: case for case in cases}, variant, model, previous)
+    metrics_path.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
     return metrics
 
 
@@ -399,6 +453,9 @@ def register(commands: Any) -> None:
     blind.add_argument("--out", required=True)
     blind.add_argument("--cases", default=DEFAULT_CASES)
     blind.add_argument("--seed", type=int, default=53)
+    again = commands.add_parser("insight-metrics")
+    again.add_argument("--run", required=True, help="run directory with cases.jsonl (and meta.json)")
+    again.add_argument("--cases", default=DEFAULT_CASES)
 
 
 def _select(cases: list[InsightCase], ids: str | None) -> list[InsightCase]:
@@ -414,6 +471,10 @@ def _select(cases: list[InsightCase], ids: str | None) -> list[InsightCase]:
 def run_command(args: argparse.Namespace) -> int:
     """Handles `insight` and `insight-blind`; the caller prints errors."""
     cases = load_insight_cases(args.cases)
+    if args.command == "insight-metrics":
+        metrics = recompute_metrics(args.run, cases)
+        print(json.dumps(metrics, ensure_ascii=False, indent=2))
+        return 0
     if args.command == "insight-blind":
         build_blind({variant: getattr(args, variant.lower()) for variant in VARIANTS}, cases, args.out, args.seed)
         print(f"Đã ghi {Path(args.out) / 'blind.html'} và {Path(args.out) / 'key.json'} (giữ key.json riêng).")

@@ -62,7 +62,8 @@ def finding_from_record(record: dict[str, Any], session_id: str) -> Finding:
             rows=rows, row_count=int(record.get("row_count") or len(rows)),
         )
         plan = record.get("plan")
-        facts = compute_facts(result, AnalysisPlan.model_validate(plan) if isinstance(plan, dict) else None)
+        facts = compute_facts(result, AnalysisPlan.model_validate(plan) if isinstance(plan, dict) else None,
+                               str(record.get("question", "")))
     return Finding(question=str(record.get("question", "")), status=str(record.get("status", "")), facts=facts,
                    session_id=session_id, result_id=str(record.get("id", "")))
 

@@ -159,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "run" and args.split in {"test", "all"} and not args.allow_test:
             print("Lỗi: Tập test chỉ dùng khi báo cáo", file=sys.stderr)
             return 1
-        if args.command in {"insight", "insight-blind"}:  # T53d: stored results, no database flag
+        if args.command in {"insight", "insight-blind", "insight-metrics"}:  # T53d: stored results, no database flag
             return insight_eval.run_command(args)
         if args.command == "summarize":
             summary = summarize(args.run_dir)

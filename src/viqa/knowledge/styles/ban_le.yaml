@@ -85,8 +85,8 @@ cards:
   question: 10 sản phẩm có doanh thu cao nhất?
   ket_luan: "{muc_1} dẫn đầu với {gia_tri_1}, chiếm {ty_trong_1}% tổng doanh thu của nhóm 10 sản phẩm."
   phat_hien:
-  - "Khoảng cách ở nhóm đầu rõ: {muc_1} gấp {lan_1_2} lần {muc_2} đứng thứ hai."
-  - 3 sản phẩm đầu chiếm {ty_trong_top3}% — doanh thu tập trung vào ít mặt hàng.
+  - "Khoảng cách ở nhóm đầu {khoang_cach_1_2}: {muc_1} gấp {lan_1_2} lần {muc_2} đứng thứ hai."
+  - "3 sản phẩm đầu chiếm {ty_trong_top3}%; mức tập trung của doanh thu: {muc_do_tap_trung}."
   luu_y: Tỷ trọng ở đây tính trên 10 sản phẩm được liệt kê, không phải toàn bộ cửa hàng.
   gia_thuyet: Mức tập trung cao có thể đến từ vài mặt hàng giá cao chứ không phải bán nhiều; cần xem thêm số lượng bán.
   cau_hoi_tiep:
@@ -99,7 +99,7 @@ cards:
   question: 5 tỉnh có số đơn hàng nhiều nhất?
   ket_luan: "{muc_1} có nhiều đơn nhất với {gia_tri_1} đơn, chiếm {ty_trong_1}% trong 5 tỉnh đứng đầu."
   phat_hien:
-  - "{muc_1} nhiều hơn {muc_2} tới {lan_1_2} lần, cho thấy thị trường lệch hẳn về một địa bàn."
+  - "{muc_1} nhiều hơn {muc_2} tới {lan_1_2} lần; mức tập trung ở nhóm đầu: {muc_do_tap_trung}."
   - "Hai tỉnh cuối danh sách là {muc_4} và {muc_5}, mỗi tỉnh chưa tới {ty_trong_5}%."
   gia_thuyet: Chênh lệch có thể phản ánh quy mô dân số và mức phủ giao hàng hơn là sức mua; nên chuẩn hóa theo số khách.
   cau_hoi_tiep:
@@ -212,7 +212,7 @@ cards:
   patterns: [co_cau, phan_bo_deu]
   source: gso
   question: Số đơn theo ngày trong tuần?
-  ket_luan: "Số đơn phân bố khá đều trong tuần; cao nhất là {muc_1} với {gia_tri_1} đơn."
+  ket_luan: "Cao nhất trong tuần là {muc_1} với {gia_tri_1} đơn; khoảng cách giữa hai ngày đầu: {khoang_cach_1_2}."
   phat_hien:
   - "Ngày thấp nhất ({muc_cuoi}) chỉ kém ngày cao nhất {ty_le_chenh}%."
   gia_thuyet: Nếu ngày cuối tuần thấp hơn, khách có thể mua chủ yếu trong giờ làm việc; cần xem thêm theo giờ.
@@ -277,7 +277,7 @@ cards:
   question: Doanh thu theo tháng?
   ket_luan: "Doanh thu tăng đều trong phần lớn giai đoạn, cao nhất ở {ky_dinh} với {gia_tri_dinh}."
   phat_hien:
-  - "{ky_cuoi} chỉ đạt {gia_tri_cuoi}, bằng {ty_le_ky_cuoi_trung_vi}% mức trung vị các tháng trước."
+  - "{ky_thieu} chỉ có số liệu rất thấp, bằng {ty_le_ky_cuoi_trung_vi}% mức trung vị các tháng đầy đủ trước đó."
   luu_y: Mức sụt ở kỳ cuối nhiều khả năng do dữ liệu của kỳ này chưa đủ ngày; không nên đọc là doanh thu giảm thật.
   cau_hoi_tiep:
   - "Dữ liệu tháng cuối có đến ngày nào?"
@@ -375,7 +375,7 @@ cards:
   patterns: [nhieu_nhom, gap_lan]
   source: gso
   question: So sánh giá trị đơn trung bình giữa các khu vực?
-  ket_luan: "{muc_1} có giá trị đơn trung bình cao nhất ({gia_tri_1}), gấp {lan_1_cuoi} lần {muc_cuoi} ({gia_tri_cuoi})."
+  ket_luan: "{muc_1} có giá trị đơn trung bình cao nhất ({gia_tri_1}), hơn {muc_cuoi} ({gia_tri_cuoi}) là {chenh_lech}."
   phat_hien:
   - "Các khu vực còn lại nằm trong khoảng {gia_tri_cuoi} đến {gia_tri_2}."
   gia_thuyet: Chênh lệch có thể do cơ cấu mặt hàng khác nhau giữa khu vực, không hẳn do sức mua.

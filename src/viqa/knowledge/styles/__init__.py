@@ -35,6 +35,8 @@ so_muc_duoi_1 ty_trong_duoi_1 ty_le_chenh ky_dau gia_tri_dau ky_cuoi gia_tri_cuo
 ky_day gia_tri_day tb_ky so_ky_tang so_ky_giam ky_truoc ty_le_ky_truoc tang_giam_ky_truoc ky_tang_manh muc_tang_manh
 ky_giam_manh muc_giam_manh ty_le_cung_ky tang_giam_cung_ky ty_le_ky_cuoi_trung_vi ky_cuoi_bat_thuong tang_giam
 ty_le_hai_cot
+chieu don_vi hon_1_2_pt lan_lon_nho hon_lon_nho_pt muc_lon muc_nho chenh_diem_pt chenh_diem_pt_ky_truoc
+chenh_diem_pt_cung_ky ky_thieu so_ky_thieu muc_do_tap_trung khoang_cach_1_2 xu_huong
 nhanh_cham bien_1 bien_2 so_dong ty_le_nam_truoc tong_nhom tb_nhom chenh_lech_cuoi ty_trong_nhom ty_trong_5
 binh_quan_thang gia_tri_tb ty_le_huy so_don_huy tong_don so_khach tong_doanh_thu
 """.split())

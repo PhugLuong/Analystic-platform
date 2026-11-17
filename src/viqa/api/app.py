@@ -1463,7 +1463,7 @@ def create_app(
                 step.error = hidden(f"{type(error).__name__}: {error}", model_id)
             facts = Facts()
             if step.result is not None and step.result.rows and step.document is None and step.error is None:
-                facts = compute_facts(step.result, step.plan)
+                facts = compute_facts(step.result, step.plan, question)
             step.facts = facts.lines
             record = _answer_record(step, question, model_id)
             record["workspace_id"] = workspace_id

@@ -54,10 +54,11 @@ def test_status_ranking_has_shares_ratios_and_concentration():
 
 def test_monthly_trend_names_peak_trough_and_last_step():
     facts = compute_facts(result(MONTH_COLUMNS, month_rows(MONTHS)), plan("trend", ["số đơn"]))
-    assert value(facts, "ky_dinh") == "2018-01" and value(facts, "ky_day") == "2018-06"
-    assert value(facts, "ky_truoc") == "2018-07" and value(facts, "ty_le_ky_truoc") == 3.5
+    # T53e: period labels in `named` read as a person says them ("tháng 1/2018"), not as "2018-01"
+    assert value(facts, "ky_dinh") == "tháng 1/2018" and value(facts, "ky_day") == "tháng 6/2018"
+    assert value(facts, "ky_truoc") == "tháng 7/2018" and value(facts, "ty_le_ky_truoc") == 3.5
     assert (value(facts, "so_ky_tang"), value(facts, "so_ky_giam")) == (3, 4)
-    assert value(facts, "tang_giam_ky_truoc") == "tăng" and value(facts, "ky_tang_manh") == "2018-03"
+    assert value(facts, "tang_giam_ky_truoc") == "tăng" and value(facts, "ky_tang_manh") == "tháng 3/2018"
     assert "ky_cuoi_bat_thuong" not in facts.named
     parts = fallback_text(facts, "trend")
     assert parts["ket_luan"] == ("Số đơn giảm từ 7.269 (tháng 1/2018) xuống 6.512 (tháng 8/2018), "
@@ -72,7 +73,10 @@ def test_a_last_month_far_below_the_median_is_flagged():
     facts = compute_facts(result(MONTH_COLUMNS, month_rows(values)), plan("trend", ["số đơn"]))
     assert value(facts, "ky_cuoi_bat_thuong") == 1.0 and value(facts, "ty_le_ky_cuoi_trung_vi") < 50
     note = fallback_text(facts, "trend")["luu_y"]
-    assert note.startswith("Tháng 12/2018 chỉ bằng ") and note.endswith("nhiều khả năng dữ liệu kỳ này chưa đủ.")
+    # T53e: the thin period is named and kept out of the trend keys
+    assert note == ("Tháng 12/2018 có số liệu rất thấp (1 kỳ cuối), nhiều khả năng dữ liệu chưa đủ "
+                    "nên không đưa vào so sánh.")
+    assert value(facts, "ky_cuoi") == "tháng 11/2018"
     quiet = compute_facts(result(MONTH_COLUMNS, month_rows(MONTHS)), plan("trend"))
     assert fallback_text(quiet, "trend")["luu_y"] == ""
 
@@ -80,7 +84,7 @@ def test_a_last_month_far_below_the_median_is_flagged():
 def test_fourteen_months_compare_the_last_month_with_the_same_month_a_year_before():
     values = [100.0] * 12 + [110.0, 130.0]  # 2017-01..2018-02
     facts = compute_facts(result(MONTH_COLUMNS, month_rows(values, 2017, 1)), plan("trend"))
-    assert value(facts, "ky_cuoi") == "2018-02"
+    assert value(facts, "ky_cuoi") == "tháng 2/2018"
     assert value(facts, "ty_le_cung_ky") == 30.0 and value(facts, "tang_giam_cung_ky") == "tăng"
     short = compute_facts(result(MONTH_COLUMNS, month_rows(MONTHS)), plan("trend"))
     assert "ty_le_cung_ky" not in short.named
@@ -99,9 +103,11 @@ def test_an_average_metric_is_never_summed_or_shared():
 def test_two_rows_compare_in_the_order_given():
     data = result([("nam", "VARCHAR"), ("doanh_thu", "DOUBLE")], [["2017", 200.0], ["2018", 250.0]])
     facts = compute_facts(data, plan("comparison", ["doanh thu"]))
-    assert (value(facts, "muc_1"), value(facts, "muc_2")) == ("2017", "2018")
+    assert (value(facts, "muc_1"), value(facts, "muc_2")) == ("năm 2017", "năm 2018")
     assert value(facts, "ty_le_thay_doi") == 25.0 and value(facts, "tang_giam") == "tăng"
-    assert value(facts, "chenh_lech") == 50 and value(facts, "lan_1_cuoi") == 0.8
+    # T53e: no multiple below 1 (the old `lan_1_cuoi` was 0.8); the ratio 1.25 is named from the larger over the smaller
+    assert value(facts, "chenh_lech") == 50 and "lan_1_cuoi" not in facts.named
+    assert value(facts, "lan_lon_nho") == 1.25 and value(facts, "muc_lon") == "năm 2018"
     parts = fallback_text(facts, "comparison")
     assert parts["ket_luan"] == "Năm 2018 đạt 250, tăng 25,0% so với năm 2017 (200)."
     assert parts["phat_hien"] == ["Chênh lệch tuyệt đối là 50."]
