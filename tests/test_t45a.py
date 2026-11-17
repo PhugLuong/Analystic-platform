@@ -290,3 +290,13 @@ def test_pipeline_prompt_uses_new_relation(api):
     client.put(f"/api/workspaces/{wid}/relations", json={"relations": [USER_REL]})
     assert "orders.customer_id -> customers.customer_id" in workspaces.catalog(wid).schema_context().to_prompt()
 
+
+def test_page_card_hidden_defaults_false_and_roundtrips(api):
+    client, _, _ = api
+    url = "/api/workspaces/olist/page"
+    assert client.put(url, json={"title": "T", "items": [note("a"), note("b", hidden=True)]}).status_code == 200
+    items = client.get(url).json()["items"]
+    assert items[0].get("hidden", False) is False and items[1]["hidden"] is True
+    again = [{k: v for k, v in card.items() if k not in ("result", "missing")} for card in items]
+    assert client.put(url, json={"title": "T", "items": again}).status_code == 200
+    assert [card.get("hidden", False) for card in client.get(url).json()["items"]] == [False, True]

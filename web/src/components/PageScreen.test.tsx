@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api } from "../api/client";
 import type { PageView, ResultRecord } from "../api/types";
@@ -35,7 +35,8 @@ function setup(value = page, presenting = false, onExitPresenting = vi.fn(), onR
 }
 
 describe("PageScreen", () => {
-  beforeEach(() => { vi.restoreAllMocks(); vi.spyOn(api, "savePage").mockImplementation(async (_wid, body) => ({ ...body, updated_at: "now", items: body.items.map((item) => ({ ...item, missing: false, result: page.items.find((old) => old.id === item.id)?.result ?? null })) })); });
+  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => { localStorage.clear(); vi.restoreAllMocks(); vi.spyOn(api, "savePage").mockImplementation(async (_wid, body) => ({ ...body, updated_at: "now", items: body.items.map((item) => ({ ...item, missing: false, result: page.items.find((old) => old.id === item.id)?.result ?? null })) })); });
 
   it("renders the title, KPI, chart, note, and missing card in page order", () => {
     const { container } = setup();
@@ -64,7 +65,7 @@ describe("PageScreen", () => {
     expect(vi.mocked(api.savePage).mock.calls.at(-1)?.[1].items.map((item) => item.id)).toEqual(["chart", "kpi", "note", "gone"]);
 
     fireEvent.click(within(container.querySelector('[data-card-id="note"]') as HTMLElement).getByRole("button", { name: "Tùy chọn thẻ" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gỡ khỏi trang" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xóa khỏi trang" }));
     await waitFor(() => expect(container.querySelector('[data-card-id="note"]')).not.toBeInTheDocument());
   });
 
@@ -111,5 +112,170 @@ describe("PageScreen", () => {
   it("hides report action when the page has no usable result card", () => {
     setup({ ...page, items: page.items.filter((item) => item.kind === "note") });
     expect(screen.queryByRole("button", { name: "Viết báo cáo" })).not.toBeInTheDocument();
+  });
+});
+
+const laidOut = (layouts: Record<string, { x: number; y: number; w: number; h: number }>): PageView => ({ ...page, items: page.items.filter((item) => !item.missing).map((item) => ({ ...item, layout: layouts[item.id] })) });
+const board = laidOut({ kpi: { x: 0, y: 0, w: 3, h: 3 }, chart: { x: 3, y: 0, w: 6, h: 8 }, note: { x: 0, y: 8, w: 12, h: 3 } });
+const UNIT = (1200 - 12 * 11) / 12 + 12; // column pitch used while nothing is measured (jsdom)
+const ROW = 52;
+const savedItems = () => vi.mocked(api.savePage).mock.calls.at(-1)![1].items;
+const layoutOf = (id: string) => savedItems().find((item) => item.id === id)?.layout;
+const openLayout = (edit: boolean) => {
+  fireEvent.click(screen.getByRole("tab", { name: "Bố cục" }));
+  if (edit) fireEvent.click(screen.getByRole("button", { name: "Chỉnh sửa" }));
+};
+const tile = (container: HTMLElement, id: string) => container.querySelector(`.page-tile[data-card-id="${id}"]`) as HTMLElement;
+function dragBy(grip: Element, dx: number, dy: number) {
+  fireEvent.pointerDown(grip, { clientX: 500, clientY: 500, button: 0, pointerId: 1 });
+  fireEvent.pointerMove(window, { clientX: 500 + dx, clientY: 500 + dy, pointerId: 1 });
+  fireEvent.pointerUp(window, { clientX: 500 + dx, clientY: 500 + dy, pointerId: 1 });
+}
+
+describe("PageScreen notebook and layout (T46)", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => { localStorage.clear(); vi.restoreAllMocks(); vi.spyOn(api, "savePage").mockImplementation(async (_wid, body) => ({ ...body, updated_at: "now", items: body.items.map((item) => ({ ...item, missing: false, result: page.items.find((old) => old.id === item.id)?.result ?? null })) })); });
+
+  it("labels notebook cells, toggles SQL, and remembers the selected tab", () => {
+    setup();
+    expect(screen.getByText("kq_kpi")).toBeInTheDocument();
+    expect(screen.getByText("ghi_chu_1")).toBeInTheDocument();
+    expect(screen.getByText("Câu hỏi: Tổng doanh thu")).toBeInTheDocument();
+    expect(screen.queryByText("SELECT 1")).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Xem SQL" })[0]);
+    expect(screen.getByText("SELECT 1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Bố cục" }));
+    expect(localStorage.getItem("viqa.page-tab")).toBe("layout");
+    expect(screen.getByRole("tab", { name: "Bố cục" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("saves hidden=true when Hiện ở Bố cục is unchecked and drops the card from the layout tab", async () => {
+    const { container } = setup(board);
+    fireEvent.click(within(container.querySelector('[data-card-id="kpi"]') as HTMLElement).getByRole("checkbox", { name: "Hiện ở Bố cục" }));
+    await waitFor(() => expect(savedItems().find((item) => item.id === "kpi")?.hidden).toBe(true));
+    openLayout(false);
+    expect(tile(container, "kpi")).toBeNull();
+    expect(tile(container, "chart")).not.toBeNull();
+  });
+
+  it("auto-places legacy cards without a layout and sends a layout for every card on the first save", async () => {
+    const { container } = setup();
+    openLayout(false);
+    expect(tile(container, "kpi").style.left).toBe("0px");
+    expect(tile(container, "chart").style.left).toBe(`${UNIT * 3}px`);
+    fireEvent.click(screen.getByRole("tab", { name: "Sổ tay" }));
+    fireEvent.click(within(container.querySelector('[data-card-id="note"]') as HTMLElement).getByRole("checkbox", { name: "Hiện ở Bố cục" }));
+    await waitFor(() => expect(api.savePage).toHaveBeenCalled());
+    expect(savedItems().every((item) => item.layout && item.layout.w >= 2)).toBe(true);
+    expect(savedItems().map((item) => item.width)).toEqual([2, 3, 6, 3]);
+  });
+
+  it("has no drag handles in view mode", () => {
+    const { container } = setup(board);
+    openLayout(false);
+    expect(screen.queryByRole("button", { name: "Kéo để di chuyển" })).not.toBeInTheDocument();
+    expect(container.querySelector("[data-handle]")).toBeNull();
+    expect(tile(container, "kpi")).not.toBeNull();
+  });
+
+  it("moves a card by dragging its grip and saves once, 500 ms after the drop", async () => {
+    vi.useFakeTimers();
+    const { container } = setup(board);
+    openLayout(true);
+    dragBy(within(tile(container, "kpi")).getByRole("button", { name: "Kéo để di chuyển" }), 3 * UNIT, 0);
+    expect(api.savePage).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(499); });
+    expect(api.savePage).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(api.savePage).toHaveBeenCalledTimes(1);
+    expect(savedItems()).toHaveLength(3);
+    expect(savedItems().every((item) => item.layout)).toBe(true);
+    expect(layoutOf("kpi")).toMatchObject({ x: 3, y: 0, w: 3, h: 3 });
+    expect(layoutOf("chart")?.y).toBeGreaterThanOrEqual(3);
+  });
+
+  it("compacts upward: dropping a card into free space below leaves the board unchanged and unsaved", async () => {
+    vi.useFakeTimers();
+    const { container } = setup(board);
+    openLayout(true);
+    dragBy(within(tile(container, "kpi")).getByRole("button", { name: "Kéo để di chuyển" }), 0, 10 * ROW);
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    expect(api.savePage).not.toHaveBeenCalled();
+    expect(tile(container, "kpi").style.top).toBe("0px");
+  });
+
+  it("shows a ghost while dragging and does not save on pointer move", () => {
+    vi.useFakeTimers();
+    const { container } = setup(board);
+    openLayout(true);
+    const grip = within(tile(container, "chart")).getByRole("button", { name: "Kéo để di chuyển" });
+    fireEvent.pointerDown(grip, { clientX: 10, clientY: 10, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 10 + 2 * UNIT, clientY: 10 + ROW, pointerId: 1 });
+    expect(screen.getByTestId("tile-ghost")).toBeInTheDocument();
+    expect(api.savePage).not.toHaveBeenCalled();
+    fireEvent.pointerUp(window);
+    expect(screen.queryByTestId("tile-ghost")).not.toBeInTheDocument();
+  });
+
+  it("resizes from the corner handle within 2x2 and 12 columns", async () => {
+    vi.useFakeTimers();
+    const wide = laidOut({ kpi: { x: 6, y: 0, w: 3, h: 3 }, chart: { x: 0, y: 0, w: 6, h: 8 }, note: { x: 0, y: 8, w: 12, h: 3 } });
+    const { container } = setup(wide);
+    openLayout(true);
+    const handle = () => tile(container, "chart").querySelector('[data-handle="se"]') as Element;
+    dragBy(handle(), 3 * UNIT, 2 * ROW);
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(layoutOf("chart")).toMatchObject({ x: 0, w: 9, h: 10 });
+    dragBy(handle(), 40 * UNIT, 0);
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(layoutOf("chart")?.w).toBe(12);
+    dragBy(handle(), -60 * UNIT, -60 * ROW);
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(layoutOf("chart")).toMatchObject({ w: 2, h: 2 });
+  });
+
+  it("moves and resizes with the keyboard", async () => {
+    vi.useFakeTimers();
+    const { container } = setup(board);
+    openLayout(true);
+    const grip = within(tile(container, "kpi")).getByRole("button", { name: "Kéo để di chuyển" });
+    fireEvent.keyDown(grip, { key: "ArrowDown" });
+    fireEvent.keyDown(grip, { key: "ArrowDown", shiftKey: true });
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(api.savePage).toHaveBeenCalledTimes(1);
+    expect(layoutOf("kpi")).toMatchObject({ x: 0, w: 3, h: 4 });
+  });
+
+  it("undoes a move by saving the prior state again", async () => {
+    vi.useFakeTimers();
+    const { container } = setup(board);
+    openLayout(true);
+    expect(screen.getByRole("button", { name: "Hoàn tác" })).toBeDisabled();
+    dragBy(within(tile(container, "kpi")).getByRole("button", { name: "Kéo để di chuyển" }), 3 * UNIT, 0);
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(layoutOf("kpi")?.x).toBe(3);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Hoàn tác" })); await vi.advanceTimersByTimeAsync(0); });
+    expect(api.savePage).toHaveBeenCalledTimes(2);
+    expect(layoutOf("kpi")).toMatchObject({ x: 0, y: 0, w: 3, h: 3 });
+    expect(layoutOf("chart")).toMatchObject({ x: 3, y: 0, w: 6, h: 8 });
+    expect(screen.getByRole("button", { name: "Làm lại" })).toBeEnabled();
+  });
+
+  it("restores the prior layout and shows the error when the layout save fails", async () => {
+    vi.useFakeTimers();
+    vi.mocked(api.savePage).mockRejectedValueOnce(new ApiError(400, "Bố cục không hợp lệ"));
+    const { container } = setup(board);
+    openLayout(true);
+    dragBy(within(tile(container, "kpi")).getByRole("button", { name: "Kéo để di chuyển" }), 3 * UNIT, 0);
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(screen.getByText("Bố cục không hợp lệ")).toBeInTheDocument();
+    expect(tile(container, "kpi").style.left).toBe("0px");
+  });
+
+  it("shows the board read-only while presenting", () => {
+    const { container } = setup(board, true);
+    expect(tile(container, "kpi")).not.toBeNull();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Kéo để di chuyển" })).not.toBeInTheDocument();
   });
 });

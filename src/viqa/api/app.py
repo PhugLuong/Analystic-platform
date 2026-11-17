@@ -258,6 +258,7 @@ class PageCard(BaseModel):
     encoding: dict[str, object] | None = None
     text: str | None = Field(default=None, max_length=2000)
     layout: CardLayout | None = None
+    hidden: bool = False
 
     @field_validator("encoding")
     @classmethod

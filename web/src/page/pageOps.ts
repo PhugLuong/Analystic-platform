@@ -1,6 +1,7 @@
 import type { PageCardInput, PageView, PageViewInput, ResultRecord } from "../api/types";
 import { buildSpec } from "../chart/buildSpec";
 import type { ChartEncoding } from "../chart/defaultEncoding";
+import { autoPlace, layoutAfter, widthFor, type Placed } from "./grid";
 
 export function cardFor(sid: string, record: ResultRecord, encoding: ChartEncoding): PageCardInput {
   const kind = encoding.chartKind === "kpi" ? "kpi" : buildSpec(encoding, record.columns, record.rows ?? []) ? "chart" : "table";
@@ -18,19 +19,27 @@ export function hasResult(page: PageView | null, sid: string, rid: string): bool
   return page?.items.some((item) => item.session_id === sid && item.result_id === rid) ?? false;
 }
 
+/** PUT body: every card carries its grid `layout` (cards without one are auto-placed) and a `width` derived from it. */
 export function toInput(page: PageView): PageViewInput {
+  const placed = autoPlace(page.items);
   return {
     title: page.title,
     subtitle: page.subtitle,
-    items: page.items.map((item) => ({
-      id: item.id,
-      kind: item.kind,
-      width: item.width,
-      ...(item.session_id !== undefined ? { session_id: item.session_id } : {}),
-      ...(item.result_id !== undefined ? { result_id: item.result_id } : {}),
-      ...(item.encoding !== undefined ? { encoding: item.encoding } : {}),
-      ...(item.text !== undefined ? { text: item.text } : {}),
-    })),
+    items: page.items.map((item, index) => {
+      const { x, y, w, h } = placed[index];
+      const layout = { x, y, w, h };
+      return {
+        id: item.id,
+        kind: item.kind,
+        width: widthFor(item.kind, layout.w),
+        layout,
+        ...(item.hidden !== undefined ? { hidden: item.hidden } : {}),
+        ...(item.session_id !== undefined ? { session_id: item.session_id } : {}),
+        ...(item.result_id !== undefined ? { result_id: item.result_id } : {}),
+        ...(item.encoding !== undefined ? { encoding: item.encoding } : {}),
+        ...(item.text !== undefined ? { text: item.text } : {}),
+      };
+    }),
   };
 }
 
@@ -47,8 +56,22 @@ export function remove(items: PageView["items"], id: string): PageView["items"] 
   return items.filter((item) => item.id !== id);
 }
 
-export function resize(items: PageView["items"], id: string, width: 3 | 6): PageView["items"] {
-  return items.map((item) => item.id === id ? { ...item, width } : item);
+/** Writes the placed rectangles into the matching cards; cards that are not in `placed` (hidden ones) keep their own. */
+export function applyLayouts(items: PageView["items"], placed: Placed[]): PageView["items"] {
+  const byId = new Map(placed.map(({ id, ...layout }) => [id, layout]));
+  return items.map((item) => byId.has(item.id) ? { ...item, layout: byId.get(item.id)! } : item);
+}
+
+/** Shows or hides a card on the board. A card that becomes visible is dropped into the grid like a moved one. */
+export function toggleHidden(items: PageView["items"], id: string): PageView["items"] {
+  const target = items.find((item) => item.id === id);
+  if (!target) return items;
+  const hidden = !target.hidden;
+  const next = items.map((item) => item.id === id ? { ...item, hidden } : item);
+  if (hidden) return next;
+  const placed = autoPlace(next.filter((item) => !item.hidden));
+  const spot = placed.find((item) => item.id === id);
+  return spot ? applyLayouts(next, layoutAfter(placed, id, spot)) : next;
 }
 
 export function noteCard(text: string): PageCardInput {

@@ -236,6 +236,7 @@ export interface Proposals {
 export interface ApplyProposalsBody { tables: string[]; columns: string[]; conventions: number[] }
 
 export type PageKind = "kpi" | "chart" | "table" | "note";
+export interface CardLayout { x: number; y: number; w: number; h: number }
 export interface PageCardInput {
   id: string;
   kind: PageKind;
@@ -244,6 +245,8 @@ export interface PageCardInput {
   result_id?: string;
   encoding?: ChartEncoding;
   text?: string;
+  layout?: CardLayout | null;
+  hidden?: boolean;
 }
 export interface PageCard extends PageCardInput { missing: boolean; result: ResultRecord | null }
 export interface PageView { title: string; subtitle: string; items: PageCard[]; updated_at: string | null }
