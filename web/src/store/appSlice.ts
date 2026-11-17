@@ -1,8 +1,9 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import type { ChartEncoding } from "../chart/defaultEncoding";
+import { insightStepDetail } from "../chat/steps";
 import { initialEncoding } from "../chart/initialEncoding";
-import type { AuthMe, HealthResponse, ModelInfo, PageView, PreviewResponse, ResultRecord, SchemaResponse, SessionSummary, SSEEventName, UserRole, WorkspaceIdentity } from "../api/types";
+import type { InsightParts, AuthMe, HealthResponse, ModelInfo, PageView, PreviewResponse, ResultRecord, SchemaResponse, SessionSummary, SSEEventName, UserRole, WorkspaceIdentity } from "../api/types";
 
 export interface AskStep { id: string; label: string; detail: string; status: "running" | "done" | "error" | "warning" }
 export interface AppState {
@@ -12,7 +13,7 @@ export interface AppState {
   selectedModel: string;
   workspace: WorkspaceIdentity | null;
   session: { sid: string; sessions: SessionSummary[]; results: ResultRecord[]; records: Record<string, ResultRecord> };
-  ask: { status: "idle" | "running" | "done" | "failed"; question: string; steps: AskStep[]; error: string; stopped: boolean; retryable: boolean; reportTotal: number };
+  ask: { status: "idle" | "running" | "done" | "failed"; question: string; steps: AskStep[]; error: string; stopped: boolean; retryable: boolean; reportTotal: number; insightParts: InsightParts | null };
   view: { kind: "source"; table: string } | { kind: "result"; id: string };
   openTabs: string[];
   preview: PreviewResponse | null;
@@ -25,7 +26,7 @@ export interface AppState {
 const initialState: AppState = {
   health: null, schema: null, models: [], selectedModel: "", workspace: null,
   session: { sid: "", sessions: [], results: [], records: {} },
-  ask: { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false, reportTotal: 0 },
+  ask: { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false, reportTotal: 0, insightParts: null },
   view: { kind: "source", table: "orders" }, openTabs: [], preview: null, encodings: {}, page: null,
   auth: { status: "checking", username: null, role: "user", notice: "" }, pendingUsers: 0,
 };
@@ -70,7 +71,7 @@ const slice = createSlice({
     workspaceChanged(state, action: PayloadAction<WorkspaceIdentity>) {
       state.workspace = action.payload;
       state.session = { sid: "", sessions: [], results: [], records: {} };
-      state.ask = { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false, reportTotal: 0 };
+      state.ask = { status: "idle", question: "", steps: [], error: "", stopped: false, retryable: false, reportTotal: 0, insightParts: null };
       state.preview = null;
       state.encodings = {};
       state.openTabs = [];
@@ -108,7 +109,7 @@ const slice = createSlice({
     encodingChanged(state, action: PayloadAction<{ id: string; encoding: ChartEncoding }>) { state.encodings[action.payload.id] = action.payload.encoding; },
     pageLoaded(state, action: PayloadAction<PageView>) { state.page = action.payload; },
     questionStarted(state, action: PayloadAction<string>) {
-      state.ask = { status: "running", question: action.payload, steps: [], error: "", stopped: false, retryable: false, reportTotal: 0 };
+      state.ask = { status: "running", question: action.payload, steps: [], error: "", stopped: false, retryable: false, reportTotal: 0, insightParts: null };
     },
     questionStopped(state) { state.ask.status = "idle"; state.ask.stopped = true; state.ask.error = "Đã dừng"; state.ask.retryable = false; doneRunning(state.ask.steps); },
     questionFailed(state, action: PayloadAction<string>) { state.ask.status = "failed"; state.ask.error = action.payload; state.ask.retryable = true; doneRunning(state.ask.steps); },
@@ -188,7 +189,8 @@ const slice = createSlice({
           break;
         case "insight":
           doneRunning(state.ask.steps);
-          state.ask.steps.push({ id: "insight", label: "Viết nhận xét", detail: data.source === "llm" ? "đã kiểm số liệu" : "dùng số liệu chính", status: "done" });
+          state.ask.steps.push({ id: "insight", label: "Viết nhận xét", detail: insightStepDetail(data.source), status: "done" });
+          state.ask.insightParts = (data.parts as InsightParts | null | undefined) ?? null;
           break;
         case "error": {
           const current = [...state.ask.steps].reverse().find((step) => step.status === "running"); if (current) current.status = "error";

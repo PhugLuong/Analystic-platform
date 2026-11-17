@@ -199,7 +199,9 @@ export interface ResultRecord {
   chart_spec?: ChartSpec | null;
   encoding?: ChartEncoding | null;
   insight?: string;
-  insight_source?: "llm" | "facts" | "";
+  insight_parts?: InsightParts | null;
+  insight_dropped?: number;
+  insight_source?: "llm" | "llm_retry" | "facts" | "";
   next_questions?: string[];
   facts?: string[];
   explanation?: SqlExplanation;
@@ -223,6 +225,7 @@ export interface HealthResponse {
   fake_llm: boolean;
 }
 
+export interface InsightParts { ket_luan: string; phat_hien: string[]; luu_y: string; gia_thuyet: string }
 export type SSEEventName = "schema" | "knowledge" | "plan" | "document" | "sql" | "repair" | "result" | "stats" | "insight" | "report_plan" | "report_step" | "report" | "error" | "answer" | "end" | (string & {});
 export interface SSEMessage<T = Record<string, unknown>> { event: SSEEventName; data: T }
 
