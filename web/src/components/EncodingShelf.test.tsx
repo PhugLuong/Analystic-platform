@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Column } from "../api/types";
 import type { ChartEncoding } from "../chart/chartTypes";
+import css from "../theme.css?raw";
 import { EncodingShelf } from "./EncodingShelf";
 
 const columns: Column[] = [
@@ -71,5 +72,45 @@ describe("EncodingShelf", () => {
   it("does not emit a change while initializing", () => {
     const onChange = renderShelf();
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("EncodingShelf in the chart builder (T50d)", () => {
+  const timed: Column[] = [{ name: "ngay", kind: "time", duckdb_type: "TIMESTAMP" }, ...columns];
+  const line: ChartEncoding = { chartKind: "line", channels: { x: { field: "ngay", aggregate: "none" }, y: { field: "value", aggregate: "sum" } }, ordered: false };
+
+  it("offers a Ngày/Tháng/Quý/Năm select on a time channel, defaulting to Tháng, only when asked", () => {
+    const onTimeUnit = vi.fn();
+    const { rerender } = render(<EncodingShelf columns={timed} rows={[]} encoding={line} onChange={vi.fn()} timeUnits={{}} onTimeUnit={onTimeUnit} />);
+    const select = screen.getByRole("combobox", { name: "Đơn vị thời gian kênh x" });
+    expect(select).toHaveValue("month");
+    expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual(["Ngày", "Tháng", "Quý", "Năm"]);
+    fireEvent.change(select, { target: { value: "year" } });
+    expect(onTimeUnit).toHaveBeenCalledWith("x", "year");
+    rerender(<EncodingShelf columns={timed} rows={[]} encoding={line} onChange={vi.fn()} />);
+    expect(screen.queryByRole("combobox", { name: /Đơn vị thời gian/ })).not.toBeInTheDocument();
+  });
+
+  it("lists the virtual Số dòng field first and a channel holding it has no aggregate select", () => {
+    const onChange = vi.fn();
+    const count: ChartEncoding = { chartKind: "barV", channels: { x: { field: "category", aggregate: "none" }, y: { field: "so_dong", aggregate: "count" } }, ordered: false };
+    const { container } = render(<EncodingShelf columns={columns} rows={[]} encoding={count} onChange={onChange} rowCount />);
+    expect(container.querySelector(".field-list .field-item button")).toHaveAccessibleName("Trường Số dòng");
+    const y = within(screen.getByRole("group", { name: "Kênh y" }));
+    expect(y.getByText("Số dòng")).toBeInTheDocument();
+    expect(y.queryByRole("combobox")).not.toBeInTheDocument();
+    fireEvent.drop(screen.getByRole("group", { name: "Kênh y" }), { dataTransfer: { getData: () => "so_dong" } });
+    expect(onChange.mock.calls.at(-1)?.[0].channels.y).toEqual({ field: "so_dong", aggregate: "count" });
+  });
+
+  it("lets a channel row shrink: the name is ellipsised with a title, the select is capped", () => {
+    render(<EncodingShelf columns={columns} rows={[]} encoding={initial} onChange={vi.fn()} />);
+    const name = within(screen.getByRole("group", { name: "Kênh x" })).getByText("category");
+    expect(name).toHaveClass("assigned-name");
+    expect(name).toHaveAttribute("title", "category");
+    expect(css).toMatch(/\.channel-row \{[^}]*grid-template-columns: 76px minmax\(0, 1fr\)/);
+    expect(css).toMatch(/\.assigned-name \{[^}]*text-overflow: ellipsis/);
+    expect(css).toMatch(/\.assigned-field select \{[^}]*max-width: 96px/);
+    expect(css).toMatch(/\.chart-builder-shelf \{[^}]*overflow-x: hidden/);
   });
 });

@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "vega";
-import { FileText, Loader2, MessageSquare, NotebookText, RotateCcw, Table2, X } from "lucide-react";
+import { ChartColumnBig, FileText, Loader2, MessageSquare, NotebookText, Plus, RotateCcw, Table2, X } from "lucide-react";
 
 import type { AskFn, ResultRecord, WorkspaceSchema } from "../api/types";
-import { api } from "../api/client";
+import { ApiError, api } from "../api/client";
 import { buildSpec } from "../chart/buildSpec";
-import { CHART_TYPES } from "../chart/chartTypes";
+import { CHART_TYPES, type ChartKind } from "../chart/chartTypes";
 import { defaultEncoding } from "../chart/defaultEncoding";
 import { initialEncoding } from "../chart/initialEncoding";
 import { downloadCsv } from "../csv";
 import { useAppDispatch, useAppSelector } from "../store";
-import { encodingChanged, tabClosed, tabOpened, viewResult, viewSource } from "../store/appSlice";
+import { encodingChanged, resultsMerged, tabClosed, tabOpened, viewResult, viewSource } from "../store/appSlice";
 import { useAddToPage } from "../page/useAddToPage";
 import { Card } from "./Card";
+import { ChartBuilder, type ManualSave } from "./ChartBuilder";
+import { ChartStart } from "./ChartStart";
 import { ChartToolbar } from "./ChartToolbar";
+import { DataLoader } from "./DataLoader";
 import { DataPane } from "./DataPane";
 import { ResultBody } from "./ResultParts";
 import { ReportView } from "./ReportView";
@@ -21,6 +24,8 @@ import { TableView, type ColumnFocus } from "./TableView";
 
 type Tab = "data" | "analysis";
 type TabState = { tab: Tab; viewKey: string; running: boolean };
+/** T50c: the manual chart flow replaces the result area: its start page, then the builder of one chart kind. */
+type Create = { step: "start" } | { step: "build"; kind: ChartKind };
 
 const TAB_LABEL_LENGTH = 28;
 const tabLabel = (question: string) => question.length > TAB_LABEL_LENGTH ? `${question.slice(0, TAB_LABEL_LENGTH)}…` : question;
@@ -53,13 +58,30 @@ export function DataScreen({ wid, workspaceSchema, onSchemaReload, onSource, onR
   }, [dispatch, session.sid]);
   const viewKey = view.kind === "result" ? `result:${view.id}` : `source:${view.table}`; const running = ask.status === "running";
   const [tabState, setTabState] = useState<TabState>(() => ({ tab: running || view.kind === "result" ? "analysis" : "data", viewKey, running }));
-  if (tabState.viewKey !== viewKey) setTabState({ tab: view.kind === "result" ? "analysis" : "data", viewKey, running });
-  else if (!tabState.running && running) setTabState({ tab: "analysis", viewKey, running });
+  const [create, setCreate] = useState<Create | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  if (tabState.viewKey !== viewKey) { setTabState({ tab: view.kind === "result" ? "analysis" : "data", viewKey, running }); if (create) setCreate(null); }
+  else if (!tabState.running && running) { setTabState({ tab: "analysis", viewKey, running }); if (create) setCreate(null); }
   else if (tabState.running !== running) setTabState({ ...tabState, running });
   const tab = tabState.tab;
   const selectedName = view.kind === "source" ? view.table : workspaceSchema.tables[0]?.name;
   const selectedTable = workspaceSchema.tables.find((table) => table.name === selectedName) ?? workspaceSchema.tables[0];
   const [columnFocus, setColumnFocus] = useState<ColumnFocus | undefined>();
+  const [addOpen, setAddOpen] = useState(false);
+  const uploadOrigin = workspace?.origin === "upload";
+  useEffect(() => {
+    if (!addOpen) return;
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setAddOpen(false); };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [addOpen]);
+  const tablesAdded = (names: string[]) => {
+    const existing = new Set(workspaceSchema.tables.map((table) => table.name));
+    const fresh = names.find((name) => !existing.has(name));
+    setAddOpen(false); onSchemaReload();
+    if (fresh) selectTable(fresh);
+  };
   const selectTable = (name: string) => { dispatch(viewSource(name)); onSource(name); };
   const selectColumn = (table: string, column: string) => {
     if (table !== selectedTable?.name) selectTable(table);
@@ -69,8 +91,25 @@ export function DataScreen({ wid, workspaceSchema, onSchemaReload, onSource, onR
   const newestId = session.results.filter((record) => record.status !== "clarify").at(-1)?.id;
   // A result view shows its own tab (or nothing once that tab was closed); a source view falls back to the newest open tab.
   const activeId = view.kind === "result" ? (openTabs.includes(view.id) ? view.id : undefined) : openTabs.at(-1) ?? newestId;
+  const startCreate = () => { setSaveError(""); setCreate({ step: "start" }); };
+  const saveManual = async (body: ManualSave, addToPage: boolean) => {
+    setSaving(true); setSaveError("");
+    try {
+      const record = await api.manualChart(session.sid, body);
+      dispatch(resultsMerged([...session.results, record]));
+      dispatch(encodingChanged({ id: record.id, encoding: body.encoding }));
+      dispatch(viewResult(record.id));
+      setCreate(null);
+      if (addToPage) await pageActions.add(record, body.encoding);
+    } catch (caught) {
+      setSaveError(caught instanceof ApiError && caught.detail ? caught.detail : "Không thể lưu biểu đồ");
+    } finally {
+      setSaving(false);
+    }
+  };
   const summary = activeId ? session.results.find((record) => record.id === activeId) : undefined;
   const visibleRecord = summary ? session.records[summary.id] ?? summary : undefined;
+  const creating: Create | null = running ? null : create ?? (!visibleRecord ? { step: "start" } : null);
   // Legacy entry: opening the Analysis tab without any open result tab opens the newest result.
   useEffect(() => {
     if (tab === "analysis" && view.kind !== "result" && openTabs.length === 0 && newestId && !running) dispatch(tabOpened(newestId));
@@ -81,6 +120,8 @@ export function DataScreen({ wid, workspaceSchema, onSchemaReload, onSource, onR
         <button type="button" role="tab" aria-selected={tab === "data"} className={tab === "data" ? "active" : ""} onClick={() => setTabState((value) => ({ ...value, tab: "data" }))}><Table2 size={16} strokeWidth={1.75} />Dữ liệu</button>
         <button type="button" role="tab" aria-selected={tab === "analysis"} className={tab === "analysis" ? "active" : ""} onClick={() => setTabState((value) => ({ ...value, tab: "analysis" }))}><NotebookText size={16} strokeWidth={1.75} />Phân tích</button>
       </div>
+      {tab === "data" && <button type="button" className="toolbar-create" onClick={() => { startCreate(); setTabState((value) => ({ ...value, tab: "analysis" })); }}><ChartColumnBig size={16} strokeWidth={1.75} aria-hidden />Tạo biểu đồ</button>}
+      {tab === "data" && <button type="button" className="primary toolbar-add" onClick={() => setAddOpen(true)}><Plus size={16} strokeWidth={1.75} aria-hidden />Thêm bảng</button>}
     </div>
     <div className={tab === "data" ? "data-layout with-pane" : "data-layout"}>
       <main className={tab === "analysis" ? "data-content analysis-content" : "data-content data-view-content"}>
@@ -88,32 +129,47 @@ export function DataScreen({ wid, workspaceSchema, onSchemaReload, onSource, onR
           {selectedTable ? <TableView key={selectedTable.name} wid={wid} table={selectedTable} focus={columnFocus} /> : <p className="data-empty">Workspace chưa có bảng.</p>}
         </div> : <div className="analysis-tab">
           {pageActions.error && <div className="notice error">{pageActions.error}<button className="icon-button" type="button" aria-label="Đóng" title="Đóng" onClick={pageActions.clearError}><X size={14} strokeWidth={1.75} /></button></div>}
-          {openTabs.length > 0 && <ResultTabs ids={openTabs} activeId={activeId} records={session.records} results={session.results} encodings={encodings}
-            onSelect={(id) => dispatch(viewResult(id))} onClose={(id) => dispatch(tabClosed(id))} />}
-          {ask.status === "running" ? <article className="analysis-block analysis-pending"><p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{ask.question}</p><Card title={ask.question}><div className="skeleton" aria-label="Đang xử lý"><div /><div /><div /></div></Card></article>
+          <ResultTabs ids={openTabs} activeId={creating ? undefined : activeId} records={session.records} results={session.results} encodings={encodings} creating={creating}
+            onSelect={(id) => { setCreate(null); dispatch(viewResult(id)); }} onClose={(id) => dispatch(tabClosed(id))} onNew={startCreate} />
+          {creating ? (creating.step === "build"
+            ? <ChartBuilder key={creating.kind} wid={wid} tables={workspaceSchema.tables} initialTable={selectedTable?.name} kind={creating.kind} saving={saving} saveError={saveError}
+              onBack={() => setCreate({ step: "start" })} onSave={(body, addToPage) => void saveManual(body, addToPage)} />
+            : <ChartStart tables={workspaceSchema.tables} onPick={(kind) => { setSaveError(""); setCreate({ step: "build", kind }); }} />)
+          : ask.status === "running" ? <article className="analysis-block analysis-pending"><p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{ask.question}</p><Card title={ask.question}><div className="skeleton" aria-label="Đang xử lý"><div /><div /><div /></div></Card></article>
             : visibleRecord && (visibleRecord.question_type === "report"
               ? <div className="report-pane"><ReportView key={visibleRecord.id} record={visibleRecord} sid={session.sid} /></div>
               : <AnalysisBlock key={visibleRecord.id} record={visibleRecord} encoding={encodings[visibleRecord.id] ?? initialEncoding(visibleRecord)}
                 requested={requestedResults} onResult={onResult} onSelect={(id) => dispatch(viewResult(id))} onAsk={onAsk}
                 pageReady={pageActions.ready} added={pageActions.added(session.sid, visibleRecord.id)} onAdd={pageActions.add}
                 onEncoding={changeEncoding} />)}
-          {!visibleRecord && ask.status !== "running" && <div className="analysis-empty"><NotebookText size={32} strokeWidth={1.75} aria-hidden /><p>Chưa có câu hỏi nào. Đặt câu hỏi ở khung trợ lý bên phải.</p></div>}
         </div>}
       </main>
-      {tab === "data" && <DataPane wid={wid} tables={workspaceSchema.tables} selected={selectedTable?.name} upload={workspace?.origin === "upload"}
+      {tab === "data" && <DataPane wid={wid} tables={workspaceSchema.tables} selected={selectedTable?.name} upload={uploadOrigin} onAddTable={() => setAddOpen(true)}
         onSelectTable={selectTable} onSelectColumn={selectColumn} onSchemaReload={onSchemaReload} />}
     </div>
+    {addOpen && (uploadOrigin
+      ? <div className="dialog-backdrop"><section className="create-dialog add-table-dialog" role="dialog" aria-modal="true" aria-labelledby="add-table-title">
+        <header><h2 id="add-table-title">Thêm bảng</h2><button type="button" className="icon-button" aria-label="Đóng" title="Đóng" onClick={() => setAddOpen(false)}><X size={16} strokeWidth={1.75} /></button></header>
+        <DataLoader wid={wid} embedded onCancel={() => setAddOpen(false)} onDone={tablesAdded} />
+      </section></div>
+      : <div className="dialog-backdrop"><section className="create-dialog readonly-dialog" role="dialog" aria-modal="true" aria-labelledby="add-table-title">
+        <header><h2 id="add-table-title">Thêm bảng</h2></header>
+        <p>Workspace mẫu chỉ đọc nên không thêm bảng được. Hãy tạo workspace mới từ dữ liệu của bạn.</p>
+        <div className="loader-actions"><button type="button" onClick={() => setAddOpen(false)}>Đóng</button><a className="primary button-link" href="#/new">Tạo workspace mới</a></div>
+      </section></div>)}
   </div>;
 }
 
-function ResultTabs({ ids, activeId, records, results, encodings, onSelect, onClose }: {
+function ResultTabs({ ids, activeId, records, results, encodings, creating, onSelect, onClose, onNew }: {
   ids: string[];
   activeId: string | undefined;
   records: Record<string, ResultRecord>;
   results: ResultRecord[];
   encodings: Record<string, ReturnType<typeof defaultEncoding>>;
   onSelect: (id: string) => void;
+  creating: Create | null;
   onClose: (id: string) => void;
+  onNew: () => void;
 }) {
   return <div className="result-tabs" role="tablist" aria-label="Kết quả đang mở">
     {ids.map((id) => {
@@ -128,6 +184,9 @@ function ResultTabs({ ids, activeId, records, results, encodings, onSelect, onCl
         <button type="button" className="tab-close" aria-label={`Đóng ${id}`} title={`Đóng ${id}`} onClick={() => onClose(id)}><X size={12} strokeWidth={1.75} /></button>
       </div>;
     })}
+    <div className={creating ? "result-tab new-chart-tab active" : "result-tab new-chart-tab"}>
+      <button type="button" role="tab" aria-selected={creating !== null} onClick={onNew}>+ Biểu đồ mới</button>
+    </div>
   </div>;
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState, type DragEvent } from "react";
-import { X } from "lucide-react";
+import { Hash, X } from "lucide-react";
 
-import type { Column } from "../api/types";
+import type { Column, TimeUnit } from "../api/types";
 import {
   accepts,
   canBuild,
@@ -14,17 +14,31 @@ import {
   type ChartEncoding,
   type ChartKind,
 } from "../chart/chartTypes";
+import { ROW_COUNT_COLUMN, ROW_COUNT_LABEL, isRowCount } from "../chart/manualDefaults";
 import { KindIcon } from "./KindIcon";
 
 const channelLabels: Record<Channel, string> = { x: "x", y: "y", color: "màu", size: "kích thước" };
 const aggregateLabels: Array<[Aggregate, string]> = [["none", "Không gộp"], ["sum", "Tổng"], ["mean", "Trung bình"], ["count", "Đếm"], ["min", "Nhỏ nhất"], ["max", "Lớn nhất"]];
 
-export function EncodingShelf({ columns, rows, encoding, onChange }: {
+const unitLabels: Array<[Exclude<TimeUnit, "none">, string]> = [["day", "Ngày"], ["month", "Tháng"], ["quarter", "Quý"], ["year", "Năm"]];
+
+export function EncodingShelf({ columns: realColumns, rows, encoding, onChange, rowCount = false, timeUnits, onTimeUnit }: {
   columns: Column[];
   rows: unknown[][];
   encoding: ChartEncoding;
   onChange: (encoding: ChartEncoding) => void;
+  /** T50d: offer the virtual "Số dòng" field (the builder counts rows by SQL). */
+  rowCount?: boolean;
+  /** T50d: when given, a time column on a channel gets a Ngày/Tháng/Quý/Năm select. */
+  timeUnits?: Partial<Record<Channel, TimeUnit>>;
+  onTimeUnit?: (channel: Channel, unit: TimeUnit) => void;
 }) {
+  // The virtual field goes last so a kind switch only falls back to it; the field list shows it first.
+  const columns = rowCount ? [...realColumns, ROW_COUNT_COLUMN] : realColumns;
+  const isCount = (column: Column) => rowCount && isRowCount(column.name, realColumns);
+  const labelOf = (column: Column) => (isCount(column) ? ROW_COUNT_LABEL : column.name);
+  const iconOf = (column: Column) => (isCount(column) ? <Hash className="kind-icon" size={12} strokeWidth={1.75} aria-hidden /> : <KindIcon kind={column.kind} />);
+  const fieldList = rowCount ? [ROW_COUNT_COLUMN, ...realColumns] : realColumns;
   const [dragged, setDragged] = useState<string | null>(null);
   const [over, setOver] = useState<Channel | null>(null);
   const [error, setError] = useState("");
@@ -45,7 +59,7 @@ export function EncodingShelf({ columns, rows, encoding, onChange }: {
     }
     setError("");
     setMenuField(null);
-    onChange({ ...encoding, channels: { ...encoding.channels, [channel]: { field: column.name, aggregate: defaultAggregate(encoding.chartKind, encoding.channels, channel, column, columns, rows) } } });
+    onChange({ ...encoding, channels: { ...encoding.channels, [channel]: { field: column.name, aggregate: isCount(column) ? "count" : defaultAggregate(encoding.chartKind, encoding.channels, channel, column, columns, rows) } } });
   };
   const drop = (event: DragEvent, channel: Channel) => {
     event.preventDefault();
@@ -65,10 +79,10 @@ export function EncodingShelf({ columns, rows, encoding, onChange }: {
       </button>;
     })}</div>
     <div className="encoding-grid">
-      <div className="field-list"><h2>TRƯỜNG</h2>{columns.map((column) => <div className="field-item" key={column.name}>
-        <button type="button" draggable aria-label={`Trường ${column.name}`} onDragStart={(event) => { setDragged(column.name); event.dataTransfer.setData("text/plain", column.name); event.dataTransfer.effectAllowed = "move"; }}
-          onClick={() => setMenuField(menuField === column.name ? null : column.name)}><KindIcon kind={column.kind} />{column.name}</button>
-        {menuField === column.name && <div className="assign-menu" role="menu" aria-label={`Gán trường ${column.name}`}><span>Gán vào:</span>{chartChannels(encoding.chartKind)
+      <div className="field-list"><h2>TRƯỜNG</h2>{fieldList.map((column) => <div className="field-item" key={column.name}>
+        <button type="button" draggable aria-label={`Trường ${labelOf(column)}`} onDragStart={(event) => { setDragged(column.name); event.dataTransfer.setData("text/plain", column.name); event.dataTransfer.effectAllowed = "move"; }}
+          onClick={() => setMenuField(menuField === column.name ? null : column.name)}>{iconOf(column)}{labelOf(column)}</button>
+        {menuField === column.name && <div className="assign-menu" role="menu" aria-label={`Gán trường ${labelOf(column)}`}><span>Gán vào:</span>{chartChannels(encoding.chartKind)
           .filter((channel) => accepts(encoding.chartKind, channel, column))
           .map((channel) => <button type="button" role="menuitem" onClick={() => assign(channel, column.name)} key={channel}>{channelLabels[channel]}</button>)}</div>}
       </div>)}</div>
@@ -79,8 +93,11 @@ export function EncodingShelf({ columns, rows, encoding, onChange }: {
         return <div className="channel-row" key={channel}><span>{channelLabels[channel]}{config.required[channel] ? " *" : ""}</span><div role="group" aria-label={`Kênh ${channelLabels[channel]}`}
           className={`channel-drop${over === channel && isValidDrag ? " valid" : ""}${over === channel && dragged && !isValidDrag ? " invalid" : ""}`}
           onDragOver={(event) => { event.preventDefault(); setOver(channel); }} onDragLeave={() => setOver(null)} onDrop={(event) => drop(event, channel)}>
-          {assigned && column ? <><div className="assigned-field"><KindIcon kind={column.kind} /><span>{column.name}</span>
-            {column.kind === "num" && encoding.chartKind !== "histogram" && <select aria-label={`Gộp kênh ${channelLabels[channel]}`} value={assigned.aggregate}
+          {assigned && column ? <><div className="assigned-field">{iconOf(column)}<span className="assigned-name" title={labelOf(column)}>{labelOf(column)}</span>
+            {column.kind === "time" && timeUnits && onTimeUnit && <select aria-label={`Đơn vị thời gian kênh ${channelLabels[channel]}`} value={timeUnits[channel] ?? "month"}
+              onChange={(event) => onTimeUnit(channel, event.target.value as TimeUnit)}>
+              {unitLabels.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>}
+            {column.kind === "num" && !isCount(column) && encoding.chartKind !== "histogram" && encoding.chartKind !== "density" && <select aria-label={`Gộp kênh ${channelLabels[channel]}`} value={assigned.aggregate}
               onChange={(event) => onChange({ ...encoding, channels: { ...encoding.channels, [channel]: { ...assigned, aggregate: event.target.value as Aggregate } } })}>
               {aggregateLabels.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>}
             <button type="button" aria-label={`Bỏ trường khỏi kênh ${channelLabels[channel]}`} onClick={() => { const channels = { ...encoding.channels }; delete channels[channel]; onChange({ ...encoding, channels }); }}><X size={14} aria-hidden /></button>

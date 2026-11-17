@@ -2,9 +2,10 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { describe, expect, it, vi } from "vitest";
 
+import { api } from "../api/client";
 import type { ResultRecord } from "../api/types";
 import { makeStore } from "../store";
-import { resultLoaded, sessionLoaded, viewResult } from "../store/appSlice";
+import { resultLoaded, sessionLoaded, viewResult, workspaceChanged } from "../store/appSlice";
 import { Assistant } from "./Assistant";
 
 const base = (id: string, question: string): ResultRecord => ({
@@ -37,9 +38,30 @@ describe("Assistant report timeline", () => {
     fireEvent.click(screen.getByRole("button", { name: /Xu hướng\?/ }));
     expect(onOpen).toHaveBeenCalledWith("kq_2");
   });
+
+  it("keeps results of origin manual out of the chat (T50c)", () => {
+    const manual = { ...base("kq_5", "Cột đứng: tong_gia theo danh_muc"), origin: "manual" as const };
+    const asked = base("kq_6", "Số đơn theo tháng");
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [manual, asked] }));
+    render(<Provider store={store}><Assistant onAsk={vi.fn()} onStop={vi.fn()} onRetry={vi.fn()} onResult={vi.fn()} onOpen={vi.fn()} /></Provider>);
+    expect(screen.queryByText("Cột đứng: tong_gia theo danh_muc")).not.toBeInTheDocument();
+    expect(screen.getByText("Số đơn theo tháng")).toBeInTheDocument();
+  });
+
+  it("still greets and offers starter questions when the only result is a manual chart (T50d)", async () => {
+    vi.spyOn(api, "starters").mockResolvedValue({ questions: ["Có bao nhiêu đơn?"] } as Awaited<ReturnType<typeof api.starters>>);
+    const manual = { ...base("kq_5", "Cột đứng: tong_gia theo danh_muc"), origin: "manual" as const };
+    const store = makeStore();
+    store.dispatch(workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
+    store.dispatch(sessionLoaded({ sid: "s1", results: [manual] }));
+    render(<Provider store={store}><Assistant onAsk={vi.fn()} onStop={vi.fn()} onRetry={vi.fn()} onResult={vi.fn()} onOpen={vi.fn()} /></Provider>);
+    expect(screen.getByText("Hỏi bất cứ điều gì về dữ liệu của bạn.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Có bao nhiêu đơn?" })).toBeInTheDocument();
+  });
 });
 
-describe("Assistant answer prose and context chips (T25l)", () => {
+describe("Assistant answer prose (T25l, T49)", () => {
   const renderOne = (record: ResultRecord) => {
     const store = makeStore();
     store.dispatch(sessionLoaded({ sid: "s1", results: [record] }));
@@ -47,37 +69,20 @@ describe("Assistant answer prose and context chips (T25l)", () => {
   };
   const refs = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `k/${index}`, title: `Mục ${index}` }));
 
-  it("shows exactly the three top knowledge refs plus a +32 chip that expands and collapses", () => {
-    const record = { ...base("kq_1", "Hỏi"), knowledge_refs: refs(35), knowledge_top_refs: [refs(35)[10], refs(35)[11], refs(35)[12]] };
-    renderOne(record);
-
-    expect(screen.getAllByRole("button", { name: /^Xem tri thức:/ })).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "Xem tri thức: Mục 10" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Xem tri thức: Mục 0" })).not.toBeInTheDocument();
-    const more = screen.getByRole("button", { name: "+32" });
-    expect(more).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(more);
-    expect(screen.getAllByRole("button", { name: /^Xem tri thức:/ })).toHaveLength(35);
-    fireEvent.click(screen.getByRole("button", { name: "Thu gọn" }));
-    expect(screen.getAllByRole("button", { name: /^Xem tri thức:/ })).toHaveLength(3);
-  });
-
-  it("falls back to the first three knowledge_refs for records without knowledge_top_refs and has no +N for three", () => {
-    const record = { ...base("kq_1", "Hỏi"), knowledge_refs: refs(5) };
-    const { unmount } = renderOne(record);
-    expect(screen.getByRole("button", { name: "Xem tri thức: Mục 2" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Xem tri thức: Mục 3" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "+2" })).toBeInTheDocument();
-    unmount();
-    renderOne({ ...base("kq_2", "Hỏi"), knowledge_refs: refs(3) });
+  it("shows no context block, knowledge chips or table chips for an answer", () => {
+    renderOne({ ...base("kq_1", "Hỏi"), knowledge_refs: refs(35), knowledge_top_refs: refs(3), knowledge_used: ["Quy ước"], tables_used: ["a", "b", "c", "d", "e"] });
+    expect(screen.queryByText("Ngữ cảnh đã dùng")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Xem tri thức:/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Xem bảng/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^\+\d+$/ })).not.toBeInTheDocument();
   });
 
-  it("limits table chips to three with a +N chip", () => {
-    renderOne({ ...base("kq_1", "Hỏi"), tables_used: ["a", "b", "c", "d", "e"] });
-    expect(screen.getAllByRole("button", { name: /^Xem bảng/ })).toHaveLength(3);
-    fireEvent.click(screen.getByRole("button", { name: "+2" }));
-    expect(screen.getAllByRole("button", { name: /^Xem bảng/ })).toHaveLength(5);
+  it("drops the row-count line of an ok answer but keeps it for other statuses", () => {
+    const { unmount } = renderOne({ ...base("kq_1", "Hỏi"), row_count: 7, columns: [{ name: "x", duckdb_type: "BIGINT", kind: "num" as const }] });
+    expect(screen.queryByText(/dòng ×/)).not.toBeInTheDocument();
+    unmount();
+    renderOne({ ...base("kq_2", "Hỏi"), status: "error", error: "Hỏng" });
+    expect(screen.getByText(/Hỏng/)).toBeInTheDocument();
   });
 
   it("answers with only the first two facts as one unframed paragraph when there is no insight", () => {

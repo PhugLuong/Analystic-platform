@@ -19,7 +19,7 @@ import { UsersScreen } from "./components/UsersScreen";
 import { HomeScreen, LAST_WORKSPACE_KEY, PENDING_ASK_KEY } from "./components/HomeScreen";
 import { parseRoute, routeHref, type Route, type Screen } from "./routing";
 import { useAppDispatch, useAppSelector } from "./store";
-import { authLost, authResolved, bootstrapped, eventReceived, modelSelected, pageLoaded, previewLoaded, questionFailed, questionStarted, questionStopped, resultLoaded, resultsMerged, sessionLoaded, signedOut, viewResult, viewSource, workspaceChanged } from "./store/appSlice";
+import { authLost, authResolved, bootstrapped, eventReceived, modelSelected, pageLoaded, previewLoaded, questionFailed, questionStarted, questionStopped, resultLoaded, resultsMerged, sessionLoaded, signedOut, viewResult, workspaceChanged } from "./store/appSlice";
 
 const PENDING_ASK_TTL_MS = 2 * 60 * 1000;
 
@@ -94,7 +94,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   const controller = useRef<AbortController | null>(null); const lastRequest = useRef<RetryRequest | null>(null);
   const loadPreview = useCallback(async (name: string) => { try { dispatch(previewLoaded(await api.workspacePreview(wid, name))); } catch { /* table remains selectable */ } }, [dispatch, wid]);
   const loadResult = useCallback(async (id: string) => { if (!app.session.sid) return; if (app.session.records[id]?.rows) return app.session.records[id]; try { const value = await api.result(app.session.sid, id); dispatch(resultLoaded(value)); return value; } catch { return undefined; } }, [app.session.records, app.session.sid, dispatch]);
-  const loadPage = useCallback(async () => { setPageLoadError(""); try { dispatch(pageLoaded(await api.page(wid))); } catch (error) { setPageLoadError(error instanceof ApiError ? error.detail : error instanceof Error ? error.message : "Không thể tải Page View"); } }, [dispatch, wid]);
+  const loadPage = useCallback(async () => { setPageLoadError(""); try { dispatch(pageLoaded(await api.page(wid))); } catch (error) { setPageLoadError(error instanceof ApiError ? error.detail : error instanceof Error ? error.message : "Không thể tải Tổng quan"); } }, [dispatch, wid]);
   const reloadSchema = useCallback(async () => { const value = await api.workspaceSchema(wid); setWorkspaceSchema(value); dispatch(bootstrapped({ health: app.health ?? { status: "ok", dataset: value.dataset, tables: value.tables.length, fake_llm: false }, schema: value, models: app.models })); }, [app.health, app.models, dispatch, wid]);
   useEffect(() => {
     let active = true;
@@ -141,7 +141,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   }, [ask, app.session.sid, ready, wid]);
   const writeReport = useCallback(async (body: ReportRequestBody) => {
     if (!app.session.sid || app.ask.status === "running") return;
-    const question = body.focus || "Báo cáo từ Page View";
+    const question = body.focus || "Báo cáo từ trang tổng quan";
     lastRequest.current = { kind: "report", body }; dispatch(questionStarted(question)); controller.current = new AbortController();
     let failed = false;
     try {
@@ -159,10 +159,6 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   const retry = () => { const last = lastRequest.current; if (!last) return; if (last.kind === "ask") void ask(last.question, last.parentId, last.noClarify); else void writeReport(last.body); };
   if (!ready || !workspaceSchema) return <p className="loading-page fill"><Loader2 size={16} strokeWidth={1.75} aria-hidden />Đang tải workspace…</p>;
   const assistantVisible = (screen === "data" || screen === "page") && !assistantHidden;
-  const navigateToData = (name: string) => {
-    dispatch(viewSource(name)); void loadPreview(name);
-    window.location.hash = routeHref(sid ? { kind: "session", wid, sid, screen: "data" } : { kind: "workspace", wid, screen: "data" });
-  };
   const openResult = (id: string) => {
     dispatch(viewResult(id));
     void loadResult(id);
@@ -170,7 +166,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   };
   const screenContent = screen === "data" ? <DataScreen wid={wid} workspaceSchema={workspaceSchema} onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={loadResult}
     onAsk={(question, parentId, noClarify) => void ask(question, parentId, noClarify)} />
-    : screen === "model" ? <main className="screen-content"><ModelScreen wid={wid} sid={sid} schema={workspaceSchema} onViewData={navigateToData} onSchemaReload={reloadSchema} /></main>
+    : screen === "model" ? <main className="screen-content model-content"><ModelScreen wid={wid} sid={sid} schema={workspaceSchema} onSchemaReload={reloadSchema} /></main>
     : screen === "page" ? <PageScreen wid={wid} presenting={presenting} onExitPresenting={() => setPresenting(false)} loadError={pageLoadError} onRetry={() => void loadPage()} onReport={writeReport} />
       : <CatalogScreen wid={wid} schema={workspaceSchema} onSchemaReload={reloadSchema} modelId={app.selectedModel || undefined} />;
   if (presenting && screen === "page") return <div className="presentation-shell">{screenContent}</div>;

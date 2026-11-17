@@ -74,7 +74,7 @@ describe("workspace panels", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const reload = vi.fn();
     const renderPane = (upload: boolean) => render(<DataPane wid="ws_x" tables={schema.tables} selected="orders" upload={upload}
-      onSelectTable={() => undefined} onSelectColumn={() => undefined} onSchemaReload={reload} />);
+      onSelectTable={() => undefined} onSelectColumn={() => undefined} onSchemaReload={reload} onAddTable={() => undefined} />);
     const upload = renderPane(true);
     fireEvent.click(screen.getByRole("button", { name: "Tùy chọn bảng orders" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Xóa bảng" }));

@@ -10,16 +10,26 @@ type VegaField = {
   timeUnit?: string;
   aggregate?: string;
   bin?: { maxbins: number };
-  stack?: "zero";
-  scale?: { range: string };
+  stack?: "zero" | null;
+  scale?: { range?: string; domain?: number[] };
+  axis?: { labels: boolean; ticks: boolean; title: null } | null;
 };
+type LayerEncoding = { x?: VegaField; y?: VegaField; y2?: { datum: number }; color?: VegaField; xOffset?: VegaField; tooltip?: VegaField[] };
+type Mark = { type: string; tooltip?: boolean; cornerRadiusEnd?: number; strokeWidth?: number; point?: boolean; filled?: boolean; size?: number; opacity?: number };
+export interface VegaLayer {
+  mark: Mark;
+  encoding?: LayerEncoding;
+  transform?: Array<Record<string, unknown>>;
+}
 export interface VegaLiteSpec {
   $schema: string;
   autosize: { type: "fit"; contains: "padding" };
   width: "container";
   height: number;
   data: { values: Array<Record<string, unknown>> };
-  mark: { type: string; tooltip: boolean; cornerRadiusEnd?: number; strokeWidth?: number; point?: boolean };
+  mark?: Mark;
+  layer?: VegaLayer[];
+  transform?: Array<Record<string, unknown>>;
   encoding: { x?: VegaField; y?: VegaField; theta?: VegaField; color?: VegaField; size?: VegaField; xOffset?: VegaField; tooltip: VegaField[] };
   config?: { axis: { title: null }; legend: { disable: true } };
 }
@@ -157,6 +167,69 @@ export function buildSpec(encoding: ChartEncoding, columns: Column[], rows: unkn
       ...base,
       mark: { type: "bar", tooltip: true, cornerRadiusEnd: 2 },
       encoding: { x: field(x, columns, { bin: { maxbins: 20 } }), y: { type: "quantitative", aggregate: "count", title: "Đếm" }, tooltip },
+    };
+  }
+  if (encoding.chartKind === "density") {
+    if (!x) return null;
+    const xNum = field({ ...x, aggregate: "none" }, columns);
+    const colorField = color ? field({ ...color, aggregate: "none" }, columns) : undefined;
+    const densityField: VegaField = { field: "density", type: "quantitative", title: "Mật độ" };
+    return {
+      ...base,
+      transform: [{ density: x.field, ...(color ? { groupby: [color.field] } : {}), as: [x.field, "density"] }],
+      mark: { type: "area", tooltip: true, ...(color ? { opacity: 0.5 } : {}) },
+      encoding: {
+        x: xNum,
+        y: { ...densityField, stack: null },
+        ...(colorField ? { color: colorField } : {}),
+        tooltip: [xNum, { ...densityField, format: ",.4f" }, ...(colorField ? [colorField] : [])],
+      },
+    };
+  }
+  if (encoding.chartKind === "regression") {
+    if (!x || !y) return null;
+    const colorNone = color ? field({ ...color, aggregate: "none" }, columns) : undefined;
+    const shared = { x: field({ ...x, aggregate: "none" }, columns), y: field({ ...y, aggregate: "none" }, columns), ...(colorNone ? { color: colorNone } : {}) };
+    return {
+      ...base,
+      layer: [
+        { mark: { type: "point", tooltip: true }, encoding: { x: field(x, columns), y: field(y, columns), ...(color ? { color: field(color, columns) } : {}), tooltip } },
+        {
+          mark: { type: "line", strokeWidth: 2 },
+          transform: [{ regression: y.field, on: x.field, ...(color ? { groupby: [color.field] } : {}) }],
+          encoding: shared,
+        },
+      ],
+      encoding: { tooltip: [] },
+    };
+  }
+  if (encoding.chartKind === "strip") {
+    if (!y) return null;
+    const grouped: VegaField = x ? axisField(x, columns, rows) : { field: "_all", type: "nominal", axis: { labels: false, ticks: false, title: null } };
+    return {
+      ...base,
+      transform: [{ calculate: "random() - 0.5", as: "_jitter" }, ...(x ? [] : [{ calculate: "' '", as: "_all" }])],
+      mark: { type: "point", tooltip: true, filled: true, size: 36, opacity: 0.7 },
+      encoding: {
+        x: grouped,
+        y: axisField(y, columns, rows),
+        xOffset: { field: "_jitter", type: "quantitative", scale: { domain: [-1, 1] }, axis: null },
+        ...(color ? { color: field(color, columns) } : {}),
+        tooltip,
+      },
+    };
+  }
+  if (encoding.chartKind === "lollipop") {
+    if (!x || !y) return null;
+    const xField = axisField(x, columns, rows);
+    xField.sort = encoding.ordered ? null : "-y";
+    return {
+      ...base,
+      layer: [
+        { mark: { type: "rule", strokeWidth: 2 }, encoding: { y2: { datum: 0 } } },
+        { mark: { type: "point", filled: true, size: 90, tooltip: true } },
+      ],
+      encoding: { x: xField, y: axisField(y, columns, rows), tooltip },
     };
   }
   if (!x && encoding.chartKind !== "boxplot") return null;

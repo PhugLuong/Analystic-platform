@@ -4,7 +4,7 @@ import { Cloud, PanelRight, Presentation, X } from "lucide-react";
 import type { Screen } from "../routing";
 import { useAppSelector } from "../store";
 
-const screenNames: Record<Screen, string> = { data: "Nguồn dữ liệu", model: "Model View", page: "Page View", catalog: "Tri thức" };
+const screenNames: Record<Screen, string> = { data: "Dữ liệu", model: "Mô hình", page: "Tổng quan", catalog: "Tri thức" };
 const screenHints: Partial<Record<Screen, string>> = { model: "Quan hệ giữa các bảng trong workspace" };
 
 export function TopBar({ screen, assistantHidden = false, onAssistantHiddenChange, onPresent }: { wid?: string; screen?: Screen; assistantHidden?: boolean; onAssistantHiddenChange?: (hidden: boolean) => void; onPresent?: () => void }) {

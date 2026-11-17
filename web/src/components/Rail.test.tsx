@@ -21,7 +21,7 @@ describe("Rail", () => {
   it("shows exactly the six specified destinations", () => {
     renderRail({ wid: "a", screen: "data" });
 
-    for (const name of ["ViSight", "Workspace mới", "Nguồn dữ liệu", "Model View", "Page View", "Tri thức"]) {
+    for (const name of ["ViSight", "Workspace mới", "Dữ liệu", "Mô hình", "Tổng quan", "Tri thức"]) {
       expect(screen.getByRole("link", { name })).toBeInTheDocument();
     }
     expect(screen.queryByLabelText("Đánh giá")).not.toBeInTheDocument();
@@ -29,22 +29,22 @@ describe("Rail", () => {
 
   it("shows a text label under each navigation icon", () => {
     renderRail({ wid: "a", screen: "data" });
-    for (const text of ["Dữ liệu", "Model", "Page", "Tri thức"]) expect(screen.getByText(text)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Nguồn dữ liệu" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Page View" })).not.toHaveAttribute("aria-current");
+    for (const text of ["Dữ liệu", "Mô hình", "Tổng quan", "Tri thức"]) expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Dữ liệu" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Tổng quan" })).not.toHaveAttribute("aria-current");
   });
 
   it("preserves the session in screen links and marks the current screen", () => {
     renderRail({ wid: "a", sid: "b", screen: "model" });
 
-    expect(screen.getByRole("link", { name: "Model View" })).toHaveAttribute("href", "#/w/a/s/b/model");
-    expect(screen.getByRole("link", { name: "Model View" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Mô hình" })).toHaveAttribute("href", "#/w/a/s/b/model");
+    expect(screen.getByRole("link", { name: "Mô hình" })).toHaveAttribute("aria-current", "page");
   });
 
   it("disables workspace screens when there is no workspace", () => {
     renderRail();
 
-    for (const name of ["Nguồn dữ liệu", "Model View", "Page View", "Tri thức"]) {
+    for (const name of ["Dữ liệu", "Mô hình", "Tổng quan", "Tri thức"]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
     }
   });
@@ -99,5 +99,13 @@ describe("Rail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tài khoản an.user" }));
     fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
     await waitFor(() => expect(store.getState().app.auth.status).toBe("anonymous"));
+  });
+
+  it("labels the four screens in Vietnamese on both the visible label and the link title (T49)", () => {
+    renderRail({ wid: "a", screen: "data" });
+    for (const name of ["Dữ liệu", "Mô hình", "Tổng quan", "Tri thức"]) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute("title", name);
+      expect(screen.getByText(name, { selector: ".rail-label" })).toBeInTheDocument();
+    }
   });
 });

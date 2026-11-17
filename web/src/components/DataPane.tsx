@@ -14,7 +14,7 @@ function storageSet(key: string, value: string): void { try { localStorage.setIt
 export const fold = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 
 /** Power BI style "Data pane": a searchable tree of tables and their columns. */
-export function DataPane({ wid, tables, selected, upload, onSelectTable, onSelectColumn, onSchemaReload }: {
+export function DataPane({ wid, tables, selected, upload, onSelectTable, onSelectColumn, onSchemaReload, onAddTable }: {
   wid: string;
   tables: TableSchema[];
   selected: string | undefined;
@@ -22,6 +22,7 @@ export function DataPane({ wid, tables, selected, upload, onSelectTable, onSelec
   onSelectTable: (name: string) => void;
   onSelectColumn: (table: string, column: string) => void;
   onSchemaReload: () => void;
+  onAddTable: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(() => storageGet(COLLAPSED_KEY) === "1");
   const [query, setQuery] = useState("");
@@ -56,7 +57,10 @@ export function DataPane({ wid, tables, selected, upload, onSelectTable, onSelec
   return <aside className="data-pane" aria-label="Dữ liệu">
     <div className="pane-head">
       <h2>Dữ liệu</h2>
-      <button type="button" className="icon-button" aria-label="Thu gọn ngăn dữ liệu" title="Thu gọn ngăn dữ liệu" onClick={() => changeCollapsed(true)}>»</button>
+      <span className="pane-head-actions">
+        <button type="button" className="icon-button" aria-label="Thêm bảng" title="Thêm bảng" onClick={onAddTable}><Plus size={14} strokeWidth={1.75} aria-hidden /></button>
+        <button type="button" className="icon-button" aria-label="Thu gọn ngăn dữ liệu" title="Thu gọn ngăn dữ liệu" onClick={() => changeCollapsed(true)}>»</button>
+      </span>
     </div>
     <input className="pane-search" type="search" placeholder="Tìm" aria-label="Tìm" value={query} onChange={(event) => setQuery(event.target.value)} />
     <div className="pane-tree" role="group" aria-label="Bảng dữ liệu">
@@ -77,6 +81,5 @@ export function DataPane({ wid, tables, selected, upload, onSelectTable, onSelec
       {rows.length === 0 && <p className="muted pane-empty">Không có kết quả.</p>}
     </div>
     {error && <p className="field-error">{error}</p>}
-    {upload && <a className="pane-add" href={`#/w/${encodeURIComponent(wid)}/add`}><Plus size={14} strokeWidth={1.75} aria-hidden />Thêm dữ liệu</a>}
   </aside>;
 }

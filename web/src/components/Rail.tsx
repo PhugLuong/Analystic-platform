@@ -9,9 +9,9 @@ import { useAppDispatch, useAppSelector } from "../store";
 import { signedOut } from "../store/appSlice";
 
 const destinations: Array<{ screen: Screen; label: string; short: string; icon: typeof Database }> = [
-  { screen: "data", label: "Nguồn dữ liệu", short: "Dữ liệu", icon: Database },
-  { screen: "model", label: "Model View", short: "Model", icon: Network },
-  { screen: "page", label: "Page View", short: "Page", icon: LayoutDashboard },
+  { screen: "data", label: "Dữ liệu", short: "Dữ liệu", icon: Database },
+  { screen: "model", label: "Mô hình", short: "Mô hình", icon: Network },
+  { screen: "page", label: "Tổng quan", short: "Tổng quan", icon: LayoutDashboard },
   { screen: "catalog", label: "Tri thức", short: "Tri thức", icon: BookOpen },
 ];
 

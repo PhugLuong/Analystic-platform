@@ -11,8 +11,6 @@ export const ROW_H = 24;
 export const BORDER = 2;
 export const MAX_COLUMNS = 8;
 export const GRID = 10;
-export const CANVAS_W = 2400;
-export const CANVAS_H = 1600;
 const COORD_MAX = 20000;
 const MARK_OFFSET = 12;
 
@@ -25,6 +23,8 @@ export const CARDINALITY: Record<Cardinality, { ends: [string, string]; symbol: 
 };
 
 export type Selection = { kind: "table"; name: string } | { kind: "relation"; key: string };
+const STAGE_MARGIN = 400;
+
 export interface DiagramHandle { fit: () => void }
 export interface Connection { table: string; column: string; ref_table: string; ref_column: string }
 
@@ -97,6 +97,7 @@ export function RelationDiagram({ tables, relations, positions, selection, canEd
   const [link, setLink] = useState<{ table: string; column: string; x: number; y: number } | null>(null);
   const linkRef = useRef(link);
   const [hover, setHover] = useState<string | null>(null);
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const scroller = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const pendingScroll = useRef<{ left: number; top: number } | null>(null);
@@ -115,9 +116,20 @@ export function RelationDiagram({ tables, relations, positions, selection, canEd
     const at = positions[table.name] ?? { x: 0, y: 0 };
     return { right: Math.max(box.right, at.x + CARD_W), bottom: Math.max(box.bottom, at.y + cardHeight(table.columns.length, !!expanded[table.name])) };
   }, { right: 0, bottom: 0 });
-  const stageW = Math.max(CANVAS_W, extent.right + 200);
-  const stageH = Math.max(CANVAS_H, extent.bottom + 200);
+  // The dotted stage always covers the visible frame (even zoomed out) and reaches 400px past the outermost table.
+  const stageW = Math.max(Math.ceil(viewport.width / zoom), extent.right + STAGE_MARGIN);
+  const stageH = Math.max(Math.ceil(viewport.height / zoom), extent.bottom + STAGE_MARGIN);
 
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (!element) return undefined;
+    const measure = () => setViewport((current) => current.width === element.clientWidth && current.height === element.clientHeight ? current : { width: element.clientWidth, height: element.clientHeight });
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const element = scroller.current;
     if (!element) return undefined;
@@ -232,7 +244,7 @@ export function RelationDiagram({ tables, relations, positions, selection, canEd
               return <g key={key} className={`relation-link ${state}`} data-relation={key} role="button" tabIndex={0} aria-label={title}
                 onClick={(event) => { event.stopPropagation(); onSelect({ kind: "relation", key }); }}
                 onDoubleClick={(event) => { event.stopPropagation(); if (canEdit && !relation.columns) onEditRelation(relation); }}
-                onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect({ kind: "relation", key }); } }}
+                onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect({ kind: "relation", key }); if (event.key === "Enter" && canEdit && !relation.columns) onEditRelation(relation); } }}
                 onPointerEnter={() => setHover(key)} onPointerLeave={() => setHover(null)}>
                 <title>{title}</title>
                 <path className="relation-hit" d={geometry.d} fill="none" />

@@ -18,7 +18,7 @@ def test_empty_page_and_unknown_workspace(catalog, monkeypatch, tmp_path):
     with make_client(catalog, monkeypatch, tmp_path) as client:
         page = client.get("/api/workspaces/olist/page")
         assert page.status_code == 200
-        assert page.json() == {"title": "Page View", "subtitle": "", "items": [], "updated_at": None}
+        assert page.json() == {"title": "Trang tổng quan", "subtitle": "", "items": [], "updated_at": None}
         assert client.get("/api/workspaces/khong_co/page").status_code == 404
         assert client.put("/api/workspaces/khong_co/page", json={"title": "x", "items": []}).status_code == 404
 

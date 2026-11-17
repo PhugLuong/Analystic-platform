@@ -1,25 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { BookOpen, KeyRound, LayoutGrid, Maximize2, MoreHorizontal, Pencil, Plus, ScanSearch, Table2, Trash2 } from "lucide-react";
+import { LayoutGrid, Maximize2, MoreHorizontal, Plus, ScanSearch } from "lucide-react";
 
 import { ApiError, api } from "../api/client";
-import type { Column, ModelPosition, Relation, RelationInput, TableSchema, WorkspaceSchema } from "../api/types";
-import { formatNumber } from "../format";
-import { routeHref } from "../routing";
-import { Card } from "./Card";
-import { KindIcon } from "./KindIcon";
+import type { ModelPosition, Relation, RelationInput, WorkspaceSchema } from "../api/types";
 import { autoLayout, CARDINALITY, orderTables, RelationDiagram, relationKey } from "./RelationDiagram";
 import type { Connection, DiagramHandle, Selection } from "./RelationDiagram";
 
-const CONCEPT = /\s*\(khái niệm: [^)]*\)\s*$/;
 const SAVE_DELAY_MS = 600;
 const NEW_NOTE = "Bội số sẽ được tính từ dữ liệu sau khi lưu";
-
-function Meaning({ column }: { column: Column }) {
-  if (column.source === "general" && column.general_vi) return <span className="model-meaning"><em className="model-general">{column.general_vi}</em> <span className="model-badge">Chung</span></span>;
-  if ((column.source === "workspace" || column.source === "ai") && column.description_vi) return <span className="model-meaning">{column.description_vi.replace(CONCEPT, "")}</span>;
-  return <span className="model-meaning model-empty">Chưa có ý nghĩa</span>;
-}
 
 /** What `PUT /relations` accepts; composite keys keep their `columns`/`ref_columns`. */
 const toInput = (relation: Relation): RelationInput => ({
@@ -95,44 +84,6 @@ function DetectDialog({ proposals, onAdd, onCancel }: { proposals: Relation[]; o
   </section></div>;
 }
 
-function TableDetail({ table, relations, wid, sid, onSelect, onViewData }: {
-  table: TableSchema; relations: Relation[]; wid: string; sid?: string; onSelect: (selection: Selection) => void; onViewData: (name: string) => void;
-}) {
-  const own = relations.filter((relation) => relation.table === table.name || relation.ref_table === table.name);
-  const described = (table.source === "workspace" || table.source === "ai") && table.description_vi;
-  const catalog = routeHref(sid ? { kind: "session", wid, sid, screen: "catalog" } : { kind: "workspace", wid, screen: "catalog" });
-  return <Card title={<span className="model-mono">{table.name}</span>} subtitle={`${formatNumber(table.row_count)} dòng × ${table.columns.length} cột`}>
-    <p className={described ? "model-desc" : "model-desc model-empty"}>{described ? table.description_vi : "Chưa có mô tả"}</p>
-    <ul className="model-columns">{table.columns.map((column) => <li key={column.name}>
-      <div className="model-column-head">
-        {table.primary_key.includes(column.name) && <KeyRound size={12} strokeWidth={1.75} aria-label="Khóa chính" />}
-        <KindIcon kind={column.kind} /><span className="model-mono model-column-name" title={column.name}>{column.name}</span><span className="model-type" title={column.duckdb_type}>{column.duckdb_type}</span>
-      </div>
-      <Meaning column={column} />
-    </li>)}</ul>
-    {own.length > 0 && <section className="model-relations"><h3>Quan hệ</h3><ul>
-      {own.map((relation) => <li key={relationKey(relation)}><button type="button" className="model-link model-mono" title={ends(relation)} onClick={() => onSelect({ kind: "relation", key: relationKey(relation) })}>{ends(relation)}</button><span className="model-relation-sym">{CARDINALITY[relation.cardinality]?.symbol}</span></li>)}
-    </ul></section>}
-    <div className="model-actions">
-      <button type="button" className="primary" onClick={() => onViewData(table.name)}><Table2 size={14} strokeWidth={1.75} aria-hidden />Xem dữ liệu</button>
-      <a className="model-secondary" href={catalog}><BookOpen size={14} strokeWidth={1.75} aria-hidden />Sửa ý nghĩa</a>
-    </div>
-  </Card>;
-}
-
-function RelationDetail({ relation, canEdit, onEdit, onDelete }: { relation: Relation; canEdit: boolean; onEdit: (relation: Relation) => void; onDelete: (relation: Relation) => void }) {
-  return <Card title="Quan hệ" subtitle={<span className="model-mono">{ends(relation)}</span>}>
-    <dl className="model-facts">
-      <dt>Bội số</dt><dd>{cardinalityLabel(relation)}</dd>
-      <dt>Nguồn</dt><dd>{relation.origin === "user" ? "Người dùng" : "Tự động"}</dd>
-    </dl>
-    {canEdit && <div className="model-actions">
-      {!relation.columns && <button type="button" onClick={() => onEdit(relation)}><Pencil size={14} strokeWidth={1.75} aria-hidden />Sửa</button>}
-      <button type="button" onClick={() => onDelete(relation)}><Trash2 size={14} strokeWidth={1.75} aria-hidden />Xóa</button>
-    </div>}
-  </Card>;
-}
-
 function RelationList({ relations, selectedKey, canEdit, onSelect, onEdit, onDelete }: {
   relations: Relation[]; selectedKey: string | null; canEdit: boolean; onSelect: (key: string) => void; onEdit: (relation: Relation) => void; onDelete: (relation: Relation) => void;
 }) {
@@ -162,8 +113,8 @@ function RelationList({ relations, selectedKey, canEdit, onSelect, onEdit, onDel
   </table>;
 }
 
-export function ModelScreen({ wid, sid, schema, onViewData, onSchemaReload }: {
-  wid: string; sid?: string; schema: WorkspaceSchema; onViewData: (table: string) => void; onSchemaReload?: () => Promise<void> | void;
+export function ModelScreen({ wid, schema, onSchemaReload }: {
+  wid: string; sid?: string; schema: WorkspaceSchema; onSchemaReload?: () => Promise<void> | void;
 }) {
   const canEdit = !schema.readonly;
   const [relations, setRelations] = useState<Relation[]>([]);
@@ -249,9 +200,7 @@ export function ModelScreen({ wid, sid, schema, onViewData, onSchemaReload }: {
 
   const fallback = orderTables(schema.tables, relations)[0];
   const effective: Selection | null = selection === undefined ? (fallback ? { kind: "table", name: fallback.name } : null) : selection;
-  const selectedTable = effective?.kind === "table" ? schema.tables.find((item) => item.name === effective.name) : undefined;
   const selectedRelation = effective?.kind === "relation" ? relations.find((item) => relationKey(item) === effective.key) : undefined;
-  const hasPane = !!(selectedTable || selectedRelation);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
     if (event.key !== "Delete" || !canEdit || !selectedRelation || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)) return;
@@ -272,18 +221,14 @@ export function ModelScreen({ wid, sid, schema, onViewData, onSchemaReload }: {
       </div>
     </div>
     {notice && <p className="model-notice" role="status">{notice}</p>}
-    <div className={hasPane ? "model-layout with-pane" : "model-layout"}>
-      <div className="model-main" role="tabpanel">
+    <div className="model-layout">
+      <div className={tab === "list" ? "model-main list" : "model-main"} role="tabpanel">
         {!loaded ? <p className="model-empty-list">Đang tải quan hệ…</p> : tab === "diagram"
           ? <RelationDiagram ref={diagram} tables={schema.tables} relations={relations} positions={positions} selection={effective} canEdit={canEdit}
             onSelect={setSelection} onMove={move} onEditRelation={openEdit} onConnect={openNew} />
           : <RelationList relations={relations} selectedKey={effective?.kind === "relation" ? effective.key : null} canEdit={canEdit}
             onSelect={(key) => setSelection({ kind: "relation", key })} onEdit={openEdit} onDelete={(relation) => void remove(relation)} />}
       </div>
-      {hasPane && <aside className="model-detail" aria-label="Thuộc tính">
-        {selectedRelation ? <RelationDetail relation={selectedRelation} canEdit={canEdit} onEdit={openEdit} onDelete={(relation) => void remove(relation)} />
-          : selectedTable && <TableDetail table={selectedTable} relations={relations} wid={wid} sid={sid} onSelect={setSelection} onViewData={onViewData} />}
-      </aside>}
     </div>
     {dialog?.kind === "edit" && <RelationDialog schema={schema} relations={relations} initial={dialog.initial} editing={dialog.editing} onSave={(pair) => saveRelation(pair, dialog.editing)} onCancel={() => setDialog(null)} />}
     {dialog?.kind === "detect" && <DetectDialog proposals={dialog.proposals} onAdd={addProposals} onCancel={() => setDialog(null)} />}

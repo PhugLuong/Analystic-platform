@@ -8,8 +8,12 @@ import {
   ChartNoAxesColumn,
   ChartPie,
   ChartScatter,
+  ChartSpline,
+  Ellipsis,
   Grid3x3,
   Hash,
+  Lollipop,
+  Mountain,
   SquareSplitVertical,
   Table,
   type LucideIcon,
@@ -18,7 +22,8 @@ import {
 import type { Column, ColumnKind } from "../api/types";
 
 export type ChartKind = "barV" | "barH" | "stackedBar" | "groupedBar" | "line" | "area" | "scatter"
-  | "pie" | "heatmap" | "histogram" | "boxplot" | "kpi" | "table";
+  | "pie" | "heatmap" | "histogram" | "boxplot" | "kpi" | "table"
+  | "lollipop" | "strip" | "regression" | "density";
 export type Channel = "x" | "y" | "color" | "size";
 export type Aggregate = "none" | "sum" | "mean" | "count" | "min" | "max";
 export interface ChannelField { field: string; aggregate: Aggregate }
@@ -47,7 +52,23 @@ export const CHART_TYPES: Record<ChartKind, ChartType> = {
   boxplot: { label: "Hộp", icon: SquareSplitVertical, ...types({ y: ["num"] }, { x: ["str", "bool"] }) },
   kpi: { label: "Chỉ số", icon: Hash, ...types({ y: ["num"] }) },
   table: { label: "Chỉ bảng", icon: Table, ...types({}) },
+  lollipop: { label: "Kẹo mút", icon: Lollipop, ...types({ x: ["str", "time", "bool"], y: ["num"] }) },
+  strip: { label: "Dải điểm", icon: Ellipsis, ...types({ y: ["num"] }, { x: ["str", "bool"], color: ["str", "bool"] }) },
+  regression: { label: "Hồi quy", icon: ChartSpline, ...types({ x: ["num"], y: ["num"] }, { color: ["str", "bool"] }) },
+  density: { label: "Mật độ", icon: Mountain, ...types({ x: ["num"] }, { color: ["str", "bool"] }) },
 };
+
+export const CHART_GROUPS: Array<{ label: string; kinds: ChartKind[] }> = [
+  { label: "Điểm", kinds: ["scatter", "regression", "strip"] },
+  { label: "Cột", kinds: ["barV", "barH", "groupedBar", "stackedBar", "lollipop"] },
+  { label: "Phân bố", kinds: ["histogram", "density", "boxplot"] },
+  { label: "Đường và miền", kinds: ["line", "area"] },
+  { label: "Hình tròn", kinds: ["pie"] },
+  { label: "Bảng và chỉ số", kinds: ["heatmap", "kpi", "table"] },
+];
+
+/** Kinds drawn from raw rows: the default aggregate stays "none" (T50b). */
+const RAW_KINDS: ChartKind[] = ["histogram", "strip", "regression", "density"];
 
 const buildReasons: Record<ChartKind, string> = {
   barV: "Cần ít nhất 1 cột phân loại và 1 cột số",
@@ -63,6 +84,10 @@ const buildReasons: Record<ChartKind, string> = {
   boxplot: "Cần ít nhất 1 cột số",
   kpi: "Cần ít nhất 1 cột số",
   table: "",
+  lollipop: "Cần 1 cột phân loại và 1 cột số",
+  strip: "Cần ít nhất 1 cột số",
+  regression: "Cần ít nhất 2 cột số",
+  density: "Cần ít nhất 1 cột số",
 };
 
 export function chartChannels(kind: ChartKind): Channel[] {
@@ -87,7 +112,7 @@ export function canBuild(kind: ChartKind, columns: Column[]): { ok: true } | { o
 }
 
 export function defaultAggregate(kind: ChartKind, channels: ChartEncoding["channels"], channel: Channel, column: Column, columns: Column[], rows: unknown[][]): Aggregate {
-  if (column.kind !== "num" || kind === "histogram") return "none";
+  if (column.kind !== "num" || RAW_KINDS.includes(kind)) return "none";
   const dimensions = Object.entries(channels)
     .filter(([key, assigned]) => key !== channel && columns.find((item) => item.name === assigned?.field)?.kind !== "num")
     .map(([, assigned]) => columns.findIndex((item) => item.name === assigned?.field))

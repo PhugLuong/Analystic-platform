@@ -80,14 +80,14 @@ describe("App", () => {
       if (url === "/api/models") return json(models);
       if (url === "/api/sessions?workspace_id=olist") return json([{ id: "s1", workspace_id: "olist", title: "Phiên", created_at: "", updated_at: "", result_count: 1 }]);
       if (url === "/api/workspaces/olist/page" && init?.method === "PUT") { const body = JSON.parse(String(init.body)); saved.push(body); return json({ ...body, updated_at: "now", items: body.items.map((item: object) => ({ ...item, missing: false, result: answer })) }); }
-      if (url === "/api/workspaces/olist/page") return json({ title: "Page View", subtitle: "", items: [], updated_at: null });
+      if (url === "/api/workspaces/olist/page") return json({ title: "Trang tổng quan", subtitle: "", items: [], updated_at: null });
       if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
       if (url === "/api/sessions/s1/results/kq_1") return json(answer);
       if (url === "/api/sessions/s1/results") return json([summary]);
       throw new Error(`Unexpected fetch ${url}`);
     });
     renderApp("#/w/olist/s/s1");
-    const add = await screen.findByRole("button", { name: "Thêm vào Page View" });
+    const add = await screen.findByRole("button", { name: "Thêm vào Tổng quan" });
     await waitFor(() => expect(add).toBeEnabled());
     fireEvent.click(add);
     await waitFor(() => expect(saved).toHaveLength(1));
@@ -113,7 +113,7 @@ data: {}
     fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
     expect((await screen.findAllByText("Bạn muốn xếp theo tiêu chí nào?")).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: /^Khách hàng nào/ })).toHaveLength(3);
-    expect(screen.queryByRole("tablist", { name: "Kết quả đang mở" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("tablist", { name: "Kết quả đang mở" })).getAllByRole("tab")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: choices[1] }));
     await waitFor(() => expect(asks).toBe(2));
     const bodies = fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/ask")).map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
@@ -248,8 +248,8 @@ data: {}
     mockApi();
     renderApp("#/w/olist/s/new-session/model");
 
-    expect(await screen.findByText("Model View")).toHaveAttribute("title", "Quan hệ giữa các bảng trong workspace");
-    expect(screen.queryByRole("heading", { name: "Model View" })).not.toBeInTheDocument();
+    expect((await screen.findAllByText("Mô hình")).find((node) => node.getAttribute("title"))).toHaveAttribute("title", "Quan hệ giữa các bảng trong workspace");
+    expect(screen.queryByRole("heading", { name: "Mô hình" })).not.toBeInTheDocument();
     expect(document.querySelector(".assistant")).not.toBeInTheDocument();
   });
 
@@ -258,8 +258,8 @@ data: {}
     renderApp("#/w/olist/model");
 
     await waitFor(() => expect(window.location.hash).toBe("#/w/olist/s/new-session/model"));
-    expect(await screen.findByText("Model View")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Model View" })).not.toBeInTheDocument();
+    expect((await screen.findAllByText("Mô hình")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("heading", { name: "Mô hình" })).not.toBeInTheDocument();
   });
 
   it("shows notes on the catalog screen without the assistant", async () => {
@@ -276,7 +276,7 @@ data: {}
     mockApi();
     renderApp("#/w/olist/s/new-session/page");
 
-    expect(await screen.findByRole("heading", { name: "Page View" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Trang tổng quan" })).toBeInTheDocument();
     expect(screen.getByText(/Chưa có biểu đồ nào/)).toBeInTheDocument();
     expect(document.querySelector(".assistant")).toBeInTheDocument();
   });
@@ -290,7 +290,7 @@ data: {}
       if (url === "/api/models") return json(models);
       if (url === "/api/sessions?workspace_id=olist") return json([{ id: "s1", workspace_id: "olist", title: "Phiên", created_at: "", updated_at: "", result_count: 1 }]);
       if (url === "/api/sessions/s1/results") return json([answer]);
-      if (url === "/api/workspaces/olist/page") return json({ title: "Page View", subtitle: "", items: [], updated_at: null });
+      if (url === "/api/workspaces/olist/page") return json({ title: "Trang tổng quan", subtitle: "", items: [], updated_at: null });
       if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
       throw new Error(`Unexpected fetch ${url}`);
     });
@@ -314,7 +314,7 @@ data: {}
       if (url === "/api/sessions?workspace_id=olist") return json([{ id: "s1", workspace_id: "olist", title: "Phiên", created_at: "", updated_at: "", result_count: 1 }]);
       if (url === "/api/sessions/s1/results") return json([answer]);
       if (url === "/api/sessions/s1/report") return reply();
-      if (url === "/api/workspaces/olist/page") return json({ title: "Page View", subtitle: "", updated_at: null, items: [{ id: "c1", kind: "table", width: 3, session_id: "s1", result_id: "kq_1", encoding: { chartKind: "table", channels: {}, ordered: false }, missing: false, result: answer }] });
+      if (url === "/api/workspaces/olist/page") return json({ title: "Trang tổng quan", subtitle: "", updated_at: null, items: [{ id: "c1", kind: "table", width: 3, session_id: "s1", result_id: "kq_1", encoding: { chartKind: "table", channels: {}, ordered: false }, missing: false, result: answer }] });
       if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
       throw new Error(`Unexpected fetch ${url}`);
     });
@@ -325,7 +325,7 @@ data: {}
     fireEvent.click(within(dialog).getByRole("button", { name: "Viết báo cáo" }));
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(window.location.hash).toBe("#/w/olist/s/s1/page");
-    expect(screen.getByRole("heading", { name: "Page View" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Trang tổng quan" })).toBeInTheDocument();
   });
 
   describe("Thử lại repeats the exact failed request", () => {
@@ -340,7 +340,7 @@ data: {}
         if (url === "/api/models") return json(models);
         if (url === "/api/sessions?workspace_id=olist") return json([{ id: "s1", workspace_id: "olist", title: "Phiên", created_at: "", updated_at: "", result_count: results.length }]);
         if (url === "/api/sessions/s1/results") return json(results);
-        if (url === "/api/workspaces/olist/page") return json({ title: "Page View", subtitle: "", updated_at: null, items: [{ id: "c1", kind: "table", width: 3, session_id: "s1", result_id: "kq_1", encoding: { chartKind: "table", channels: {}, ordered: false }, missing: false, result: answer }] });
+        if (url === "/api/workspaces/olist/page") return json({ title: "Trang tổng quan", subtitle: "", updated_at: null, items: [{ id: "c1", kind: "table", width: 3, session_id: "s1", result_id: "kq_1", encoding: { chartKind: "table", channels: {}, ordered: false }, missing: false, result: answer }] });
         if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
         if (url.endsWith("/ask") || url.endsWith("/report")) {
           calls.push({ url, body: JSON.parse(String(init?.body)) as Record<string, unknown> });

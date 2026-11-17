@@ -51,7 +51,7 @@ describe("PageScreen", () => {
   it("saves an edited non-empty title on Enter", async () => {
     setup();
     fireEvent.click(screen.getByRole("heading", { name: "Báo cáo" }));
-    const input = screen.getByRole("textbox", { name: "Tiêu đề Page View" });
+    const input = screen.getByRole("textbox", { name: "Tiêu đề trang tổng quan" });
     fireEvent.change(input, { target: { value: "Báo cáo mới" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(api.savePage).toHaveBeenCalledWith("ws", expect.objectContaining({ title: "Báo cáo mới" })));

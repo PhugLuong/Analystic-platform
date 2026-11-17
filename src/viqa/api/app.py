@@ -36,6 +36,7 @@ from viqa.knowledge.fields import FieldDictionary, has_meaning
 from viqa.knowledge.vectors import connect_vectors
 from viqa.llm import LiteLLMClient, LLMClient, LLMError
 from viqa.manifest import load_manifest
+from viqa.manual_chart import CHART_GROUP_LIMIT, CHART_SAMPLE_ROWS, build_chart_sql
 from viqa.pipeline import Pipeline
 from viqa.report import (
     DEFAULT_REQUEST,
@@ -45,6 +46,7 @@ from viqa.report import (
     ReportAgent,
     finding_from_record,
 )
+from viqa.safety import check_read_only
 from viqa.starters import schema_sha, suggest_starters
 from viqa.workspaces import (
     ImportLimits,
@@ -286,6 +288,32 @@ class EncodingRequest(BaseModel):
     @classmethod
     def small_encoding(cls, value: dict[str, object]) -> dict[str, object]:
         if len(json.dumps(value, ensure_ascii=False)) > MAX_ENCODING_JSON:
+            raise ValueError("encoding quá lớn")
+        return value
+
+
+class ChartField(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=200)
+    aggregate: Literal["none", "sum", "mean", "count", "min", "max"] = "none"
+    time_unit: Literal["none", "day", "month", "quarter", "year"] = "none"
+
+
+class ChartDataRequest(BaseModel):
+    """T50a: one hand-built chart (no LLM): a table and 1-4 fields, aggregated by SQL over the whole table."""
+    model_config = ConfigDict(extra="forbid")
+    table: str = Field(min_length=1, max_length=200)
+    fields: list[ChartField] = Field(max_length=50)
+
+
+class ManualChartRequest(ChartDataRequest):
+    title: str = Field(min_length=1, max_length=200)
+    encoding: dict[str, object] | None = None
+
+    @field_validator("encoding")
+    @classmethod
+    def small_encoding(cls, value: dict[str, object] | None) -> dict[str, object] | None:
+        if value is not None and len(json.dumps(value, ensure_ascii=False)) > MAX_ENCODING_JSON:
             raise ValueError("encoding quá lớn")
         return value
 
@@ -1000,7 +1028,7 @@ def create_app(
 
     def page_view(wid: str) -> dict[str, object]:
         """`wid` is the page key: the workspace id, plus "@<user id>" once login is on."""
-        saved = store.get_page(wid) or {"title": "Page View", "subtitle": "", "items": [], "updated_at": None}
+        saved = store.get_page(wid) or {"title": "Trang tổng quan", "subtitle": "", "items": [], "updated_at": None}
         items = []
         for card in saved["items"]:  # type: ignore[union-attr]
             entry = dict(card)
@@ -1193,6 +1221,45 @@ def create_app(
             "rows": _json_rows(result.rows),
         }
 
+    def chart_data(selected: Catalog, name: str, fields: list[ChartField]) -> dict[str, object]:
+        """T50a: the SQL of a hand-built chart, checked and run like a preview. Raises HTTPException."""
+        table = next((item for item in selected.schema_context().tables if item.name == name), None)
+        if table is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy bảng")
+        try:
+            sql, sampled, _ = build_chart_sql(
+                name, [(column.name, column.dtype) for column in table.columns],
+                [field.model_dump() for field in fields], CHART_SAMPLE_ROWS, table.row_count)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not check_read_only(sql, set(selected.table_names())).ok:
+            raise HTTPException(status_code=500, detail="Không thể dựng dữ liệu biểu đồ")
+        result = execute(selected, sql, CHART_GROUP_LIMIT if " GROUP BY " in sql
+                         else CHART_SAMPLE_ROWS, current.query_timeout_s)
+        if result.error:
+            raise HTTPException(status_code=500, detail="Không thể dựng dữ liệu biểu đồ")
+        return {"sql": sql, "sampled": sampled, "result": result}
+
+    @app.post("/api/workspaces/{wid}/chart-data")
+    def workspace_chart_data(wid: str, request: ChartDataRequest) -> dict[str, object]:
+        try:
+            selected = workspaces.catalog(wid)
+        except KeyError as exc:
+            raise workspace_error(exc) from exc
+        built = chart_data(selected, request.table, request.fields)
+        result = built["result"]
+        return {
+            "columns": [
+                {"name": column, "duckdb_type": dtype, "kind": column_kind(dtype)}
+                for column, dtype in zip(result.columns, result.column_types, strict=True)  # type: ignore[attr-defined]
+            ],
+            "rows": _json_rows(result.rows),  # type: ignore[attr-defined]
+            "sql": built["sql"],
+            "sampled": built["sampled"],
+            "truncated": result.truncated,  # type: ignore[attr-defined]
+            "row_count": result.row_count,  # type: ignore[attr-defined]
+        }
+
     @app.get("/api/sessions")
     def list_sessions(workspace_id: Annotated[str, Query(min_length=1)], http: Request) -> list[dict[str, object]]:
         user = user_of(http)
@@ -1248,6 +1315,29 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Không tìm thấy kết quả") from exc
         return {"id": rid, "encoding": request.encoding}
+
+    @app.post("/api/sessions/{sid}/manual-chart")
+    def manual_chart(sid: str, request: ManualChartRequest, http: Request) -> dict[str, object]:
+        """T50a: a hand-built chart stored as a result of the session, so every result tool works on it."""
+        if not store.has_session(sid) or not can_use_session(user_of(http), sid):
+            raise HTTPException(status_code=404, detail="Không tìm thấy phiên")
+        if store.is_full(sid):
+            raise HTTPException(status_code=409, detail=full_message())
+        workspace_id = store.workspace_of(sid)
+        try:
+            selected = workspaces.catalog(workspace_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Không tìm thấy phiên") from exc
+        built = chart_data(selected, request.table, request.fields)
+        answer = Answer(question=request.title, sql=str(built["sql"]), result=built["result"])  # type: ignore[arg-type]
+        record = _answer_record(answer, request.title, "manual")
+        record.update({"workspace_id": workspace_id, "origin": "manual", "sampled": built["sampled"],
+                       "tables_used": [request.table], "encoding": request.encoding})
+        try:
+            result_id = store.add(sid, record)
+        except SessionLimitError as exc:
+            raise HTTPException(status_code=409, detail=full_message()) from exc
+        return store.get(sid, result_id)
 
     def model_client(model_id: str | None) -> tuple[LLMClient, str]:
         """T17d: the model for an on-demand call, checked like `ask`."""
