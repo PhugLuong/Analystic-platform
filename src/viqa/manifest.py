@@ -51,10 +51,13 @@ class _ForeignKey(_StrictModel):
     ref_column: str
     columns: list[str] = Field(default_factory=list)
     ref_columns: list[str] = Field(default_factory=list)
+    origin: str | None = None  # T45a: "auto" (inferred) or "user"; absent in older manifests
 
     @model_serializer(mode="wrap")
     def _drop_empty_composite(self, handler: Any) -> dict[str, Any]:
         data = handler(self)
+        if data.get("origin") is None:
+            data.pop("origin", None)
         for key in ("columns", "ref_columns"):
             if not data.get(key):
                 data.pop(key, None)
