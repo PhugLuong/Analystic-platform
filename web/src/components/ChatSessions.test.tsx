@@ -36,6 +36,7 @@ it("shows the current session name and creates a new chat on the same screen", a
   render(<ChatSessions wid="ws" sid="s2" screen="page" sessions={sessions} />);
 
   expect(screen.getByText("Phiên hiện tại")).toBeInTheDocument();
+  expect(screen.getByText("Phiên hiện tại").closest(".chat-sessions-bar")).toHaveClass("header-band");
   fireEvent.click(screen.getByRole("button", { name: "Đoạn chat mới" }));
   await waitFor(() => expect(window.location.hash).toBe("#/w/ws/s/s3/page"));
   expect(fetchMock).toHaveBeenCalledWith("/api/sessions", expect.objectContaining({ method: "POST" }));

@@ -90,7 +90,7 @@ export function ChatSessions({ wid, sid, screen, sessions: initial }: { wid: str
   const shown = needle ? ordered.filter((session) => session.title.toLowerCase().includes(needle)) : ordered;
 
   return <div className="chat-sessions" ref={root}>
-    <div className="chat-sessions-bar">
+    <div className="chat-sessions-bar header-band">
       <strong className="chat-sessions-title" title={current?.title}>{current?.title ?? "Đoạn chat mới"}</strong>
       <button type="button" className="chat-sessions-button" aria-label="Lịch sử chat" title="Lịch sử chat" aria-expanded={open} onClick={() => { setOpen((value) => !value); setMenuId(""); setEditingId(""); }}>
         <History size={16} strokeWidth={1.75} aria-hidden /><span className="btn-label">Lịch sử chat</span>

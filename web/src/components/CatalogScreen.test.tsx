@@ -139,6 +139,9 @@ describe("CatalogScreen", () => {
     expect(screen.getByText("Workspace mẫu chỉ đọc.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tải catalog lên" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sửa price" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Thao tác")).not.toBeInTheDocument();
+    expect(document.querySelectorAll(".catalog-table thead th")).toHaveLength(5);
+    expect(document.querySelectorAll(".cat-actions")).toHaveLength(0);
     fireEvent.click(screen.getByText("Giá bán của sản phẩm"));
     expect(screen.queryByLabelText("Ý nghĩa orders.price")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: /Quy tắc nghiệp vụ/ }));

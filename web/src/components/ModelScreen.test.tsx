@@ -147,7 +147,10 @@ describe("ModelScreen", () => {
     fireEvent.click(within(pane).getByRole("button", { name: "Xem dữ liệu" }));
     expect(onViewData).toHaveBeenCalledWith("orders");
     expect(within(pane).getByRole("link", { name: "Sửa ý nghĩa" })).toHaveAttribute("href", "#/w/ws_x/s/s1/catalog");
-    fireEvent.click(within(pane).getByRole("button", { name: /items\.order_id → orders\.id/ }));
+    const link = within(pane).getByRole("button", { name: /items\.order_id → orders\.id/ });
+    expect(link).toHaveAttribute("title", "items.order_id → orders.id");
+    expect(link.nextElementSibling?.textContent).toMatch(/^(\*:1|1:\*|1:1|\*:\*)$/);
+    fireEvent.click(link);
     expect(within(screen.getByRole("complementary", { name: "Thuộc tính" })).getByText("Một–một (1:1)")).toBeInTheDocument();
   });
 

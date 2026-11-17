@@ -89,7 +89,7 @@ function CatalogRow({ target, readonly, editing, edited, onEdit, onCancel, onSav
     <td className="cat-clickable" onClick={open}>{text}</td>
     <td className="cat-clickable" onClick={open}>{parts.concept}</td>
     <td>{column && <SourcePill source={source} />}</td>
-    <td className="cat-actions">{!readonly && <button type="button" className="icon-button" aria-label={editLabel} title={editLabel} onClick={onEdit}><Pencil size={14} strokeWidth={1.75} /></button>}</td>
+    {!readonly && <td className="cat-actions"><button type="button" className="icon-button" aria-label={editLabel} title={editLabel} onClick={onEdit}><Pencil size={14} strokeWidth={1.75} /></button></td>}
   </tr>;
 }
 
@@ -126,7 +126,7 @@ function CatalogTab({ wid, schema, onSchemaReload, modelId }: { wid: string; sch
     {error && <div className="notice error" role="alert">{error}</div>}
     <ProposalsPanel wid={wid} schema={schema} onSchemaReload={onSchemaReload} modelId={modelId} />
     <table className="catalog-table">
-      <thead><tr><th>Trường</th><th>Kiểu</th><th>Ý nghĩa</th><th>Khái niệm</th><th>Nguồn</th><th><span className="sr-only">Thao tác</span></th></tr></thead>
+      <thead><tr><th>Trường</th><th>Kiểu</th><th>Ý nghĩa</th><th>Khái niệm</th><th>Nguồn</th>{!schema.readonly && <th><span className="sr-only">Thao tác</span></th>}</tr></thead>
       {tables.map((table) => <tbody key={table.name}>
         <CatalogRow wid={wid} target={{ table }} readonly={schema.readonly} editing={editing === table.name} edited={schema.edited.tables.includes(table.name)}
           onEdit={() => setEditing(table.name)} onCancel={() => setEditing(null)} onSaved={saved} />

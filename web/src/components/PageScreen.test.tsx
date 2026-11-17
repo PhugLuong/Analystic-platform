@@ -138,9 +138,10 @@ describe("PageScreen notebook and layout (T46)", () => {
 
   it("labels notebook cells, toggles SQL, and remembers the selected tab", () => {
     setup();
-    expect(screen.getByText("kq_kpi")).toBeInTheDocument();
-    expect(screen.getByText("ghi_chu_1")).toBeInTheDocument();
-    expect(screen.getByText("Câu hỏi: Tổng doanh thu")).toBeInTheDocument();
+    expect(screen.getByText("kq_kpi · Chỉ số")).toBeInTheDocument();
+    expect(screen.getByText("ghi_chu_1 · Ghi chú")).toBeInTheDocument();
+    expect(screen.getByText("Tổng doanh thu", { selector: ".notebook-title" })).toBeInTheDocument();
+    expect(screen.queryByText("Câu hỏi: Tổng doanh thu")).not.toBeInTheDocument();
     expect(screen.queryByText("SELECT 1")).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Xem SQL" })[0]);
     expect(screen.getByText("SELECT 1")).toBeInTheDocument();
@@ -168,6 +169,25 @@ describe("PageScreen notebook and layout (T46)", () => {
     await waitFor(() => expect(api.savePage).toHaveBeenCalled());
     expect(savedItems().every((item) => item.layout && item.layout.w >= 2)).toBe(true);
     expect(savedItems().map((item) => item.width)).toEqual([2, 3, 6, 3]);
+  });
+
+  it("shows the question as the notebook title and the kind in the small label", () => {
+    const { container } = setup();
+    const cell = container.querySelector('.page-card[data-card-id="chart"]') as HTMLElement;
+    expect(within(cell).getByText("kq_chart · Biểu đồ")).toBeInTheDocument();
+    expect(cell.querySelector(".card-title")?.textContent).toBe("Doanh thu theo nhóm");
+    expect((container.querySelector('.page-card[data-card-id="note"] .card-title') as HTMLElement).textContent).toBe("Ghi chú");
+  });
+
+  it("shows the background grid and a visible resize handle only while editing", () => {
+    const { container } = setup(board);
+    openLayout(false);
+    expect(screen.queryByTestId("board-grid")).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId("resize-handle")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Chỉnh sửa" }));
+    expect(screen.getByTestId("board-grid").children).toHaveLength(12);
+    expect(screen.getAllByTestId("resize-handle").length).toBeGreaterThan(0);
+    expect(tile(container, "kpi").querySelector(".tile-grip")).not.toBeNull();
   });
 
   it("has no drag handles in view mode", () => {

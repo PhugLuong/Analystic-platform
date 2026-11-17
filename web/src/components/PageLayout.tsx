@@ -99,6 +99,7 @@ export function PageLayout({ items, edit, onCommit, onChartReady }: Props) {
   const rows = Math.max(boardRows(shown), 1) + (edit ? 4 : 0);
 
   return <div ref={board} className={edit ? "page-board editing" : "page-board"} style={{ height: rows * unitY - GAP }} data-columns={COLS}>
+    {edit && <div className="board-grid" data-testid="board-grid" aria-hidden="true">{Array.from({ length: COLS }, (_, index) => <span key={index} />)}</div>}
     {ghost && <div className="tile-ghost" data-testid="tile-ghost" style={box(ghost)} />}
     {items.map((card) => {
       const rect = shown.find((item) => item.id === card.id)!;
@@ -142,7 +143,7 @@ function PageTile({ card, style, dragging, edit, chartHeight, onGrip, onHandle, 
     {edit && <>
       <div className="tile-handle e" data-handle="e" onPointerDown={(event) => onHandle(event, "e")} />
       <div className="tile-handle s" data-handle="s" onPointerDown={(event) => onHandle(event, "s")} />
-      <div className="tile-handle se" data-handle="se" onPointerDown={(event) => onHandle(event, "se")} />
+      <div className="tile-handle se" data-handle="se" data-testid="resize-handle" onPointerDown={(event) => onHandle(event, "se")} />
     </>}
   </div>;
 }

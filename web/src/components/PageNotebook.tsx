@@ -59,10 +59,11 @@ function NotebookCell({ card, index, label, items, menu, editing, draft, onDraft
   const [sqlOpen, setSqlOpen] = useState(false);
   const menuOpen = menu === card.id;
   const isEditing = editing === card.id;
+  const title = card.missing ? "Kết quả đã bị xóa" : card.kind === "note" ? "Ghi chú" : record?.question ?? card.result_id ?? "Kết quả";
   const created = record?.created_at ? formatTime(record.created_at) : "";
   return <article className="page-card" data-card-id={card.id}>
     <div className="notebook-meta">
-      <code className="notebook-label">{label}</code>
+      <code className="notebook-label">{label} · {kindNames[card.kind]}</code>
       <label className="notebook-show"><input type="checkbox" checked={!card.hidden} onChange={() => onToggleHidden(card.id)} />Hiện ở Bố cục</label>
       <div className="page-menu-wrap">
         <button className="icon-button" type="button" aria-label="Tùy chọn thẻ" title="Tùy chọn thẻ" aria-expanded={menuOpen} onClick={() => onMenu(card.id)}><MoreHorizontal size={16} strokeWidth={1.75} /></button>
@@ -74,7 +75,7 @@ function NotebookCell({ card, index, label, items, menu, editing, draft, onDraft
         </div>}
       </div>
     </div>
-    <Card title={card.missing ? "Kết quả đã bị xóa" : kindNames[card.kind]}>
+    <Card title={<span className="notebook-title" title={title}>{title}</span>}>
       {card.missing ? <div className="missing-card"><p>Kết quả gốc ({card.result_id}) không còn.</p><button type="button" onClick={() => onRemove(card.id)}>Xóa khỏi trang</button></div>
         : card.kind === "note" ? isEditing
           ? <textarea autoFocus aria-label="Nội dung ghi chú" value={draft} onChange={(event) => onDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") onCancelEdit(); }} onBlur={() => onFinishNote(card)} />
@@ -84,7 +85,6 @@ function NotebookCell({ card, index, label, items, menu, editing, draft, onDraft
               : card.kind === "table" && record ? <><DataTable columns={record.columns} rows={rows.slice(0, 10)} computed /><p className="page-row-count">{Math.min(10, record.row_count)} / {record.row_count} dòng</p></> : null}
     </Card>
     {record && <div className="notebook-question">
-      <span>Câu hỏi: {record.question}</span>
       <button type="button" className="link-button" aria-expanded={sqlOpen} onClick={() => setSqlOpen((open) => !open)}>{sqlOpen ? "Ẩn SQL" : "Xem SQL"}</button>
       {sqlOpen && <pre className="notebook-sql">{record.sql}</pre>}
     </div>}

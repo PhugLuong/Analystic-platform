@@ -106,12 +106,12 @@ function TableDetail({ table, relations, wid, sid, onSelect, onViewData }: {
     <ul className="model-columns">{table.columns.map((column) => <li key={column.name}>
       <div className="model-column-head">
         {table.primary_key.includes(column.name) && <KeyRound size={12} strokeWidth={1.75} aria-label="Khóa chính" />}
-        <KindIcon kind={column.kind} /><span className="model-mono">{column.name}</span><span className="model-type">{column.duckdb_type}</span>
+        <KindIcon kind={column.kind} /><span className="model-mono model-column-name" title={column.name}>{column.name}</span><span className="model-type" title={column.duckdb_type}>{column.duckdb_type}</span>
       </div>
       <Meaning column={column} />
     </li>)}</ul>
     {own.length > 0 && <section className="model-relations"><h3>Quan hệ</h3><ul>
-      {own.map((relation) => <li key={relationKey(relation)}><button type="button" className="model-link model-mono" onClick={() => onSelect({ kind: "relation", key: relationKey(relation) })}>{ends(relation)}</button></li>)}
+      {own.map((relation) => <li key={relationKey(relation)}><button type="button" className="model-link model-mono" title={ends(relation)} onClick={() => onSelect({ kind: "relation", key: relationKey(relation) })}>{ends(relation)}</button><span className="model-relation-sym">{CARDINALITY[relation.cardinality]?.symbol}</span></li>)}
     </ul></section>}
     <div className="model-actions">
       <button type="button" className="primary" onClick={() => onViewData(table.name)}><Table2 size={14} strokeWidth={1.75} aria-hidden />Xem dữ liệu</button>
