@@ -164,7 +164,7 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   };
   const screenContent = screen === "data" ? <DataScreen wid={wid} workspaceSchema={workspaceSchema} onSchemaReload={() => void reloadSchema()} onSource={(name) => void loadPreview(name)} onResult={loadResult}
     onAsk={(question, parentId, noClarify) => void ask(question, parentId, noClarify)} />
-    : screen === "model" ? <main className="screen-content"><ModelScreen wid={wid} sid={sid} schema={workspaceSchema} onViewData={navigateToData} /></main>
+    : screen === "model" ? <main className="screen-content"><ModelScreen wid={wid} sid={sid} schema={workspaceSchema} onViewData={navigateToData} onSchemaReload={reloadSchema} /></main>
     : screen === "page" ? <PageScreen wid={wid} presenting={presenting} onExitPresenting={() => setPresenting(false)} loadError={pageLoadError} onRetry={() => void loadPage()} onReport={writeReport} />
       : <CatalogScreen wid={wid} schema={workspaceSchema} onSchemaReload={reloadSchema} modelId={app.selectedModel || undefined} />;
   if (presenting && screen === "page") return <div className="presentation-shell">{screenContent}</div>;

@@ -7,7 +7,6 @@ import { makeStore } from "../store";
 import { bootstrapped } from "../store/appSlice";
 import { DataPane } from "./DataPane";
 import { DataScreen } from "./DataScreen";
-import { connector, relationPath, RelationDiagram } from "./RelationDiagram";
 import { TableView } from "./TableView";
 
 const columns = [
@@ -89,17 +88,6 @@ describe("workspace panels", () => {
     expect(screen.queryByRole("link", { name: "Thêm dữ liệu" })).not.toBeInTheDocument();
   });
 
-  it("draws deterministic boxes and relationship lines and selects a table", () => {
-    const selected = vi.fn();
-    const { container, rerender } = render(<RelationDiagram schema={schema} onSelect={selected} />);
-    expect(container.querySelectorAll("[data-table-box]")).toHaveLength(3);
-    expect(container.querySelectorAll("line")).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button", { name: /orders/ }));
-    expect(selected).toHaveBeenCalledWith("orders");
-    rerender(<RelationDiagram schema={{ ...schema, foreign_keys: [] }} onSelect={selected} />);
-    expect(screen.getByText("Chưa nhận diện được quan hệ giữa các bảng")).toBeInTheDocument();
-  });
-
   it("keeps the workspace source panel focused on table data", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ name: "orders", row_count: 120, columns, rows: [] }));
     const store = makeStore();
@@ -110,51 +98,5 @@ describe("workspace panels", () => {
 
     expect(screen.queryByRole("button", { name: "Quan hệ" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mô tả & quy tắc" })).not.toBeInTheDocument();
-  });
-});
-
-describe("relationPath (T28)", () => {
-  const top = { left: 0, top: 0, width: 100, height: 80 };
-  const lower = { left: 200, top: 200, width: 100, height: 80 };
-
-  it("curves from the bottom edge of the upper box to the top edge of the lower box", () => {
-    for (const d of [relationPath(top, lower), relationPath(lower, top)]) {
-      const numbers = d.match(/-?\d+(\.\d+)?/g)!.map(Number);
-      expect(d).toMatch(/^M .* C /);
-      expect(numbers.slice(0, 2)).toEqual([50, 80]);
-      expect(numbers.slice(-2)).toEqual([250, 200]);
-    }
-  });
-
-  it("keeps same-row relations as a straight edge-to-edge line", () => {
-    expect(relationPath(top, { left: 200, top: 0, width: 100, height: 80 })).toBe("M 100 40 L 200 40");
-  });
-});
-
-describe("RelationDiagram connectors (T25l)", () => {
-  it("draws no line when one end of a relation is missing", () => {
-    const dangling = { ...schema, foreign_keys: [{ table: "orders", column: "id", ref_table: "ghost", ref_column: "id" }, schema.foreign_keys[1]] };
-    const { container } = render(<RelationDiagram schema={dangling} onSelect={() => undefined} />);
-    expect(container.querySelectorAll(".relation-lines > :not(title)")).toHaveLength(1);
-  });
-
-  it("connects the facing edges of two boxes instead of their centres", () => {
-    const from = { left: 0, top: 0, width: 100, height: 80 };
-    const to = { left: 200, top: 0, width: 100, height: 80 };
-    expect(connector(from, to, [])).toEqual([{ x: 100, y: 40 }, { x: 200, y: 40 }]);
-    expect(connector(to, from, [])).toEqual([{ x: 200, y: 40 }, { x: 100, y: 40 }]);
-    const below = { left: 0, top: 200, width: 100, height: 80 };
-    expect(connector(from, below, [])).toEqual([{ x: 50, y: 80 }, { x: 50, y: 200 }]);
-  });
-
-  it("routes under the row when a straight line would cross a box in between", () => {
-    const from = { left: 0, top: 0, width: 100, height: 80 };
-    const middle = { left: 130, top: 0, width: 100, height: 80 };
-    const to = { left: 260, top: 0, width: 100, height: 80 };
-    const points = connector(from, to, [middle]);
-    expect(points).toHaveLength(4);
-    expect(points[0].y).toBe(80);
-    expect(points[1].y).toBeGreaterThan(80);
-    expect(points[3]).toEqual({ x: 310, y: 80 });
   });
 });

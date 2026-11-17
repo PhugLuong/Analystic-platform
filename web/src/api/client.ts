@@ -1,4 +1,4 @@
-import type { ApplyProposalsBody, CatalogUploadResult, ChartEditResponse, HealthResponse, AuthMe, KnowledgeItem, NotesBody, RegisterResult, ResetRequestResult, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ReportSaveBody, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, SqlExplanation, StartersResponse, UserCreateBody, UserRow, UserUpdateBody, WorkspaceSchema, WorkspaceSummary } from "./types";
+import type { ApplyProposalsBody, ModelLayout, Relation, RelationInput, CatalogUploadResult, ChartEditResponse, HealthResponse, AuthMe, KnowledgeItem, NotesBody, RegisterResult, ResetRequestResult, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ReportSaveBody, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, SqlExplanation, StartersResponse, UserCreateBody, UserRow, UserUpdateBody, WorkspaceSchema, WorkspaceSummary } from "./types";
 import type { ChartEncoding } from "../chart/chartTypes";
 
 export class ApiError extends Error {
@@ -91,6 +91,15 @@ export const api = {
   uploadRules: (wid: string, file: File) => { const form = new FormData(); form.append("file", file); return request<RulesUploadResult>(`/api/workspaces/${encodeURIComponent(wid)}/rules`, { method: "POST", body: form }); },
   knowledgeItem: (id: string) => request<KnowledgeItem>(`/api/knowledge/${id.split("/").map(encodeURIComponent).join("/")}`),
   searchKnowledge: (query: string) => request<KnowledgeItem[]>(query.trim() ? `/api/knowledge/search?q=${encodeURIComponent(query.trim())}&k=20` : "/api/knowledge?tier=domain"),
+  relations: (wid: string) => request<{ relations: Relation[] }>(`/api/workspaces/${encodeURIComponent(wid)}/relations`),
+  detectRelations: (wid: string) => request<{ proposals: Relation[] }>(`/api/workspaces/${encodeURIComponent(wid)}/relations/detect`, { method: "POST" }),
+  saveRelations: (wid: string, relations: RelationInput[]) => request<{ relations: Relation[] }>(`/api/workspaces/${encodeURIComponent(wid)}/relations`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ relations }),
+  }),
+  modelLayout: (wid: string) => request<ModelLayout>(`/api/workspaces/${encodeURIComponent(wid)}/model-layout`),
+  saveModelLayout: (wid: string, body: ModelLayout) => request<ModelLayout>(`/api/workspaces/${encodeURIComponent(wid)}/model-layout`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }),
   page: (wid: string) => request<PageView>(`/api/workspaces/${encodeURIComponent(wid)}/page`),
   savePage: (wid: string, body: PageViewInput) => request<PageView>(`/api/workspaces/${encodeURIComponent(wid)}/page`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
