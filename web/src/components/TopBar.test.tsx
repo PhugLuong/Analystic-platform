@@ -55,7 +55,7 @@ describe("TopBar cloud disclosure", () => {
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
-  it("moves sessions into the bar, removes the model and evaluation controls, and persists assistant visibility", () => {
+  it("no longer shows the session picker, removes the model and evaluation controls, and persists assistant visibility", () => {
     const store = makeStore();
     store.dispatch(workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
     store.dispatch(bootstrapped({ health: { status: "ok", dataset: "Shop", tables: 0, fake_llm: false }, schema, models }));
@@ -64,7 +64,7 @@ describe("TopBar cloud disclosure", () => {
 
     render(<Provider store={store}><TopBar wid="ws_x" screen="data" assistantHidden={false} onAssistantHiddenChange={changed} /></Provider>);
 
-    expect(screen.getByRole("button", { name: /Phân tích/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Phân tích|Phiên/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Mô hình")).not.toBeInTheDocument();
     expect(screen.queryByText("Đánh giá")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ẩn trợ lý" }));

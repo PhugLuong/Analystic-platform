@@ -171,6 +171,6 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   return <div className={assistantVisible ? "app-shell" : "app-shell assistant-hidden"}>
     <Rail wid={wid} sid={sid} screen={screen} />
     <section className="workspace-center"><TopBar wid={wid} screen={screen} assistantHidden={assistantHidden} onAssistantHiddenChange={setAssistantHidden} onPresent={() => setPresenting(true)} /><div className="screen-scroll">{screenContent}</div></section>
-    {assistantVisible && <div className="assistant-column"><Assistant onAsk={(question, parentId, noClarify) => void ask(question, parentId, noClarify)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={retry} onResult={loadResult} onOpen={openResult} /></div>}
+    {assistantVisible && <div className="assistant-column"><Assistant wid={wid} screen={screen} onAsk={(question, parentId, noClarify) => void ask(question, parentId, noClarify)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={retry} onResult={loadResult} onOpen={openResult} /></div>}
   </div>;
 }
