@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from viqa.knowledge.exemplars import ExemplarBank
 from viqa.knowledge.model import SLUG, KnowledgeError, KnowledgeItem, parse_markdown
 from viqa.knowledge.search import BM25Index, tokenize
+from viqa.knowledge.styles import StyleBank
 
 if TYPE_CHECKING:
     from viqa.knowledge.vectors import VectorStore
@@ -48,6 +49,7 @@ class KnowledgeStore:
         self.hybrid_bm25 = 1.0
         self.budget = BUDGET_CHARS
         self.exemplars = ExemplarBank()  # T23b: built-in, read-only
+        self.styles = StyleBank()  # T53b: analyst style cards, built-in, read-only
         self._load()
 
     def attach_vectors(self, vectors: VectorStore, mode: Mode, min_sim: float, hybrid_bm25: float = 1.0) -> int:

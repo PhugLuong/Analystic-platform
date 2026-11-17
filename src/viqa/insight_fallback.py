@@ -1,0 +1,140 @@
+"""Fallback insight written as prose (T53a): used when the model's text is missing or fails the number check.
+
+Each sentence is a template over the keyed facts of `Facts.named`; a sentence whose keys are not all present is dropped.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from viqa.insight import FALLBACK_FACTS, Facts, fmt, pct
+
+MAX_FINDINGS = 2
+MAX_SINGLE_SHOWN = 3
+_SINGLE_PREFIX = "gia_tri_"
+_MONTH = re.compile(r"^(\d{4})-(\d{2})$")
+_QUARTER = re.compile(r"^(\d{4})-Q([1-4])$")
+_YEAR = re.compile(r"^\d{4}$")
+
+
+def _period(text: str) -> str:
+    """Period labels as a reader says them (prose only; `lines` and `named` keep the raw labels)."""
+    if match := _MONTH.match(text):
+        return f"tháng {int(match.group(2))}/{match.group(1)}" if 1 <= int(match.group(2)) <= 12 else text
+    if match := _QUARTER.match(text):
+        return f"quý {match.group(2)}/{match.group(1)}"
+    return f"năm {text}" if _YEAR.match(text) else text
+
+
+def _show(facts: Facts, key: str, absolute: bool = False) -> str | None:
+    """A key's value as the reader sees it: percent keys with one decimal, other numbers by `fmt`, names as is."""
+    fact = facts.named.get(key)
+    if fact is None:
+        return None
+    if isinstance(fact.value, str):
+        return _period(fact.value)
+    value = abs(fact.value) if absolute else fact.value
+    return pct(value) if key.startswith("ty_") else fmt(value)
+
+
+def _fill(template: str, facts: Facts, absolute: tuple[str, ...] = (), **extra: str) -> str:
+    """The template with each `{key}` filled; empty when any key is missing (the whole sentence is dropped)."""
+    values: dict[str, str] = dict(extra)
+    for key in {part.split("}")[0] for part in template.split("{")[1:]}:
+        if key in values:
+            continue
+        shown = _show(facts, key, key in absolute)
+        if shown is None:
+            return ""
+        values[key] = shown
+    return template.format(**values)
+
+
+def _metric(facts: Facts) -> str:
+    return (facts.metric_vi or facts.metric.replace("_", " ") or "giá trị").replace("{", "(").replace("}", ")")
+
+
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _grouped(facts: Facts) -> tuple[str, list[str]]:
+    metric = facts.metric_vi.replace("{", "(").replace("}", ")")
+    if "tong" in facts.named and "ty_trong_1" in facts.named:
+        about = f" về {metric}" if metric else ""
+        conclusion = _fill("{muc_1} dẫn đầu" + about + " với {gia_tri_1}, chiếm {ty_trong_1}% trong tổng {tong}.",
+                           facts)
+        if facts.named.get("so_muc_80") is not None and facts.named["so_muc_80"].value == 1:
+            # One item already holds 80%: saying so again would repeat the conclusion.
+            concentration = _fill("{so_muc_con_lai} mục còn lại cộng lại chỉ chiếm {ty_trong_con_lai}%.", facts)
+        else:
+            concentration = _fill("{so_muc_80} trong {so_muc} mục đã chiếm 80% tổng.", facts)
+        findings = [_fill("{muc_1} gấp {lan_1_2} lần {muc_2} ({gia_tri_2}).", facts),
+                    concentration or _fill("3 mục đầu chiếm {ty_trong_top3}% tổng.", facts)]
+        return conclusion, findings
+    has = f" có {metric} cao nhất" if metric else " cao nhất"
+    conclusion = _fill("{muc_1}" + has + " ({gia_tri_1}); thấp nhất là {muc_cuoi} ({gia_tri_cuoi}).", facts)
+    return conclusion, [_fill("Chênh lệch giữa cao nhất và thấp nhất là {chenh_lech}.", facts)]
+
+
+def _trend(facts: Facts) -> tuple[str, list[str]]:
+    change = facts.named.get("ty_le_thay_doi")
+    conclusion = ""
+    if change is not None and not isinstance(change.value, str):
+        rising = change.value >= 0
+        conclusion = _fill(_capital(_metric(facts)) + (" tăng" if rising else " giảm")
+                           + " từ {gia_tri_dau} ({ky_dau}) " + ("lên" if rising else "xuống")
+                           + " {gia_tri_cuoi} ({ky_cuoi}), tương ứng " + ("tăng" if rising else "giảm")
+                           + " {ty_le_thay_doi}%.", facts, ("ty_le_thay_doi",))
+    findings = [_fill("Cao nhất ở {ky_dinh} ({gia_tri_dinh}), thấp nhất ở {ky_day} ({gia_tri_day}).", facts),
+                _fill("{ky_cuoi} {tang_giam_ky_truoc} {ty_le_ky_truoc}% so với {ky_truoc}.", facts,
+                      ("ty_le_ky_truoc",))]
+    return conclusion, findings
+
+
+def _comparison(facts: Facts) -> tuple[str, list[str]]:
+    conclusion = _fill("{muc_2} đạt {gia_tri_2}, {tang_giam} {ty_le_thay_doi}% so với {muc_1} ({gia_tri_1}).", facts,
+                       ("ty_le_thay_doi",))
+    return conclusion, [_fill("Chênh lệch tuyệt đối là {chenh_lech}.", facts, ("chenh_lech",))]
+
+
+def _single(facts: Facts) -> tuple[str, list[str]]:
+    keys = [key for key in facts.named if key.startswith(_SINGLE_PREFIX)][:MAX_SINGLE_SHOWN]
+    if not keys:
+        return "", []
+    if len(keys) == 1 and facts.metric_vi:
+        return f"{_capital(facts.metric_vi)}: {_show(facts, keys[0])}.", []
+    parts = [f"{key[len(_SINGLE_PREFIX):].replace('_', ' ')}: {_show(facts, key)}" for key in keys]
+    return "; ".join(parts) + ".", []
+
+
+def _caution(facts: Facts, shape: str) -> str:
+    notes = []
+    if "ky_cuoi_bat_thuong" in facts.named:
+        notes.append(_fill("{ky_cuoi} chỉ bằng {ty_le_ky_cuoi_trung_vi}% trung vị các kỳ trước; "
+                           "nhiều khả năng dữ liệu kỳ này chưa đủ.", facts))
+    if shape == "ranking" and "ty_trong_1" in facts.named:
+        notes.append("Tỷ trọng tính trên các mục được liệt kê, không phải toàn bộ dữ liệu.")
+    return " ".join(_capital(note) for note in notes if note)
+
+
+def fallback_text(facts: Facts, shape: str) -> dict[str, Any]:
+    """{ket_luan, phat_hien, luu_y, gia_thuyet}: the facts as a short analyst's answer, no model involved."""
+    named = facts.named
+    if "ky_dau" in named:
+        conclusion, findings = _trend(facts)
+    elif "tang_giam" in named:
+        conclusion, findings = _comparison(facts)
+    elif "muc_1" in named:
+        conclusion, findings = _grouped(facts)
+    elif any(key.startswith(_SINGLE_PREFIX) for key in named):
+        conclusion, findings = _single(facts)
+    else:
+        conclusion, findings = "", []
+    if not conclusion:
+        # No keyed sentence could be written: the first lines, as before.
+        head = facts.lines[:FALLBACK_FACTS - 1]
+        return {"ket_luan": head[0] if head else "", "phat_hien": head[1:], "luu_y": "", "gia_thuyet": ""}
+    # Each sentence opens with a capital; item names inside a sentence keep their spelling.
+    return {"ket_luan": _capital(conclusion), "phat_hien": [_capital(item) for item in findings if item][:MAX_FINDINGS],
+            "luu_y": _caution(facts, shape), "gia_thuyet": ""}

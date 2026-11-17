@@ -44,6 +44,10 @@ class Settings:
     knowledge: bool = field(default_factory=lambda: _bool_env("KNOWLEDGE", "1"))
     # T17b: one extra LLM call per answer for the insight; the benchmark always turns it off.
     insight: bool = field(default_factory=lambda: _bool_env("INSIGHT", "1"))
+    # T53b: the analyst-style insight (parts, hypothesis label, per-sentence number check) and its style cards.
+    # VIQA_INSIGHT_STYLE=0 keeps the old prompt; VIQA_INSIGHT_CARDS=0 leaves the cards out of the new one.
+    insight_style: bool = field(default_factory=lambda: _bool_env("INSIGHT_STYLE", "1"))
+    insight_cards: bool = field(default_factory=lambda: _bool_env("INSIGHT_CARDS", "1"))
     knowledge_root: str = field(default_factory=lambda: _env("KNOWLEDGE_ROOT", "knowledge"))
     knowledge_top_k: int = field(default_factory=lambda: int(_env("KNOWLEDGE_TOP_K", "4")))
     # T26d (D18): general knowledge retrieval. bm25 | vector | hybrid | all (every item, T26e baseline)

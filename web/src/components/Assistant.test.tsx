@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { ResultRecord } from "../api/types";
 import { makeStore } from "../store";
-import { resultLoaded, sessionLoaded, viewResult, workspaceChanged } from "../store/appSlice";
+import { eventReceived, questionStarted, resultLoaded, sessionLoaded, viewResult, workspaceChanged } from "../store/appSlice";
 import { Assistant } from "./Assistant";
 
 const base = (id: string, question: string): ResultRecord => ({
@@ -100,6 +100,45 @@ describe("Assistant answer prose (T25l, T49)", () => {
     expect(container.querySelector(".insight-prose")).toHaveTextContent("Nhận định tổng hợp.");
     expect(container.querySelector(".insight-prose")).not.toHaveTextContent("Một");
     expect(screen.queryByText("Số liệu chính")).not.toBeInTheDocument();
+  });
+});
+
+describe("Assistant structured insight (T53c)", () => {
+  const parts = { ket_luan: "Doanh thu tăng mạnh.", phat_hien: ["Quý 2 cao nhất", "Quý 1 thấp nhất"], luu_y: "Chỉ có 4 quý.", gia_thuyet: "Có thể do khuyến mãi." };
+  const mount = (store: ReturnType<typeof makeStore>) => render(<Provider store={store}><Assistant onAsk={vi.fn()} onStop={vi.fn()} onRetry={vi.fn()} onResult={vi.fn()} onOpen={vi.fn()} /></Provider>);
+  const withRecord = (record: ResultRecord) => { const store = makeStore(); store.dispatch(sessionLoaded({ sid: "s1", results: [record] })); return mount(store); };
+
+  it("shows the bold conclusion, two bullets, the note line and the hypothesis block", () => {
+    const { container } = withRecord({ ...base("kq_1", "Hỏi"), insight: "chuỗi cũ", insight_parts: parts, insight_source: "llm" });
+    expect(container.querySelector(".insight-conclusion")).toHaveTextContent("Doanh thu tăng mạnh.");
+    expect(container.querySelectorAll(".insight-findings li")).toHaveLength(2);
+    expect(container.querySelector(".insight-note")).toHaveTextContent("Lưu ý: Chỉ có 4 quý.");
+    expect(container.querySelector(".insight-hypothesis")).toHaveTextContent("Giả thuyết (cần kiểm chứng): Có thể do khuyến mãi.");
+    expect(container.querySelector(".insight-prose")).not.toBeInTheDocument();
+  });
+
+  it("omits the hypothesis block and the note line when they are empty", () => {
+    const { container } = withRecord({ ...base("kq_1", "Hỏi"), insight_parts: { ...parts, luu_y: "", gia_thuyet: "" }, insight_source: "llm" });
+    expect(container.querySelector(".insight-hypothesis")).not.toBeInTheDocument();
+    expect(container.querySelector(".insight-note")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Giả thuyết/)).not.toBeInTheDocument();
+  });
+
+  it("falls back to the plain insight string for an old record", () => {
+    const { container } = withRecord({ ...base("kq_1", "Hỏi"), insight: "Nhận định cũ.", insight_source: "llm" });
+    expect(container.querySelector(".insight-prose")).toHaveTextContent("Nhận định cũ.");
+    expect(container.querySelector(".insight-view")).not.toBeInTheDocument();
+  });
+
+  it("renders the structure in the running message from the SSE insight event", () => {
+    const store = makeStore();
+    store.dispatch(questionStarted("Hỏi"));
+    store.dispatch(eventReceived({ event: "insight", data: { text: "x", source: "llm", next_questions: [], parts, dropped: 0 } }));
+    expect(store.getState().app.ask.insightParts).toEqual(parts);
+    const { container } = mount(store);
+    const live = container.querySelector(".live-message");
+    expect(live?.querySelector(".insight-conclusion")).toHaveTextContent("Doanh thu tăng mạnh.");
+    expect(live?.querySelector(".insight-hypothesis")).toHaveTextContent("Giả thuyết (cần kiểm chứng):");
   });
 });
 

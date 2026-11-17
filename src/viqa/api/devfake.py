@@ -11,6 +11,7 @@ from viqa.contracts import (
     ClarifyPlannerOutput,
     ExplainOutput,
     InsightOutput,
+    InsightOutputV2,
     PlannerOutput,
     ReportOutput,
     ReportPlanOutput,
@@ -77,6 +78,33 @@ def _normalize(value: str) -> str:
     return re.sub(r"\s+", " ", value.strip()).removesuffix("?").rstrip().casefold()
 
 
+_KEYED_FACT = re.compile(r"^- (\w+) = (.*?) — (.*)$", re.MULTILINE)
+_PLAIN_NUMBER = re.compile(r"^-?\d[\d.,]*$")
+SAMPLE_HYPOTHESIS = "Nhiều khả năng đây là điểm đáng chú ý nhất và cần đối chiếu thêm với kỳ trước để kiểm chứng."
+INSIGHT_QUESTIONS = ["Số đơn theo trạng thái", "Số đơn hàng theo từng tháng năm 2018",
+                     "Giá trị trung bình của một đơn hàng đã giao"]
+
+
+def _scripted_insight_v2(messages: Messages) -> InsightOutputV2:
+    """T53b: the written-out fallback of the keyed facts found in the prompt, plus a sample hypothesis (no digit)."""
+    from viqa.insight import Facts, NamedFact, parse_numbers  # late: insight imports prompts
+    from viqa.insight_fallback import fallback_text
+
+    system = messages[0].get("content", "") if messages else ""
+    block = system.split("Các bảng và cột của dữ liệu:")[0]
+    facts = Facts()
+    for key, shown, text in _KEYED_FACT.findall(block):
+        if key == "metric_vi":
+            facts.metric = shown.split(", ")[-1]
+            continue
+        number = parse_numbers(shown) if _PLAIN_NUMBER.match(shown) else []
+        facts.named[key] = NamedFact(key, number[0] if number else shown, text)
+    parts = fallback_text(facts, "other")
+    return InsightOutputV2(ket_luan=parts["ket_luan"], phat_hien=list(parts["phat_hien"]), luu_y=parts["luu_y"],
+                           gia_thuyet=SAMPLE_HYPOTHESIS if parts["ket_luan"] else "",
+                           next_questions=list(INSIGHT_QUESTIONS))
+
+
 class ScriptedLLM:
     """Deterministic development LLM; it never imports a provider or performs network I/O."""
 
@@ -132,6 +160,8 @@ class ScriptedLLM:
                                  checks=["Đối chiếu số đơn theo tháng với số đơn đã giao."],
                                  recommendations=["Theo dõi giá trị đơn trung bình hằng tháng."], limitations=[])
             return cast(T, value), Usage(calls=1)
+        if schema is InsightOutputV2:
+            return cast(T, _scripted_insight_v2(messages)), Usage(calls=1)
         if schema is InsightOutput:
             # Empty insight: the pipeline then shows the computed facts, so the dev mode never invents numbers.
             value = InsightOutput(

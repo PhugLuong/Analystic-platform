@@ -153,6 +153,15 @@ class InsightOutput(BaseModel):
     next_questions: list[str]
 
 
+class InsightOutputV2(BaseModel):
+    """T53b: an analyst's answer in parts; the old `InsightOutput` stays for the old prompt."""
+    ket_luan: str
+    phat_hien: list[str]
+    luu_y: str
+    gia_thuyet: str
+    next_questions: list[str]
+
+
 class ReportPlanOutput(BaseModel):
     """Storytelling report plan (T18a): a title and the analyses to run, overview first."""
     title: str
@@ -308,7 +317,9 @@ class Answer(BaseModel):
     attempts: list[Attempt] = Field(default_factory=list)
     stats: dict[str, Any] = Field(default_factory=dict)
     insight: str = ""
-    insight_source: str = ""  # "llm" (numbers checked against the facts) or "facts" (T17b)
+    insight_source: str = ""  # "llm", "llm_retry" (numbers checked against the facts) or "facts" (T17b, T53b)
+    insight_parts: dict[str, Any] | None = None  # T53b: ket_luan, phat_hien, luu_y, gia_thuyet
+    insight_dropped: int = 0  # T53b: sentences removed by the number check
     next_questions: list[str] = Field(default_factory=list)
     facts: list[str] = Field(default_factory=list)
     chart_spec: dict[str, Any] | None = None

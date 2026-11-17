@@ -111,6 +111,7 @@ def connect_vectors(store: KnowledgeStore, settings: Settings) -> str:
         vectors = VectorStore(settings.vectors_path, embedder)
         store.attach_vectors(vectors, settings.retrieval, min_sim, spec.hybrid_bm25)  # type: ignore[arg-type]
         store.exemplars.attach_vectors(vectors)  # T23b: exemplars share the file under their own tier
+        store.styles.attach_vectors(vectors)  # T53b: so do the style cards
     except (EmbedError, duckdb.Error, OSError, ValueError) as exc:
         log.warning("Truy xuất tri thức dùng BM25 vì không nạp được embedding: %s", exc)
         if settings.retrieval == "auto":  # small stores still get every item; large ones rank with BM25

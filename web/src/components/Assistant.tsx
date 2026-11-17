@@ -13,6 +13,7 @@ import { useAppDispatch, useAppSelector } from "../store";
 import { modelSelected, type AskStep } from "../store/appSlice";
 import type { Screen } from "../routing";
 import { ChatSessions } from "./ChatSessions";
+import { InsightView } from "./InsightView";
 import { MiniChart } from "./MiniChart";
 
 export const SAMPLES = [
@@ -98,7 +99,8 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
     {asking ? <p className="insight-prose answer-bubble">{answerText(record)}</p>
       : record.status === "ok" && !record.document ? null
       : <button type="button" className={`answer-text${outOfScope ? " answer-bubble" : dangerous ? " answer-bubble error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>}
-    {prose && <p className="insight-prose answer-bubble">{prose}</p>}
+    {record.insight_parts?.ket_luan ? <InsightView parts={record.insight_parts} />
+      : prose && <p className="insight-prose answer-bubble">{prose}</p>}
     <MiniChart record={record} encoding={encoding} selected={selected} onOpen={onOpen} onResult={onResult} />
     {record.next_questions?.length ? <div className="suggestion-chips">
       {record.next_questions.map((text) => <button type="button" key={text} disabled={running} onClick={() => onAsk(text)}>{text}</button>)}
@@ -184,7 +186,7 @@ export function Assistant({ wid, screen, onAsk, onStop, onRetry, onResult, onOpe
       <div className="message-list">
         {visibleResults.map((summary) => { const record = session.records[summary.id] ?? summary; return <ResultMessage key={record.id} record={record} selected={view.kind === "result" && view.id === record.id}
           running={running} pageReady={pageActions.ready} added={pageActions.added(session.sid, record.id)} onAsk={onAsk} onEdit={edit} onOpen={onOpen} onResult={onResult} onAdd={pageActions.add} />; })}
-        {running && <div className="live-message"><div className="question-bubble">{ask.question}</div><StepList steps={ask.steps} /></div>}
+        {running && <div className="live-message"><div className="question-bubble">{ask.question}</div><StepList steps={ask.steps} />{ask.insightParts?.ket_luan && <InsightView parts={ask.insightParts} />}</div>}
         {ask.stopped && <div className="notice">Đã dừng</div>}
         {ask.error && !ask.stopped && <div className="notice error"><CircleAlert size={16} strokeWidth={1.75} aria-hidden />{ask.error}{ask.retryable && <button type="button" onClick={onRetry}><RotateCcw size={14} strokeWidth={1.75} aria-hidden />Thử lại</button>}</div>}
         {empty && <div className="assistant-empty"><p>Hỏi bất cứ điều gì về dữ liệu của bạn.</p>

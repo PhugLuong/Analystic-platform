@@ -35,6 +35,13 @@ describe("pastSteps", () => {
     expect(steps[5].detail).toBe("1 dòng");
   });
 
+  it("labels the insight step by source, including the one-shot retry", () => {
+    const detail = (source: ResultRecord["insight_source"]) => pastSteps(record({ facts: ["a"], insight_source: source })).at(-1)?.detail;
+    expect(detail("llm")).toBe("đã kiểm số liệu");
+    expect(detail("llm_retry")).toBe("đã sửa một lần để khớp số liệu");
+    expect(detail("facts")).toBe("dùng số liệu chính");
+  });
+
   it("does not add execution for a blocked result", () => {
     expect(pastSteps(record({ status: "blocked" })).map((step) => step.label)).not.toContain("Thực thi");
   });

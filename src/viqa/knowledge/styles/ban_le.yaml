@@ -1,0 +1,442 @@
+# Thẻ mẫu phân tích (T53) — Opus soạn ngày 17/11/2026.
+# Mục đích: dạy LLM CẤU TRÚC và VĂN PHONG của nhà phân tích. Không dạy số liệu: mọi con số đều là chỗ trống {…}.
+# Thẻ được viết lại (không chép nguyên văn) theo cách trình bày của các thông cáo thống kê công khai bên dưới.
+# Câu hỏi và tên mục trong thẻ là của một cửa hàng giả định, không lấy từ Olist hay vnstore.
+
+sources:
+  gso:
+    title: Cục Thống kê (Bộ Tài chính) — Thông cáo báo chí tình hình kinh tế – xã hội quý III và 9 tháng năm 2026, mục thương mại, dịch vụ
+    url: https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/2026/10/thong-cao-bao-chi-tinh-hinh-kinh-te-xa-hoi-quy-iii-va-9-thang-nam-2026/
+    license: "Bản quyền thuộc Cục Thống kê; được trích lại khi ghi rõ nguồn (điều khoản chân trang)."
+    learned: "Văn phong tiếng Việt: 'ước đạt …, tăng …% so với cùng kỳ năm trước'; tách phần cấu thành ('chiếm …% tổng mức'); nêu mức tăng thực sau khi loại trừ yếu tố giá; so với mức tăng của cùng kỳ năm trước để đánh giá nhanh hay chậm."
+    accessed: '2026-11-17'
+  ons:
+    title: "Office for National Statistics — Retail sales, Great Britain: May 2026 (statistical bulletin)"
+    url: https://www.ons.gov.uk/businessindustryandtrade/retailindustry/bulletins/retailsales/may2026
+    license: Open Government Licence v3.0
+    learned: "Mở bằng con số đã làm mượt (3 tháng) rồi mới đến tháng và năm; chỉ ra nhóm kéo con số; nêu lưu ý (biến động tháng, số liệu sửa đổi, tỷ lệ phản hồi); nguyên nhân được ghi là ý kiến của nguồn, không khẳng định."
+    accessed: '2026-11-17'
+  census:
+    title: U.S. Census Bureau — Advance Monthly Retail Trade Report; Quarterly Retail E-Commerce Sales
+    url: https://www.census.gov/retail/index.html
+    license: Tài liệu của chính phủ Hoa Kỳ (phạm vi công cộng)
+    learned: "So sánh song song với tháng trước và cùng kỳ năm trước; nêu tỷ trọng của một kênh trong tổng ('accounted for … percent of total sales'); ghi khoảng sai số khi số liệu là ước tính."
+    accessed: '2026-11-17'
+
+placeholders: >-
+  Chỗ trống {…} là con số hoặc tên mục phải lấy đúng từ dữ kiện của câu hỏi hiện tại. Không bao giờ viết lại chỗ trống
+  hay số trong thẻ; nếu dữ kiện không có con số tương ứng thì bỏ câu đó.
+
+cards:
+# ---------------------------------------------------------------- single_value
+- id: s01
+  shape: single_value
+  patterns: [tong, khoang_thoi_gian]
+  source: gso
+  question: Tổng doanh thu năm 2024 là bao nhiêu?
+  ket_luan: Năm 2024 cửa hàng đạt doanh thu {tong_doanh_thu}.
+  phat_hien:
+  - Bình quân mỗi tháng khoảng {binh_quan_thang} nếu dữ liệu đủ 12 tháng.
+  luu_y: Đây là doanh thu trước khi trừ hàng trả lại và giảm giá; muốn so tăng trưởng cần đặt cạnh năm trước.
+  cau_hoi_tiep:
+  - "Doanh thu năm 2024 so với năm 2023 tăng hay giảm bao nhiêu?"
+  - "Doanh thu từng tháng năm 2024 biến động thế nào?"
+- id: s02
+  shape: single_value
+  patterns: [trung_binh, gia_tri_don]
+  source: census
+  question: Giá trị trung bình một đơn hàng là bao nhiêu?
+  ket_luan: Mỗi đơn hàng có giá trị trung bình {gia_tri_tb}.
+  phat_hien:
+  - Trung bình dễ bị kéo lên bởi vài đơn rất lớn; trung vị cho biết đơn "điển hình" hơn.
+  gia_thuyet: Nếu trung bình cao hơn hẳn trung vị, doanh thu đang phụ thuộc vào một nhóm nhỏ đơn giá trị lớn.
+  cau_hoi_tiep:
+  - "Trung vị giá trị đơn hàng là bao nhiêu?"
+  - "Phân bố giá trị đơn hàng theo các khoảng ra sao?"
+- id: s03
+  shape: single_value
+  patterns: [ty_le, chat_luong_van_hanh]
+  source: ons
+  question: Tỷ lệ đơn bị hủy là bao nhiêu?
+  ket_luan: Có {ty_le_huy}% đơn hàng bị hủy, tức {so_don_huy} trên {tong_don} đơn.
+  phat_hien:
+  - Con số này chỉ có ý nghĩa khi đặt cạnh một mốc — kỳ trước hoặc mục tiêu nội bộ.
+  gia_thuyet: Hủy đơn thường tập trung ở vài mặt hàng hết hàng hoặc vài khu vực giao chậm; cần tách theo nhóm để kiểm chứng.
+  cau_hoi_tiep:
+  - "Tỷ lệ hủy theo danh mục sản phẩm là bao nhiêu?"
+  - "Tỷ lệ hủy thay đổi thế nào qua các tháng?"
+- id: s04
+  shape: single_value
+  patterns: [dem, khach_hang]
+  source: gso
+  question: Có bao nhiêu khách hàng mua hàng trong quý 3?
+  ket_luan: Quý 3 có {so_khach} khách hàng phát sinh đơn.
+  phat_hien:
+  - "Số khách khác số đơn: một khách có thể mua nhiều lần."
+  cau_hoi_tiep:
+  - "Trong quý 3, bao nhiêu khách mua từ 2 lần trở lên?"
+  - "Số khách quý 3 so với quý 2 thế nào?"
+
+# ---------------------------------------------------------------- ranking
+- id: r01
+  shape: ranking
+  patterns: [top_n, ty_trong, tap_trung]
+  source: census
+  question: 10 sản phẩm có doanh thu cao nhất?
+  ket_luan: "{muc_1} dẫn đầu với {gia_tri_1}, chiếm {ty_trong_1}% tổng doanh thu của nhóm 10 sản phẩm."
+  phat_hien:
+  - "Khoảng cách ở nhóm đầu rõ: {muc_1} gấp {lan_1_2} lần {muc_2} đứng thứ hai."
+  - 3 sản phẩm đầu chiếm {ty_trong_top3}% — doanh thu tập trung vào ít mặt hàng.
+  luu_y: Tỷ trọng ở đây tính trên 10 sản phẩm được liệt kê, không phải toàn bộ cửa hàng.
+  gia_thuyet: Mức tập trung cao có thể đến từ vài mặt hàng giá cao chứ không phải bán nhiều; cần xem thêm số lượng bán.
+  cau_hoi_tiep:
+  - "Số lượng bán của 10 sản phẩm này là bao nhiêu?"
+  - "10 sản phẩm này chiếm bao nhiêu % doanh thu toàn cửa hàng?"
+- id: r02
+  shape: ranking
+  patterns: [top_n, khu_vuc]
+  source: gso
+  question: 5 tỉnh có số đơn hàng nhiều nhất?
+  ket_luan: "{muc_1} có nhiều đơn nhất với {gia_tri_1} đơn, chiếm {ty_trong_1}% trong 5 tỉnh đứng đầu."
+  phat_hien:
+  - "{muc_1} nhiều hơn {muc_2} tới {lan_1_2} lần, cho thấy thị trường lệch hẳn về một địa bàn."
+  - "Hai tỉnh cuối danh sách là {muc_4} và {muc_5}, mỗi tỉnh chưa tới {ty_trong_5}%."
+  gia_thuyet: Chênh lệch có thể phản ánh quy mô dân số và mức phủ giao hàng hơn là sức mua; nên chuẩn hóa theo số khách.
+  cau_hoi_tiep:
+  - "Số đơn trên mỗi khách hàng ở từng tỉnh là bao nhiêu?"
+  - "Giá trị đơn trung bình ở 5 tỉnh này khác nhau thế nào?"
+- id: r03
+  shape: ranking
+  patterns: [bottom_n, rui_ro]
+  source: ons
+  question: 5 danh mục có doanh thu thấp nhất?
+  ket_luan: "{muc_cuoi} có doanh thu thấp nhất, chỉ {gia_tri_cuoi}."
+  phat_hien:
+  - "Cả 5 danh mục cộng lại mới đạt {tong_nhom}, bằng {ty_trong_nhom}% doanh thu của danh mục đứng đầu cửa hàng."
+  luu_y: Doanh thu thấp chưa chắc là kém — có thể danh mục mới mở hoặc chỉ bán theo mùa.
+  gia_thuyet: Nếu các danh mục này cũng có ít sản phẩm đang bán, nguyên nhân nằm ở độ phủ hàng hơn là nhu cầu.
+  cau_hoi_tiep:
+  - "Mỗi danh mục này có bao nhiêu sản phẩm đang bán?"
+  - "Doanh thu các danh mục này thay đổi thế nào qua các quý?"
+- id: r04
+  shape: ranking
+  patterns: [top_n, nguoi_ban, pareto]
+  source: census
+  question: Người bán nào có doanh thu cao nhất?
+  ket_luan: "{muc_1} là người bán lớn nhất với {gia_tri_1}."
+  phat_hien:
+  - "Chỉ {so_muc_80} trong {so_muc} người bán đã tạo ra 80% doanh thu — một cấu trúc đuôi dài điển hình."
+  - "Người bán đứng đầu gấp {lan_1_tb} lần mức trung bình của danh sách."
+  gia_thuyet: "Rủi ro phụ thuộc cao: mất một vài người bán lớn sẽ ảnh hưởng rõ đến tổng doanh thu."
+  cau_hoi_tiep:
+  - "Doanh thu của 10 người bán lớn nhất thay đổi thế nào theo tháng?"
+  - "Người bán lớn nhất bán những danh mục nào?"
+- id: r05
+  shape: ranking
+  patterns: [top_n, ty_le, khong_cong_duoc]
+  source: ons
+  question: Danh mục nào có điểm đánh giá trung bình cao nhất?
+  ket_luan: "{muc_1} được đánh giá cao nhất với điểm trung bình {gia_tri_1}."
+  phat_hien:
+  - "Khoảng cách giữa cao nhất và thấp nhất là {chenh_lech} điểm ({muc_1} so với {muc_cuoi})."
+  luu_y: Điểm trung bình không cộng dồn được; danh mục ít lượt đánh giá có thể cho điểm cao do may rủi.
+  cau_hoi_tiep:
+  - "Mỗi danh mục có bao nhiêu lượt đánh giá?"
+  - "Điểm đánh giá của danh mục thấp nhất thay đổi thế nào theo thời gian?"
+- id: r06
+  shape: ranking
+  patterns: [top_n, khach_hang, gia_tri]
+  source: census
+  question: 10 khách hàng chi tiêu nhiều nhất?
+  ket_luan: "Khách chi tiêu nhiều nhất đạt {gia_tri_1}, gấp {lan_1_2} lần khách thứ hai."
+  phat_hien:
+  - "Nhóm 10 khách này chi tổng cộng {tong_nhom}; trung bình mỗi người {tb_nhom}."
+  gia_thuyet: Nếu khách đứng đầu chỉ có một đơn rất lớn, đó có thể là mua sỉ chứ không phải khách trung thành.
+  cau_hoi_tiep:
+  - "Mỗi khách trong nhóm này đã mua bao nhiêu đơn?"
+  - "Nhóm khách này mua vào những tháng nào?"
+- id: r07
+  shape: ranking
+  patterns: [top_n, so_luong]
+  source: gso
+  question: Những sản phẩm bán chạy nhất theo số lượng?
+  ket_luan: "{muc_1} bán chạy nhất với {gia_tri_1} sản phẩm."
+  phat_hien:
+  - "Mức chênh giữa các vị trí không đều: {muc_1} hơn {muc_2} {chenh_1_2} sản phẩm, trong khi các vị trí sau sát nhau."
+  gia_thuyet: Bán chạy theo số lượng thường là hàng giá thấp; xếp hạng theo doanh thu có thể khác hẳn.
+  cau_hoi_tiep:
+  - "Doanh thu của các sản phẩm bán chạy này là bao nhiêu?"
+  - "Giá bán trung bình của các sản phẩm này?"
+
+# ---------------------------------------------------------------- list (cơ cấu, phân nhóm)
+- id: l01
+  shape: list
+  patterns: [co_cau, ty_trong, ap_dao]
+  source: census
+  question: Số đơn theo trạng thái?
+  ket_luan: "Đơn {muc_1} chiếm áp đảo: {gia_tri_1} đơn, tức {ty_trong_1}% trong tổng {tong} đơn."
+  phat_hien:
+  - "{so_muc_con_lai} trạng thái còn lại cộng lại chỉ chiếm {ty_trong_con_lai}%."
+  - "Đáng chú ý nhất trong nhóm nhỏ là {muc_2} với {gia_tri_2} đơn."
+  gia_thuyet: Các trạng thái chưa hoàn tất (đang xử lý, đã tạo) có thể là đơn tồn ở cuối kỳ dữ liệu chứ không phải lỗi vận hành.
+  cau_hoi_tiep:
+  - "Các đơn chưa hoàn tất rơi vào những tháng nào?"
+  - "Tỷ lệ đơn hủy thay đổi thế nào theo tháng?"
+- id: l02
+  shape: list
+  patterns: [co_cau, phuong_thuc_thanh_toan]
+  source: census
+  question: Doanh thu theo phương thức thanh toán?
+  ket_luan: "{muc_1} là kênh thanh toán chính, chiếm {ty_trong_1}% doanh thu."
+  phat_hien:
+  - "{muc_2} đứng thứ hai với {ty_trong_2}%; hai phương thức đầu chiếm gần như toàn bộ."
+  - "Các phương thức còn lại cộng lại chưa tới {ty_trong_con_lai}%."
+  cau_hoi_tiep:
+  - "Giá trị đơn trung bình theo từng phương thức thanh toán?"
+  - "Cơ cấu thanh toán thay đổi thế nào theo năm?"
+- id: l03
+  shape: list
+  patterns: [co_cau, dau_dai]
+  source: ons
+  question: Doanh thu theo danh mục sản phẩm?
+  ket_luan: "Doanh thu trải trên {so_muc} danh mục, dẫn đầu là {muc_1} với {ty_trong_1}%."
+  phat_hien:
+  - "{so_muc_80} danh mục đầu đã chiếm 80% doanh thu."
+  - "Có {so_muc_duoi_1} danh mục mỗi danh mục dưới 1%, cộng lại chỉ {ty_trong_duoi_1}%."
+  gia_thuyet: Đuôi dài nhiều danh mục nhỏ có thể làm tăng chi phí quản lý hàng mà đóng góp ít.
+  cau_hoi_tiep:
+  - "Các danh mục dưới 1% có bao nhiêu sản phẩm?"
+  - "Doanh thu 5 danh mục đầu thay đổi thế nào theo quý?"
+- id: l04
+  shape: list
+  patterns: [co_cau, phan_bo_deu]
+  source: gso
+  question: Số đơn theo ngày trong tuần?
+  ket_luan: "Số đơn phân bố khá đều trong tuần; cao nhất là {muc_1} với {gia_tri_1} đơn."
+  phat_hien:
+  - "Ngày thấp nhất ({muc_cuoi}) chỉ kém ngày cao nhất {ty_le_chenh}%."
+  gia_thuyet: Nếu ngày cuối tuần thấp hơn, khách có thể mua chủ yếu trong giờ làm việc; cần xem thêm theo giờ.
+  cau_hoi_tiep:
+  - "Số đơn theo giờ trong ngày?"
+  - "Giá trị đơn trung bình theo ngày trong tuần?"
+- id: l05
+  shape: list
+  patterns: [phan_khuc, khach_hang]
+  source: census
+  question: Số khách hàng theo số lần mua?
+  ket_luan: "Phần lớn khách chỉ mua một lần: {gia_tri_1} khách, chiếm {ty_trong_1}%."
+  phat_hien:
+  - "Khách mua từ 2 lần trở lên chỉ chiếm {ty_trong_con_lai}% — tỷ lệ quay lại thấp."
+  gia_thuyet: Tỷ lệ quay lại thấp có thể do khoảng thời gian dữ liệu ngắn hơn chu kỳ mua lại của mặt hàng.
+  cau_hoi_tiep:
+  - "Khách mua lần hai thường quay lại sau bao nhiêu ngày?"
+  - "Khách quay lại có giá trị đơn cao hơn không?"
+- id: l06
+  shape: list
+  patterns: [hai_chieu, ket_hop]
+  source: ons
+  question: Doanh thu theo khu vực và danh mục?
+  ket_luan: "Cặp lớn nhất là {muc_1} với {gia_tri_1}, chiếm {ty_trong_1}% tổng."
+  phat_hien:
+  - "Trong {so_muc} cặp khu vực × danh mục, {so_muc_80} cặp đầu đã chiếm 80%."
+  luu_y: Bảng hai chiều dài; nên xem từng chiều riêng trước khi kết luận về một khu vực hay một danh mục.
+  cau_hoi_tiep:
+  - "Doanh thu theo khu vực?"
+  - "Ở khu vực lớn nhất, danh mục nào dẫn đầu?"
+
+# ---------------------------------------------------------------- trend
+- id: t01
+  shape: trend
+  patterns: [theo_thang, tang_truong, dinh_day]
+  source: gso
+  question: Doanh thu theo tháng năm 2024?
+  ket_luan: "Doanh thu tăng từ {gia_tri_dau} ({ky_dau}) lên {gia_tri_cuoi} ({ky_cuoi}), tăng {ty_le_thay_doi}%."
+  phat_hien:
+  - "Đỉnh rơi vào {ky_dinh} với {gia_tri_dinh}; đáy ở {ky_day} với {gia_tri_day}."
+  - "Bình quân mỗi tháng đạt {tb_ky}; có {so_ky_tang} tháng tăng và {so_ky_giam} tháng giảm so với tháng trước."
+  gia_thuyet: Đỉnh cuối năm thường gắn với mùa mua sắm và khuyến mãi; cần đối chiếu lịch khuyến mãi để kiểm chứng.
+  cau_hoi_tiep:
+  - "Doanh thu tháng đỉnh đến từ những danh mục nào?"
+  - "Số đơn và giá trị đơn trung bình tháng đỉnh so với các tháng khác?"
+- id: t02
+  shape: trend
+  patterns: [ky_gan_nhat, so_voi_ky_truoc, so_voi_cung_ky]
+  source: census
+  question: Số đơn hàng theo tháng?
+  ket_luan: "Tháng gần nhất ({ky_cuoi}) có {gia_tri_cuoi} đơn, {tang_giam_ky_truoc} {ty_le_ky_truoc}% so với tháng trước."
+  phat_hien:
+  - "So với cùng tháng năm trước, số đơn {tang_giam_cung_ky} {ty_le_cung_ky}% — mức so sánh này loại bỏ được ảnh hưởng mùa vụ."
+  - "Cả giai đoạn, số đơn đi từ {gia_tri_dau} lên {gia_tri_cuoi}."
+  cau_hoi_tiep:
+  - "Số khách mới theo tháng?"
+  - "Giá trị đơn trung bình theo tháng?"
+- id: t03
+  shape: trend
+  patterns: [ky_cuoi_chua_du, luu_y_du_lieu]
+  source: ons
+  question: Doanh thu theo tháng?
+  ket_luan: "Doanh thu tăng đều trong phần lớn giai đoạn, cao nhất ở {ky_dinh} với {gia_tri_dinh}."
+  phat_hien:
+  - "{ky_cuoi} chỉ đạt {gia_tri_cuoi}, bằng {ty_le_ky_cuoi_trung_vi}% mức trung vị các tháng trước."
+  luu_y: Mức sụt ở kỳ cuối nhiều khả năng do dữ liệu của kỳ này chưa đủ ngày; không nên đọc là doanh thu giảm thật.
+  cau_hoi_tiep:
+  - "Dữ liệu tháng cuối có đến ngày nào?"
+  - "Doanh thu theo ngày trong tháng cuối?"
+- id: t04
+  shape: trend
+  patterns: [theo_nam, tang_truong_nam]
+  source: gso
+  question: Doanh thu theo năm?
+  ket_luan: "Doanh thu năm {ky_cuoi} đạt {gia_tri_cuoi}, {tang_giam_ky_truoc} {ty_le_ky_truoc}% so với năm {ky_truoc}."
+  phat_hien:
+  - "Mức tăng năm nay {nhanh_cham} hơn năm trước ({ty_le_ky_truoc} so với {ty_le_nam_truoc}%)."
+  luu_y: Năm đầu hoặc năm cuối của dữ liệu có thể không đủ 12 tháng, làm sai lệch so sánh.
+  cau_hoi_tiep:
+  - "Dữ liệu mỗi năm có đủ 12 tháng không?"
+  - "Doanh thu theo tháng của năm gần nhất?"
+- id: t05
+  shape: trend
+  patterns: [bien_dong, tang_giam_lon_nhat]
+  source: ons
+  question: Số đơn theo tuần?
+  ket_luan: "Số đơn theo tuần dao động quanh mức bình quân {tb_ky} đơn."
+  phat_hien:
+  - "Tuần tăng mạnh nhất là {ky_tang_manh} (thêm {muc_tang_manh} đơn so với tuần trước); giảm mạnh nhất là {ky_giam_manh}."
+  luu_y: Số liệu theo tuần biến động mạnh; nên đọc kèm bình quân nhiều tuần.
+  gia_thuyet: Tuần tăng đột biến có thể trùng một đợt khuyến mãi hoặc ngày lễ.
+  cau_hoi_tiep:
+  - "Tuần tăng mạnh nhất có những sản phẩm nào bán chạy?"
+  - "Số đơn theo tháng?"
+- id: t06
+  shape: trend
+  patterns: [giam, xu_huong_xau]
+  source: census
+  question: Điểm đánh giá trung bình theo tháng?
+  ket_luan: "Điểm đánh giá giảm từ {gia_tri_dau} ({ky_dau}) xuống {gia_tri_cuoi} ({ky_cuoi})."
+  phat_hien:
+  - "Điểm thấp nhất ở {ky_day} ({gia_tri_day}), cao nhất ở {ky_dinh} ({gia_tri_dinh})."
+  luu_y: Điểm trung bình không cộng dồn; tháng ít lượt đánh giá có thể dao động mạnh.
+  gia_thuyet: Điểm giảm có thể đi cùng thời gian giao hàng tăng; nên đặt hai chuỗi cạnh nhau.
+  cau_hoi_tiep:
+  - "Thời gian giao hàng trung bình theo tháng?"
+  - "Số lượt đánh giá 1 sao theo tháng?"
+- id: t07
+  shape: trend
+  patterns: [theo_quy, mua_vu]
+  source: gso
+  question: Doanh thu theo quý?
+  ket_luan: "Quý gần nhất ({ky_cuoi}) đạt {gia_tri_cuoi}, {tang_giam_ky_truoc} {ty_le_ky_truoc}% so với quý trước."
+  phat_hien:
+  - "Quý {ky_dinh} cao nhất với {gia_tri_dinh}; quý thấp nhất là {ky_day}."
+  gia_thuyet: Quý cuối năm thường cao nhất do mùa lễ; so cùng quý năm trước sẽ cho đánh giá công bằng hơn.
+  cau_hoi_tiep:
+  - "Doanh thu quý gần nhất so với cùng quý năm trước?"
+  - "Danh mục nào tăng mạnh nhất trong quý gần nhất?"
+- id: t08
+  shape: trend
+  patterns: [nhieu_chuoi, so_sanh_chuoi]
+  source: ons
+  question: Doanh thu theo tháng của hai kênh bán?
+  ket_luan: "Cả hai kênh cùng tăng, nhưng {muc_1} tăng nhanh hơn."
+  phat_hien:
+  - "Khoảng cách giữa hai kênh ở tháng cuối là {chenh_lech_cuoi}."
+  luu_y: Khi so hai chuỗi có quy mô khác nhau, nên xem tốc độ tăng (%) thay vì chênh lệch tuyệt đối.
+  cau_hoi_tiep:
+  - "Tỷ trọng mỗi kênh trong doanh thu theo tháng?"
+  - "Giá trị đơn trung bình của mỗi kênh?"
+
+# ---------------------------------------------------------------- comparison
+- id: c01
+  shape: comparison
+  patterns: [hai_nhom, chenh_lech]
+  source: census
+  question: So sánh doanh thu năm 2023 và 2024?
+  ket_luan: "Doanh thu năm 2024 đạt {gia_tri_2}, {tang_giam} {ty_le_thay_doi}% so với {gia_tri_1} của năm 2023."
+  phat_hien:
+  - "Chênh lệch tuyệt đối là {chenh_lech}."
+  luu_y: Nếu một trong hai năm không đủ 12 tháng, so sánh cả năm sẽ lệch; nên so cùng kỳ (cùng số tháng).
+  cau_hoi_tiep:
+  - "Doanh thu theo tháng của hai năm?"
+  - "Danh mục nào đóng góp nhiều nhất vào phần tăng?"
+- id: c02
+  shape: comparison
+  patterns: [hai_nhom, ty_le, khong_cong_duoc]
+  source: ons
+  question: Đơn giao đúng hạn và trễ hạn có điểm đánh giá khác nhau thế nào?
+  ket_luan: "Đơn giao trễ có điểm trung bình {gia_tri_2}, thấp hơn {chenh_lech} điểm so với đơn đúng hạn ({gia_tri_1})."
+  phat_hien:
+  - "Mức chênh này lớn so với khoảng dao động thường thấy của điểm đánh giá."
+  gia_thuyet: Giao trễ có thể là một nguyên nhân chính làm giảm điểm; cần kiểm tra thêm theo mức độ trễ.
+  cau_hoi_tiep:
+  - "Điểm đánh giá theo số ngày trễ?"
+  - "Tỷ lệ đơn giao trễ theo khu vực?"
+- id: c03
+  shape: comparison
+  patterns: [nhieu_nhom, gap_lan]
+  source: gso
+  question: So sánh giá trị đơn trung bình giữa các khu vực?
+  ket_luan: "{muc_1} có giá trị đơn trung bình cao nhất ({gia_tri_1}), gấp {lan_1_cuoi} lần {muc_cuoi} ({gia_tri_cuoi})."
+  phat_hien:
+  - "Các khu vực còn lại nằm trong khoảng {gia_tri_cuoi} đến {gia_tri_2}."
+  gia_thuyet: Chênh lệch có thể do cơ cấu mặt hàng khác nhau giữa khu vực, không hẳn do sức mua.
+  cau_hoi_tiep:
+  - "Cơ cấu danh mục của từng khu vực?"
+  - "Phí vận chuyển trung bình theo khu vực?"
+- id: c04
+  shape: comparison
+  patterns: [truoc_sau, tac_dong]
+  source: ons
+  question: Doanh thu trước và sau đợt khuyến mãi?
+  ket_luan: "Giai đoạn sau khuyến mãi có doanh thu {gia_tri_2}, {tang_giam} {ty_le_thay_doi}% so với trước ({gia_tri_1})."
+  luu_y: So sánh trước/sau chưa tách được ảnh hưởng mùa vụ; cần một nhóm đối chứng hoặc so cùng kỳ năm trước.
+  gia_thuyet: Một phần mức tăng có thể là doanh thu kéo sớm (khách mua trước), không phải nhu cầu mới.
+  cau_hoi_tiep:
+  - "Doanh thu các tuần sau khuyến mãi có giảm lại không?"
+  - "Doanh thu cùng kỳ năm trước?"
+- id: c05
+  shape: comparison
+  patterns: [ty_trong_hai_ky]
+  source: census
+  question: Tỷ trọng bán online năm nay so với năm trước?
+  ket_luan: "Bán online chiếm {ty_trong_2}% tổng doanh thu năm nay, so với {ty_trong_1}% năm trước."
+  phat_hien:
+  - "Tỷ trọng tăng {chenh_lech} điểm phần trăm."
+  luu_y: Tỷ trọng tăng có thể do kênh online tăng hoặc kênh còn lại giảm; cần xem giá trị tuyệt đối của cả hai.
+  cau_hoi_tiep:
+  - "Doanh thu online và tại cửa hàng theo tháng?"
+  - "Giá trị đơn trung bình mỗi kênh?"
+
+# ---------------------------------------------------------------- other
+- id: o01
+  shape: other
+  patterns: [phan_bo, khoang_gia_tri]
+  source: ons
+  question: Phân bố giá trị đơn hàng theo khoảng?
+  ket_luan: "Phần lớn đơn nằm ở khoảng {muc_1}, chiếm {ty_trong_1}% số đơn."
+  phat_hien:
+  - "Các khoảng giá trị cao chiếm ít đơn nhưng có thể đóng góp phần lớn doanh thu."
+  cau_hoi_tiep:
+  - "Doanh thu theo từng khoảng giá trị đơn?"
+  - "Khoảng giá trị đơn nào có tỷ lệ hủy cao nhất?"
+- id: o02
+  shape: other
+  patterns: [tuong_quan, hai_bien]
+  source: ons
+  question: Phí vận chuyển và giá sản phẩm có liên quan không?
+  ket_luan: "Kết quả cho thấy mối liên hệ giữa {bien_1} và {bien_2} qua {so_dong} dòng dữ liệu."
+  luu_y: Liên hệ giữa hai chỉ số không chứng minh quan hệ nhân quả.
+  gia_thuyet: Sản phẩm nặng, cồng kềnh thường vừa đắt vừa tốn phí vận chuyển; cần thêm cột khối lượng để kiểm chứng.
+  cau_hoi_tiep:
+  - "Phí vận chuyển trung bình theo khoảng khối lượng?"
+  - "Tỷ lệ phí vận chuyển trên giá theo danh mục?"
+- id: o03
+  shape: other
+  patterns: [danh_sach_chi_tiet]
+  source: census
+  question: Danh sách đơn hàng giá trị lớn nhất tháng trước?
+  ket_luan: "Có {so_dong} đơn trong danh sách; đơn lớn nhất là {muc_1} với {gia_tri_1}."
+  phat_hien:
+  - "Nhóm đơn này cộng lại {tong} — cần xem chúng chiếm bao nhiêu trong doanh thu tháng."
+  cau_hoi_tiep:
+  - "Doanh thu cả tháng trước là bao nhiêu?"
+  - "Các đơn lớn này thuộc những khách hàng nào?"

@@ -1,5 +1,12 @@
 import type { ResultRecord } from "../api/types";
 
+/** Detail of the "Viết nhận xét" step by where the insight text came from. */
+export function insightStepDetail(source: unknown): string {
+  if (source === "llm") return "đã kiểm số liệu";
+  if (source === "llm_retry") return "đã sửa một lần để khớp số liệu";
+  return "dùng số liệu chính";
+}
+
 export interface PastStep {
   label: string;
   detail: string;
@@ -43,7 +50,7 @@ export function pastSteps(record: ResultRecord): PastStep[] {
     steps.push({ label: "Thực thi", detail: `${record.row_count} dòng`, status: "done" });
     if (record.facts?.length) {
       steps.push({ label: "Tính số liệu chính", detail: `${record.facts.length} dữ kiện`, status: "done" });
-      steps.push({ label: "Viết nhận xét", detail: record.insight_source === "llm" ? "đã kiểm số liệu" : "dùng số liệu chính", status: "done" });
+      steps.push({ label: "Viết nhận xét", detail: insightStepDetail(record.insight_source), status: "done" });
     }
   }
   return steps;

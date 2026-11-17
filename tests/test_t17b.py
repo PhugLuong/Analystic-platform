@@ -64,7 +64,7 @@ def test_no_chart_without_a_number_or_rows():
 def test_facts_for_a_ranking_include_total_and_shares():
     data = result(CATEGORY, [["A", 6000.0], ["B", 2500.5], ["C", 1000.0], ["D", 499.5]])
     lines = compute_facts(data, plan("ranking")).lines
-    assert lines == [
+    assert lines[:7] == [  # T53a appends the keyed facts after these
         "Kết quả có 4 dòng.",
         "Giá trị từng mục: A = 6.000; B = 2.500,5; C = 1.000; D = 499,5.",
         "Cao nhất: A với doanh_thu = 6.000.",
@@ -129,7 +129,8 @@ def test_write_insight_keeps_checked_text_and_falls_back_to_facts(catalog):
     assert (written.text, written.source, written.next_questions) == (good.insight, "llm", ["Q1", "Q2", "Q3"])
     invented = InsightOutput(insight="A dẫn đầu với 7.000.", next_questions=["Q1"])
     fallback = write_insight(FakeLLM([invented]), "Doanh thu theo danh mục", facts, schema)
-    assert fallback.source == "facts" and fallback.text == " ".join(facts.lines[:3])
+    assert fallback.source == "facts" and fallback.text == (  # T53a: the fallback is prose from the keyed facts
+        "A dẫn đầu với 6.000, chiếm 60,0% trong tổng 10.000. A gấp 1,5 lần B (4.000).")
     assert fallback.next_questions == ["Q1"]
     failed = write_insight(FakeLLM([]), "q", facts, schema)
     assert failed.source == "facts" and failed.warning and failed.next_questions == []
@@ -160,7 +161,8 @@ def test_insight_failure_never_fails_the_answer(catalog):
     settings = Settings(planner=False, knowledge=False, insight=True)
     answer = Pipeline(catalog, FailingInsight([SQLCandidate(sql=RANKING_SQL)]), settings).run("q")
     assert answer.error is None and answer.result is not None and answer.insight_source == "facts"
-    assert answer.insight.startswith("Kết quả có 3 dòng.") and any("nhận xét" in item for item in answer.warnings)
+    assert answer.insight.startswith("Banana dẫn đầu với 3, chiếm")
+    assert any("nhận xét" in item for item in answer.warnings)
 
 
 def test_insight_off_adds_no_call_but_keeps_the_chart(catalog):
@@ -182,7 +184,8 @@ def test_api_streams_insight_and_saves_the_chart_encoding(catalog, monkeypatch, 
         stream = events(client.post(f"/api/sessions/{sid}/ask", json={"question": "Sản phẩm đặt nhiều nhất"}))
         names = [name for name, _ in stream]
         assert names == ["schema", "sql", "result", "stats", "insight", "answer", "end"]
-        assert stream[4][1] == {"text": stream[-2][1]["insight"], "source": "facts", "next_questions": ["Q1", "Q2"]}
+        assert stream[4][1] == {"text": stream[-2][1]["insight"], "source": "facts", "next_questions": ["Q1", "Q2"],
+                            "parts": stream[-2][1]["insight_parts"], "dropped": 0}
         record = stream[-2][1]
         assert record["chart_spec"]["chartKind"] == "barV" and record["encoding"] is None
         rid = record["id"]

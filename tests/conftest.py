@@ -12,6 +12,7 @@ from viqa.catalog import Catalog
 # T17b: the insight adds an LLM call per answer. Set before any test module builds a module-level Settings();
 # tests that need the insight pass insight=True.
 os.environ["VIQA_INSIGHT"] = "0"
+os.environ["VIQA_INSIGHT_STYLE"] = "0"  # T53b: old insight tests keep the old prompt
 os.environ["VIQA_RETRIEVAL"] = "bm25"  # T26d: tests never load a local embedding model
 os.environ["VIQA_AUTH"] = "0"  # T14b: login is on by default; tests that need it pass auth=True
 
