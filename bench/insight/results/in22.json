@@ -1,0 +1,20 @@
+{
+ "columns": [
+  "nam",
+  "doanh_thu"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "HUGEINT"
+ ],
+ "rows": [
+  [
+   "2024",
+   1026009300
+  ],
+  [
+   "2025",
+   1190021600
+  ]
+ ]
+}

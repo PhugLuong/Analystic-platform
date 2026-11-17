@@ -1,0 +1,52 @@
+{
+ "columns": [
+  "ten_hang",
+  "loi_nhuan_gop"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "HUGEINT"
+ ],
+ "rows": [
+  [
+   "Sữa bột trẻ em 900g",
+   38132100
+  ],
+  [
+   "Nước xả vải túi 1,8L",
+   22502000
+  ],
+  [
+   "Gạo thơm túi 5kg",
+   20061800
+  ],
+  [
+   "Dầu gội 650g",
+   17661000
+  ],
+  [
+   "Mì gói thùng 30 gói",
+   17540800
+  ],
+  [
+   "Dầu ăn đậu nành 2L",
+   16896600
+  ],
+  [
+   "Dầu xả 650g",
+   12315900
+  ],
+  [
+   "Bánh gạo vị ngọt gói 150g",
+   11869200
+  ],
+  [
+   "Nước giặt túi 2kg",
+   10921000
+  ],
+  [
+   "Phô mai lát (hộp 10 lát)",
+   10695200
+  ]
+ ]
+}

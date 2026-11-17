@@ -1,0 +1,28 @@
+{
+ "columns": [
+  "khung_gio",
+  "so_hoa_don"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "BIGINT"
+ ],
+ "rows": [
+  [
+   "Tối",
+   3804
+  ],
+  [
+   "Chiều",
+   2881
+  ],
+  [
+   "Sáng",
+   2847
+  ],
+  [
+   "Trưa",
+   2021
+  ]
+ ]
+}

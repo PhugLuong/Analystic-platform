@@ -1,0 +1,54 @@
+{
+ "columns": [
+  "danh_muc",
+  "diem_danh_gia_tb",
+  "so_luot"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "DOUBLE",
+  "BIGINT"
+ ],
+ "rows": [
+  [
+   "office_furniture",
+   3.62,
+   1265
+  ],
+  [
+   "không rõ",
+   3.91,
+   1448
+  ],
+  [
+   "bed_bath_table",
+   3.97,
+   9324
+  ],
+  [
+   "telephony",
+   4.0,
+   4170
+  ],
+  [
+   "furniture_decor",
+   4.01,
+   6404
+  ],
+  [
+   "computers_accessories",
+   4.03,
+   6641
+  ],
+  [
+   "baby",
+   4.04,
+   2864
+  ],
+  [
+   "consoles_games",
+   4.07,
+   1052
+  ]
+ ]
+}

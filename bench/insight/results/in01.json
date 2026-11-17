@@ -1,0 +1,16 @@
+{
+ "columns": [
+  "gia_tri_trung_binh",
+  "gia_tri_trung_vi"
+ ],
+ "column_types": [
+  "DOUBLE",
+  "DOUBLE"
+ ],
+ "rows": [
+  [
+   219480.0,
+   164000.0
+  ]
+ ]
+}

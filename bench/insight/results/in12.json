@@ -1,0 +1,44 @@
+{
+ "columns": [
+  "tinh_thanh",
+  "so_khach"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "BIGINT"
+ ],
+ "rows": [
+  [
+   "Hà Nội",
+   576
+  ],
+  [
+   "Bắc Ninh",
+   55
+  ],
+  [
+   "Vĩnh Phúc",
+   41
+  ],
+  [
+   "Hưng Yên",
+   36
+  ],
+  [
+   "Hải Phòng",
+   30
+  ],
+  [
+   "Nam Định",
+   27
+  ],
+  [
+   "Thái Nguyên",
+   21
+  ],
+  [
+   "Hà Nam",
+   14
+  ]
+ ]
+}

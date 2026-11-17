@@ -1,0 +1,52 @@
+{
+ "columns": [
+  "thanh_pho",
+  "so_don"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "BIGINT"
+ ],
+ "rows": [
+  [
+   "sao paulo",
+   15540
+  ],
+  [
+   "rio de janeiro",
+   6882
+  ],
+  [
+   "belo horizonte",
+   2773
+  ],
+  [
+   "brasilia",
+   2131
+  ],
+  [
+   "curitiba",
+   1521
+  ],
+  [
+   "campinas",
+   1444
+  ],
+  [
+   "porto alegre",
+   1379
+  ],
+  [
+   "salvador",
+   1245
+  ],
+  [
+   "guarulhos",
+   1189
+  ],
+  [
+   "sao bernardo do campo",
+   938
+  ]
+ ]
+}

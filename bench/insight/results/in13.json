@@ -1,0 +1,54 @@
+{
+ "columns": [
+  "ten_khach_hang",
+  "nhom_khach",
+  "tong_chi_tieu"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "VARCHAR",
+  "HUGEINT"
+ ],
+ "rows": [
+  [
+   "Đặng Hữu Huy",
+   "VIP",
+   34583600
+  ],
+  [
+   "Bùi Phương Mai",
+   "Thành viên",
+   20314200
+  ],
+  [
+   "Nguyễn Anh Long",
+   "VIP",
+   20306000
+  ],
+  [
+   "Lê Ngọc Yến",
+   "Thành viên",
+   15260100
+  ],
+  [
+   "Trần Ngọc Thư",
+   "Thành viên",
+   13073400
+  ],
+  [
+   "Nguyễn Hữu Tâm",
+   "VIP",
+   12283300
+  ],
+  [
+   "Lê Khánh Thảo",
+   "Thành viên",
+   11290600
+  ],
+  [
+   "Hoàng Ngọc Yến",
+   "VIP",
+   10322200
+  ]
+ ]
+}

@@ -1,0 +1,460 @@
+"""T53d: measures the insight text before and after T53 on stored query results (no SQL generation involved).
+
+Three versions write on the same rows: V0 (old prompt), V1 (analyst frame, no style cards), V2 (frame plus cards).
+Commands (registered in `viqa.bench.__main__`):
+    python -m viqa.bench insight --variant V0|V1|V2 --model <id> --out runs/insight/<tag> [--resume]
+    python -m viqa.bench insight-blind --v0 DIR --v1 DIR --v2 DIR --out DIR [--seed N]
+"""
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import html
+import json
+import os
+import random
+import re
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from viqa.catalog import Catalog
+from viqa.config import Settings
+from viqa.contracts import AnalysisPlan, Answer, ExecutionResult
+from viqa.insight import compute_facts, fmt, numbers_supported, split_sentences
+from viqa.llm import LLMClient
+
+DEFAULT_CASES = "bench/insight/cases.yaml"
+SHAPES = ("single_value", "ranking", "list", "trend", "comparison", "other")
+WORKSPACES = ("olist", "vnstore")
+# variant -> (VIQA_INSIGHT_STYLE, VIQA_INSIGHT_CARDS)
+VARIANTS: dict[str, tuple[bool, bool]] = {"V0": (False, False), "V1": (True, False), "V2": (True, True)}
+BLIND_LABELS = ("A", "B", "C")
+CRITERIA = (("focus", "Đúng trọng tâm"), ("depth", "Sâu như chuyên gia"), ("clear", "Dễ đọc"))
+MAX_BLIND_ROWS = 10
+
+COMPARISON_WORDS = ("chiếm", "gấp", "chênh", "so với", "cao hơn", "thấp hơn", "tăng", "giảm")
+VAGUE_WORDS = ("khá", "đáng kể", "ấn tượng", "rất cao", "rất thấp")
+_RAW_COLUMN = re.compile(r"\b[a-z]+_[a-z_]+\b")
+_WORD = re.compile(r"\w+")
+# Words that do not make a question "about" a hypothesis (function words and hedges, Vietnamese syllables).
+STOPWORDS = frozenset(
+    "các của những một và là có thể nhiều khả năng được trong với cho này đó khi thì mà hay hoặc cũng vẫn đã sẽ đang "
+    "hơn nhất rất bởi vì do nên như theo từ đến tại ở không chưa còn lại ra vào lên xuống trên dưới giữa sau trước "
+    "bao nhiêu nào gì sao thế đâu ai mỗi từng mọi tất cả phải cần nếu vậy song nhưng tuy nên nhờ bị".split())
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Cases
+
+@dataclass
+class InsightCase:
+    id: str
+    question: str
+    workspace: str
+    sql: str
+    shape: str
+    metric_vi: str
+    result: ExecutionResult
+
+    def plan(self) -> AnalysisPlan:
+        """The smallest plan the insight stage reads: the answer shape and the display name of the metric."""
+        return AnalysisPlan(answer_shape=self.shape, metrics=[self.metric_vi])  # type: ignore[arg-type]
+
+
+def load_insight_cases(path: str | Path = DEFAULT_CASES) -> list[InsightCase]:
+    """Cases from the YAML file, each with its stored result (`results/<id>.json` next to the file)."""
+    path = Path(path)
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    cases: list[InsightCase] = []
+    seen: set[str] = set()
+    for item in raw["cases"]:
+        if item["id"] in seen:
+            raise ValueError(f"id trùng: {item['id']}")
+        seen.add(item["id"])
+        if item["shape"] not in SHAPES:
+            raise ValueError(f"{item['id']}: shape không hợp lệ: {item['shape']}")
+        if item["workspace"] not in WORKSPACES:
+            raise ValueError(f"{item['id']}: workspace không hợp lệ: {item['workspace']}")
+        stored = json.loads((path.parent / "results" / f"{item['id']}.json").read_text(encoding="utf-8"))
+        result = ExecutionResult(columns=stored["columns"], column_types=stored["column_types"], rows=stored["rows"],
+                                 row_count=len(stored["rows"]))
+        cases.append(InsightCase(item["id"], item["question"], item["workspace"], item["sql"], item["shape"],
+                                 item["metric_vi"], result))
+    return cases
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Running
+
+def _read_records(path: Path) -> dict[str, dict[str, Any]]:
+    if not path.exists():
+        return {}
+    records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return {record["id"]: record for record in records}  # the latest line of an id wins
+
+
+def run_insight(cases: list[InsightCase], variant: str, llm: LLMClient, settings: Settings,
+                catalogs: dict[str, Catalog], out_dir: str | Path, *, model: str, resume: bool = False,
+                knowledge: Any = None, sleep_between: float = 0.0) -> dict[str, Any]:
+    """Writes `cases.jsonl`, `meta.json` and `metrics.json` into `out_dir`; returns the metrics."""
+    from viqa.pipeline import Pipeline
+
+    if variant not in VARIANTS:
+        raise ValueError(f"Phiên bản không hợp lệ: {variant}")
+    style, cards = VARIANTS[variant]
+    settings = dataclasses.replace(settings, insight=True, insight_style=style, insight_cards=cards)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    jsonl = out / "cases.jsonl"
+    done = {case_id for case_id, record in _read_records(jsonl).items() if not record.get("error")} if resume else set()
+    if not resume and jsonl.exists():
+        jsonl.unlink()
+    meta = {"variant": variant, "model": model, "insight_style": style, "insight_cards": cards,
+            "n_cases": len(cases), "created_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    pipelines: dict[str, Pipeline] = {}
+    with jsonl.open("a", encoding="utf-8") as handle:
+        for case in cases:
+            if case.id in done:
+                continue
+            if case.workspace not in pipelines:
+                pipelines[case.workspace] = Pipeline(catalogs[case.workspace], llm, settings, knowledge)
+            record = _run_case(pipelines[case.workspace], catalogs[case.workspace], case, variant, model)
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+            handle.flush()
+            if sleep_between:
+                time.sleep(sleep_between)
+    metrics = compute_metrics(list(_read_records(jsonl).values()), {case.id: case for case in cases}, variant, model)
+    (out / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
+    return metrics
+
+
+def _run_case(pipeline: Any, catalog: Catalog, case: InsightCase, variant: str, model: str) -> dict[str, Any]:
+    record: dict[str, Any] = {"id": case.id, "variant": variant, "model": model, "workspace": case.workspace,
+                              "shape": case.shape, "question": case.question, "columns": case.result.columns}
+    answer = Answer(question=case.question, plan=case.plan(), result=case.result)
+    started = time.perf_counter()
+    try:
+        for _ in pipeline._insight(answer, catalog.schema_context()):
+            pass
+    except Exception as err:  # noqa: BLE001 - one bad case must not stop a paid run
+        record["error"] = f"{type(err).__name__}: {err}"
+    record.update(
+        insight=answer.insight, insight_parts=answer.insight_parts, insight_source=answer.insight_source,
+        insight_dropped=answer.insight_dropped, next_questions=answer.next_questions, facts=answer.facts,
+        warnings=answer.warnings, usage=answer.usage.model_dump(),
+        latency_ms=round((time.perf_counter() - started) * 1000, 1),
+    )
+    return record
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Automatic metrics
+
+def _contains(text: str, words: tuple[str, ...]) -> bool:
+    return any(re.search(rf"(?<!\w){re.escape(word)}(?!\w)", text, re.IGNORECASE) for word in words)
+
+
+def has_comparison(text: str) -> bool:
+    return _contains(text, COMPARISON_WORDS)
+
+
+def has_vague_without_comparison(text: str) -> bool:
+    """True when some sentence of `text` uses a vague word and has no comparison word."""
+    return any(_contains(sentence, VAGUE_WORDS) and not has_comparison(sentence) for sentence in split_sentences(text))
+
+
+def has_raw_column(text: str, columns: list[str]) -> bool:
+    """True when `text` writes the name of a result column that has an underscore (e.g. `so_don`)."""
+    names = {name.lower() for name in columns}
+    return any(token in names for token in _RAW_COLUMN.findall(text))
+
+
+def content_words(text: str) -> set[str]:
+    return {word for word in _WORD.findall(text.lower()) if len(word) >= 3 and word not in STOPWORDS}
+
+
+def shares_content(first: str, second: str, minimum: int = 2) -> bool:
+    return len(content_words(first) & content_words(second)) >= minimum
+
+
+def _full_text(record: dict[str, Any]) -> str:
+    parts = record.get("insight_parts") or {}
+    return " ".join(part for part in (record.get("insight") or "", parts.get("luu_y") or "") if part).strip()
+
+
+def _units(record: dict[str, Any]) -> list[str]:
+    """What the comparison rate counts: findings for V1/V2, every sentence of the text for V0."""
+    parts = record.get("insight_parts")
+    if record.get("variant") != "V0" and parts:
+        return [item for item in parts.get("phat_hien", []) if item.strip()]
+    return split_sentences(record.get("insight") or "")
+
+
+def _rate(hits: int, total: int) -> float | None:
+    return round(hits / total, 4) if total else None
+
+
+def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase], variant: str,
+                    model: str) -> dict[str, Any]:
+    records = [record for record in records if record["id"] in cases]
+    scored = [record for record in records if not record.get("error") and record.get("insight_source")]
+    units = [unit for record in scored for unit in _units(record)]
+    ok = 0
+    for record in scored:
+        case = cases.get(record["id"])
+        facts = compute_facts(case.result, case.plan()) if case is not None else None
+        ok += facts is not None and numbers_supported(record.get("insight") or "", facts, record["question"])
+    with_hypothesis = [record for record in scored if (record.get("insight_parts") or {}).get("gia_thuyet")]
+    checked = sum(1 for record in with_hypothesis
+                  if record.get("next_questions")
+                  and shares_content(record["insight_parts"]["gia_thuyet"], record["next_questions"][0]))
+    metrics: dict[str, Any] = {
+        "variant": variant, "model": model, "n": len(records), "n_scored": len(scored),
+        "n_error": sum(1 for record in records if record.get("error")),
+        "fallback_rate": _rate(sum(r["insight_source"] == "facts" for r in scored), len(scored)),
+        "retry_rate": _rate(sum(r["insight_source"] == "llm_retry" for r in scored), len(scored)),
+        "llm_warning_rate": _rate(sum(bool(r.get("warnings")) for r in scored), len(scored)),
+        "comparison_rate": _rate(sum(has_comparison(unit) for unit in units), len(units)),
+        "n_comparison_units": len(units),
+        "raw_column_rate": _rate(sum(has_raw_column(_full_text(r), r.get("columns", [])) for r in scored), len(scored)),
+        "vague_rate": _rate(sum(has_vague_without_comparison(_full_text(r)) for r in scored), len(scored)),
+        "hypothesis_rate": None, "hypothesis_checked_rate": None,
+        "numbers_ok_rate": _rate(ok, len(scored)),
+        "dropped_mean": _rate_mean([r.get("insight_dropped", 0) for r in scored]),
+        "mean_input_tokens": _rate_mean([r["usage"]["input_tokens"] for r in scored]),
+        "mean_output_tokens": _rate_mean([r["usage"]["output_tokens"] for r in scored]),
+        "mean_calls": _rate_mean([r["usage"]["calls"] for r in scored]),
+    }
+    if variant != "V0":
+        metrics["hypothesis_rate"] = _rate(len(with_hypothesis), len(scored))
+        metrics["hypothesis_checked_rate"] = _rate(checked, len(with_hypothesis))
+    return metrics
+
+
+def _rate_mean(values: list[float]) -> float | None:
+    return round(sum(values) / len(values), 2) if values else None
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Blind scoring sheet
+
+def render_insight_html(record: dict[str, Any]) -> str:
+    """The insight as the reader would see it: parts when there are any (conclusion, findings, caveat,
+    hypothesis), else the plain text; then the follow-up questions."""
+    parts = record.get("insight_parts") if record.get("variant") != "V0" else None
+    pieces: list[str] = []
+    if parts:
+        pieces.append(f"<p class=\"concl\">{html.escape(parts['ket_luan'])}</p>")
+        if parts.get("phat_hien"):
+            pieces.append("<ul>" + "".join(f"<li>{html.escape(item)}</li>" for item in parts["phat_hien"]) + "</ul>")
+        if parts.get("luu_y"):
+            pieces.append(f"<p class=\"note\">Lưu ý: {html.escape(parts['luu_y'])}</p>")
+        if parts.get("gia_thuyet"):
+            pieces.append(f"<p class=\"note\">Giả thuyết (cần kiểm chứng): {html.escape(parts['gia_thuyet'])}</p>")
+    else:
+        pieces.append(f"<p class=\"concl\">{html.escape(record.get('insight') or '')}</p>")
+    if record.get("next_questions"):
+        pieces.append("<p class=\"qhead\">Câu hỏi gợi ý</p><ol>"
+                      + "".join(f"<li>{html.escape(q)}</li>" for q in record["next_questions"]) + "</ol>")
+    return "".join(pieces)
+
+
+def _cell(value: Any) -> str:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return html.escape("" if value is None else str(value))
+    return html.escape(fmt(float(value)))
+
+
+def _table_html(result: ExecutionResult) -> str:
+    head = "".join(f"<th>{html.escape(name)}</th>" for name in result.columns)
+    body = "".join("<tr>" + "".join(f"<td>{_cell(value)}</td>" for value in row) + "</tr>"
+                   for row in result.rows[:MAX_BLIND_ROWS])
+    more = (f"<p class=\"more\">Hiện {MAX_BLIND_ROWS} trong {len(result.rows)} dòng.</p>"
+            if len(result.rows) > MAX_BLIND_ROWS else "")
+    return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>{more}"
+
+
+_BLIND_CSS = """
+:root{--bg:#fafaf7;--fg:#1f2328;--card:#fff;--line:#d8d8d2;--accent:#2a6f97;--mute:#667}
+@media (prefers-color-scheme:dark){
+:root{--bg:#16181a;--fg:#e6e6e3;--card:#202326;--line:#3a3d40;--accent:#7ab8d9;--mute:#9aa}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+section.case{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:16px 0}
+h1{font-size:1.3rem}h2{font-size:1.05rem;margin:.2rem 0}
+table{border-collapse:collapse;font-size:.9rem;margin:.5rem 0;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:2px 8px;text-align:left}
+.more{color:var(--mute);font-size:.85rem;margin:0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.insight{border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+.insight h3{margin:0 0 4px;color:var(--accent);font-size:1rem}
+.concl{margin:.3rem 0}.note{margin:.3rem 0;color:var(--mute)}.qhead{margin:.5rem 0 0;font-weight:600}
+.rate{display:flex;gap:8px;align-items:center;margin:2px 0;font-size:.9rem;flex-wrap:wrap}
+.rate select{font:inherit}
+button{font:inherit;padding:6px 12px;border:1px solid var(--accent);background:transparent;color:var(--accent);
+border-radius:6px;cursor:pointer}
+@media (max-width:600px){main{padding:16px}}
+"""
+
+_BLIND_JS = """
+const KEY = "insight-blind-" + document.body.dataset.sheet;
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { saved = {}; }
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} }
+document.querySelectorAll("select[data-case]").forEach(function (box) {
+  const c = box.dataset.case, l = box.dataset.label, k = box.dataset.crit;
+  if (saved[c] && saved[c][l] && saved[c][l][k]) { box.value = saved[c][l][k]; }
+  box.addEventListener("change", function () {
+    saved[c] = saved[c] || {}; saved[c][l] = saved[c][l] || {};
+    if (box.value) { saved[c][l][k] = Number(box.value); } else { delete saved[c][l][k]; }
+    persist();
+  });
+});
+document.getElementById("download").addEventListener("click", function () {
+  const blob = new Blob([JSON.stringify({sheet: document.body.dataset.sheet, ratings: saved}, null, 1)],
+                        {type: "application/json"});
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "phieu-cham-" + document.body.dataset.sheet + ".json";
+  link.click();
+});
+"""
+
+
+def build_blind(runs: dict[str, str | Path], cases: list[InsightCase], out_dir: str | Path, seed: int = 53) -> dict:
+    """Writes `blind.html` (3 insights per case labelled A/B/C in a seeded shuffled order) and `key.json`."""
+    records: dict[str, dict[str, dict[str, Any]]] = {}
+    models: set[str] = set()
+    for variant in VARIANTS:
+        found = _read_records(Path(runs[variant]) / "cases.jsonl")
+        models |= {record["model"] for record in found.values()}
+        missing = [case.id for case in cases if case.id not in found or found[case.id].get("error")]
+        if missing:
+            raise ValueError(f"{variant}: thiếu kết quả cho {', '.join(missing)}")
+        records[variant] = found
+    if len(models) != 1:
+        raise ValueError(f"Ba lần chạy phải cùng một mô hình, có: {sorted(models)}")
+    model = models.pop()
+    sheet = f"{model}-{seed}"
+    key: dict[str, dict[str, str]] = {}
+    sections = []
+    for case in cases:
+        order = list(VARIANTS)
+        random.Random(f"{seed}:{case.id}").shuffle(order)
+        key[case.id] = dict(zip(BLIND_LABELS, order, strict=True))
+        columns = []
+        for label, variant in zip(BLIND_LABELS, order, strict=True):
+            rates = "".join(
+                f"<div class=\"rate\"><label>{html.escape(name)}</label>"
+                f"<select data-case=\"{case.id}\" data-label=\"{label}\" data-crit=\"{crit}\">"
+                "<option value=\"\">-</option>" + "".join(f"<option>{score}</option>" for score in range(1, 6))
+                + "</select></div>" for crit, name in CRITERIA)
+            columns.append(f"<div class=\"insight\"><h3>Nhận xét {label}</h3>"
+                           f"{render_insight_html(records[variant][case.id])}{rates}</div>")
+        sections.append(f"<section class=\"case\" id=\"{case.id}\"><h2>{html.escape(case.question)}</h2>"
+                        f"{_table_html(case.result)}<div class=\"cols\">{''.join(columns)}</div></section>")
+    page = (
+        "<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\">"
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+        f"<title>Phiếu chấm nhận xét ({html.escape(model)})</title><style>{_BLIND_CSS}</style></head>"
+        f"<body data-sheet=\"{html.escape(sheet)}\"><main><h1>Phiếu chấm nhận xét ({html.escape(model)})</h1>"
+        "<p>Mỗi câu có ba nhận xét A, B, C cho cùng một bảng kết quả. Chấm từ 1 (kém) đến 5 (tốt) theo ba tiêu chí. "
+        "Phiếu tự lưu trong trình duyệt.</p><button id=\"download\" type=\"button\">Tải kết quả</button>"
+        f"{''.join(sections)}</main><script>{_BLIND_JS}</script></body></html>"
+    )
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "blind.html").write_text(page, encoding="utf-8")
+    key_doc = {"sheet": sheet, "model": model, "seed": seed, "labels": key}
+    (out / "key.json").write_text(json.dumps(key_doc, ensure_ascii=False, indent=1), encoding="utf-8")
+    return key_doc
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Command line
+
+def register(commands: Any) -> None:
+    """Adds `insight` and `insight-blind` to the bench's sub-parsers."""
+    run = commands.add_parser("insight")
+    run.add_argument("--variant", choices=list(VARIANTS), required=True)
+    run.add_argument("--model", required=True, help="id in config/models.yaml (mistral-small-3.2, gemini-flash-lite)")
+    run.add_argument("--out", required=True)
+    run.add_argument("--cases", default=DEFAULT_CASES)
+    run.add_argument("--olist-db", default=os.environ.get("VIQA_OLIST_DB", ""))
+    run.add_argument("--vnstore-db", default=os.environ.get("VIQA_VNSTORE_DB", ""))
+    run.add_argument("--olist-manifest", default="bench/retail/manifest.yaml")
+    run.add_argument("--vnstore-manifest", default="bench/vnstore/manifest.yaml")
+    run.add_argument("--ids")
+    run.add_argument("--resume", action="store_true")
+    run.add_argument("--min-interval", type=float)
+    run.add_argument("--sleep-between", type=float, default=0.0)
+    blind = commands.add_parser("insight-blind")
+    for variant in VARIANTS:
+        blind.add_argument(f"--{variant.lower()}", required=True, help=f"run directory of {variant}")
+    blind.add_argument("--out", required=True)
+    blind.add_argument("--cases", default=DEFAULT_CASES)
+    blind.add_argument("--seed", type=int, default=53)
+
+
+def _select(cases: list[InsightCase], ids: str | None) -> list[InsightCase]:
+    if not ids:
+        return cases
+    wanted = set(ids.split(","))
+    unknown = wanted - {case.id for case in cases}
+    if unknown:
+        raise ValueError(f"Không có mục: {', '.join(sorted(unknown))}")
+    return [case for case in cases if case.id in wanted]
+
+
+def run_command(args: argparse.Namespace) -> int:
+    """Handles `insight` and `insight-blind`; the caller prints errors."""
+    cases = load_insight_cases(args.cases)
+    if args.command == "insight-blind":
+        build_blind({variant: getattr(args, variant.lower()) for variant in VARIANTS}, cases, args.out, args.seed)
+        print(f"Đã ghi {Path(args.out) / 'blind.html'} và {Path(args.out) / 'key.json'} (giữ key.json riêng).")
+        return 0
+    from viqa.api.models import ModelRegistry
+    from viqa.knowledge import BUILTIN_DIR, KnowledgeStore
+    from viqa.llm import LiteLLMClient
+    from viqa.manifest import load_manifest
+
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv(Path.cwd() / ".env", override=False)
+    except ImportError:
+        pass
+    cases = _select(cases, args.ids)
+    base = Settings()
+    registry = ModelRegistry.load(base.models_path)
+    try:
+        available = registry.available(args.model)
+    except KeyError:
+        raise ValueError(f"Mô hình không có trong {base.models_path}: {args.model}") from None
+    if not available:
+        raise ValueError(f"Mô hình {args.model} chưa đủ biến môi trường (xem requires_env trong {base.models_path})")
+    settings = registry.settings_for(args.model, base)
+    if args.min_interval is not None:
+        settings = dataclasses.replace(settings, llm_min_interval_s=args.min_interval)
+    paths = {"olist": (args.olist_db, args.olist_manifest), "vnstore": (args.vnstore_db, args.vnstore_manifest)}
+    catalogs = {}
+    try:
+        for workspace in sorted({case.workspace for case in cases}):
+            db, manifest = paths[workspace]
+            if not db:
+                raise ValueError(f"Thiếu --{workspace}-db (hoặc biến VIQA_{workspace.upper()}_DB)")
+            catalogs[workspace] = Catalog(db, manifest=load_manifest(manifest))
+        knowledge = KnowledgeStore(BUILTIN_DIR, Path(settings.knowledge_root)) if settings.knowledge else None
+        metrics = run_insight(cases, args.variant, LiteLLMClient(settings), settings, catalogs, args.out,
+                              model=args.model, resume=args.resume, knowledge=knowledge,
+                              sleep_between=args.sleep_between)
+    finally:
+        for catalog in catalogs.values():
+            catalog.close()
+    print(json.dumps(metrics, ensure_ascii=False, indent=2))
+    return 0

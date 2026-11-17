@@ -1,0 +1,16 @@
+{
+ "columns": [
+  "so_hoa_don_huy",
+  "tong_hoa_don"
+ ],
+ "column_types": [
+  "BIGINT",
+  "BIGINT"
+ ],
+ "rows": [
+  [
+   237,
+   6368
+  ]
+ ]
+}
