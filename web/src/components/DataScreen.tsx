@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "vega";
-import { FileText, Loader2, MessageSquare, NotebookText, PanelLeft, Plus, RotateCcw, Table2, X } from "lucide-react";
+import { FileText, Loader2, MessageSquare, NotebookText, RotateCcw, Table2, X } from "lucide-react";
 
 import type { AskFn, ResultRecord, WorkspaceSchema } from "../api/types";
 import { api } from "../api/client";
@@ -9,16 +9,15 @@ import { CHART_TYPES } from "../chart/chartTypes";
 import { defaultEncoding } from "../chart/defaultEncoding";
 import { initialEncoding } from "../chart/initialEncoding";
 import { downloadCsv } from "../csv";
-import { formatNumber } from "../format";
 import { useAppDispatch, useAppSelector } from "../store";
 import { encodingChanged, tabClosed, tabOpened, viewResult, viewSource } from "../store/appSlice";
 import { useAddToPage } from "../page/useAddToPage";
 import { Card } from "./Card";
 import { ChartToolbar } from "./ChartToolbar";
-import { DataFlow } from "./DataFlow";
+import { DataPane } from "./DataPane";
 import { ResultBody } from "./ResultParts";
 import { ReportView } from "./ReportView";
-import { TableView } from "./TableView";
+import { TableView, type ColumnFocus } from "./TableView";
 
 type Tab = "data" | "analysis";
 type TabState = { tab: Tab; viewKey: string; running: boolean };
@@ -26,11 +25,9 @@ type TabState = { tab: Tab; viewKey: string; running: boolean };
 const TAB_LABEL_LENGTH = 28;
 const tabLabel = (question: string) => question.length > TAB_LABEL_LENGTH ? `${question.slice(0, TAB_LABEL_LENGTH)}…` : question;
 
-export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, onSchemaReload, onSource, onResult, onAsk }: {
+export function DataScreen({ wid, workspaceSchema, onSchemaReload, onSource, onResult, onAsk }: {
   wid: string;
   workspaceSchema: WorkspaceSchema;
-  flowOpen: boolean;
-  onFlowOpenChange: (open: boolean) => void;
   onSchemaReload: () => void;
   onSource: (name: string) => void;
   onResult: (id: string) => Promise<ResultRecord | undefined> | ResultRecord | void;
@@ -62,7 +59,12 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
   const tab = tabState.tab;
   const selectedName = view.kind === "source" ? view.table : workspaceSchema.tables[0]?.name;
   const selectedTable = workspaceSchema.tables.find((table) => table.name === selectedName) ?? workspaceSchema.tables[0];
+  const [columnFocus, setColumnFocus] = useState<ColumnFocus | undefined>();
   const selectTable = (name: string) => { dispatch(viewSource(name)); onSource(name); };
+  const selectColumn = (table: string, column: string) => {
+    if (table !== selectedTable?.name) selectTable(table);
+    setColumnFocus((value) => ({ column, nonce: (value?.nonce ?? 0) + 1 }));
+  };
   // A clarifying answer never opens itself as a tab (T18c), so it is not the "newest" result either.
   const newestId = session.results.filter((record) => record.status !== "clarify").at(-1)?.id;
   // A result view shows its own tab (or nothing once that tab was closed); a source view falls back to the newest open tab.
@@ -75,24 +77,15 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
   }, [dispatch, newestId, openTabs.length, running, tab, view.kind]);
   return <div className="data-screen">
     <div className="screen-toolbar">
-      <button className="icon-button" type="button" aria-label={flowOpen ? "Đóng luồng dữ liệu" : "Mở luồng dữ liệu"} title={flowOpen ? "Đóng luồng dữ liệu" : "Mở luồng dữ liệu"} onClick={() => onFlowOpenChange(!flowOpen)}><PanelLeft size={18} strokeWidth={1.75} /></button>
       <div className="data-tabs" role="tablist" aria-label="Nguồn dữ liệu">
         <button type="button" role="tab" aria-selected={tab === "data"} className={tab === "data" ? "active" : ""} onClick={() => setTabState((value) => ({ ...value, tab: "data" }))}><Table2 size={16} strokeWidth={1.75} />Dữ liệu</button>
         <button type="button" role="tab" aria-selected={tab === "analysis"} className={tab === "analysis" ? "active" : ""} onClick={() => setTabState((value) => ({ ...value, tab: "analysis" }))}><NotebookText size={16} strokeWidth={1.75} />Phân tích</button>
       </div>
     </div>
-    <div className={flowOpen ? "data-layout flow-open" : "data-layout"}>
-      {flowOpen && <DataFlow wid={wid} onSchemaReload={onSchemaReload} onSource={onSource} onResult={onResult} />}
-      <main className={tab === "analysis" ? "data-content analysis-content" : "data-content"}>
+    <div className={tab === "data" ? "data-layout with-pane" : "data-layout"}>
+      <main className={tab === "analysis" ? "data-content analysis-content" : "data-content data-view-content"}>
         {tab === "data" ? <div className="data-tab">
-          <div className="table-chips" role="group" aria-label="Bảng dữ liệu">
-            {workspaceSchema.tables.map((table) => <button type="button" className={table.name === selectedTable?.name ? "active" : ""} aria-pressed={table.name === selectedTable?.name} key={table.name} onClick={() => selectTable(table.name)}>{table.name} · {formatNumber(table.row_count)}</button>)}
-            {workspace?.origin === "upload" && <a className="add-data-link" href={`#/w/${encodeURIComponent(wid)}/add`}><Plus size={15} strokeWidth={1.75} />Thêm dữ liệu</a>}
-          </div>
-          {selectedTable ? <Card title={<code>{selectedTable.name}</code>} subtitle={`${formatNumber(selectedTable.row_count)} dòng × ${selectedTable.columns.length} cột`}>
-            {selectedTable.description_vi && <p className="table-description">{selectedTable.description_vi}</p>}
-            <TableView wid={wid} table={selectedTable} />
-          </Card> : <p className="data-empty">Workspace chưa có bảng.</p>}
+          {selectedTable ? <TableView key={selectedTable.name} wid={wid} table={selectedTable} focus={columnFocus} /> : <p className="data-empty">Workspace chưa có bảng.</p>}
         </div> : <div className="analysis-tab">
           {pageActions.error && <div className="notice error">{pageActions.error}<button className="icon-button" type="button" aria-label="Đóng" title="Đóng" onClick={pageActions.clearError}><X size={14} strokeWidth={1.75} /></button></div>}
           {openTabs.length > 0 && <ResultTabs ids={openTabs} activeId={activeId} records={session.records} results={session.results} encodings={encodings}
@@ -107,6 +100,8 @@ export function DataScreen({ wid, workspaceSchema, flowOpen, onFlowOpenChange, o
           {!visibleRecord && ask.status !== "running" && <div className="analysis-empty"><NotebookText size={32} strokeWidth={1.75} aria-hidden /><p>Chưa có câu hỏi nào. Đặt câu hỏi ở khung trợ lý bên phải.</p></div>}
         </div>}
       </main>
+      {tab === "data" && <DataPane wid={wid} tables={workspaceSchema.tables} selected={selectedTable?.name} upload={workspace?.origin === "upload"}
+        onSelectTable={selectTable} onSelectColumn={selectColumn} onSchemaReload={onSchemaReload} />}
     </div>
   </div>;
 }

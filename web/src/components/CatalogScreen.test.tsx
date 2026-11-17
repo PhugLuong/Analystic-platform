@@ -50,6 +50,16 @@ describe("CatalogScreen", () => {
     expect(screen.getByText("Chưa có tri thức riêng, đang dùng tri thức chung cho 3/4 trường.")).toBeInTheDocument();
   });
 
+  it("opens with a one-line intro and common tab-strip tabs, without a screen head", () => {
+    mockFetch(); show();
+    expect(screen.getByText("Ý nghĩa của bảng, cột và quy tắc nghiệp vụ giúp trợ lý trả lời đúng.").closest(".screen-intro")).not.toBeNull();
+    expect(document.querySelector(".screen-head")).toBeNull();
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Catalog", "Quy tắc nghiệp vụ"]);
+    for (const tab of tabs) expect(tab.closest(".data-tabs")).not.toBeNull();
+    expect(screen.getByRole("tab", { name: "Catalog" })).toHaveClass("active");
+  });
+
   it("labels the four sources and shows general_vi instead of the placeholder", () => {
     mockFetch(); show();
     expect(within(row("id")).getByText("Của bạn")).toBeInTheDocument();
@@ -129,6 +139,9 @@ describe("CatalogScreen", () => {
     expect(screen.getByText("Workspace mẫu chỉ đọc.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tải catalog lên" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sửa price" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Thao tác")).not.toBeInTheDocument();
+    expect(document.querySelectorAll(".catalog-table thead th")).toHaveLength(5);
+    expect(document.querySelectorAll(".cat-actions")).toHaveLength(0);
     fireEvent.click(screen.getByText("Giá bán của sản phẩm"));
     expect(screen.queryByLabelText("Ý nghĩa orders.price")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: /Quy tắc nghiệp vụ/ }));

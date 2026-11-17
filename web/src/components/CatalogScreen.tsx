@@ -89,7 +89,7 @@ function CatalogRow({ target, readonly, editing, edited, onEdit, onCancel, onSav
     <td className="cat-clickable" onClick={open}>{text}</td>
     <td className="cat-clickable" onClick={open}>{parts.concept}</td>
     <td>{column && <SourcePill source={source} />}</td>
-    <td className="cat-actions">{!readonly && <button type="button" className="icon-button" aria-label={editLabel} title={editLabel} onClick={onEdit}><Pencil size={14} strokeWidth={1.75} /></button>}</td>
+    {!readonly && <td className="cat-actions"><button type="button" className="icon-button" aria-label={editLabel} title={editLabel} onClick={onEdit}><Pencil size={14} strokeWidth={1.75} /></button></td>}
   </tr>;
 }
 
@@ -126,7 +126,7 @@ function CatalogTab({ wid, schema, onSchemaReload, modelId }: { wid: string; sch
     {error && <div className="notice error" role="alert">{error}</div>}
     <ProposalsPanel wid={wid} schema={schema} onSchemaReload={onSchemaReload} modelId={modelId} />
     <table className="catalog-table">
-      <thead><tr><th>Trường</th><th>Kiểu</th><th>Ý nghĩa</th><th>Khái niệm</th><th>Nguồn</th><th><span className="sr-only">Thao tác</span></th></tr></thead>
+      <thead><tr><th>Trường</th><th>Kiểu</th><th>Ý nghĩa</th><th>Khái niệm</th><th>Nguồn</th>{!schema.readonly && <th><span className="sr-only">Thao tác</span></th>}</tr></thead>
       {tables.map((table) => <tbody key={table.name}>
         <CatalogRow wid={wid} target={{ table }} readonly={schema.readonly} editing={editing === table.name} edited={schema.edited.tables.includes(table.name)}
           onEdit={() => setEditing(table.name)} onCancel={() => setEditing(null)} onSaved={saved} />
@@ -214,7 +214,7 @@ function RulesTab({ wid, schema, onSchemaReload }: { wid: string; schema: Worksp
 export function CatalogScreen({ wid, schema, onSchemaReload, modelId }: { wid: string; schema: WorkspaceSchema; onSchemaReload: () => Promise<void> | void; modelId?: string }) {
   const [tab, setTab] = useState<Tab>("catalog");
   return <main className="screen-content">
-    <header className="screen-head"><h1>Tri thức</h1><p>Ý nghĩa các trường và quy tắc nghiệp vụ của workspace</p></header>
+    <div className="screen-intro"><p>Ý nghĩa của bảng, cột và quy tắc nghiệp vụ giúp trợ lý trả lời đúng.</p></div>
     <p className="knowledge-status">{summary(schema)}</p>
     <div className="data-tabs catalog-tabs" role="tablist" aria-label="Tri thức">
       <button type="button" role="tab" aria-selected={tab === "catalog"} className={tab === "catalog" ? "active" : ""} onClick={() => setTab("catalog")}><BookOpen size={16} strokeWidth={1.75} />Catalog</button>

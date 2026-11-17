@@ -32,6 +32,23 @@ export interface SchemaResponse {
   foreign_keys: Array<Record<string, string>>;
 }
 
+export type Cardinality = "one_to_one" | "many_to_one" | "one_to_many" | "many_to_many";
+export type RelationOrigin = "auto" | "user";
+
+/** Input shape of `PUT /relations`; composite keys carry `columns`/`ref_columns` and must be sent back unchanged. */
+export interface RelationInput {
+  table: string;
+  column: string;
+  ref_table: string;
+  ref_column: string;
+  origin: RelationOrigin;
+  columns?: string[];
+  ref_columns?: string[];
+}
+export interface Relation extends RelationInput { cardinality: Cardinality }
+export interface ModelPosition { x: number; y: number }
+export interface ModelLayout { positions: Record<string, ModelPosition> }
+
 export interface EditedNotes { tables: string[]; columns: string[] }
 
 export interface WorkspaceSchema extends SchemaResponse {
@@ -219,6 +236,7 @@ export interface Proposals {
 export interface ApplyProposalsBody { tables: string[]; columns: string[]; conventions: number[] }
 
 export type PageKind = "kpi" | "chart" | "table" | "note";
+export interface CardLayout { x: number; y: number; w: number; h: number }
 export interface PageCardInput {
   id: string;
   kind: PageKind;
@@ -227,6 +245,8 @@ export interface PageCardInput {
   result_id?: string;
   encoding?: ChartEncoding;
   text?: string;
+  layout?: CardLayout | null;
+  hidden?: boolean;
 }
 export interface PageCard extends PageCardInput { missing: boolean; result: ResultRecord | null }
 export interface PageView { title: string; subtitle: string; items: PageCard[]; updated_at: string | null }

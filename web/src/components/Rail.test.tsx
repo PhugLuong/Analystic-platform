@@ -27,6 +27,13 @@ describe("Rail", () => {
     expect(screen.queryByLabelText("Đánh giá")).not.toBeInTheDocument();
   });
 
+  it("shows a text label under each navigation icon", () => {
+    renderRail({ wid: "a", screen: "data" });
+    for (const text of ["Dữ liệu", "Model", "Page", "Tri thức"]) expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Nguồn dữ liệu" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Page View" })).not.toHaveAttribute("aria-current");
+  });
+
   it("preserves the session in screen links and marks the current screen", () => {
     renderRail({ wid: "a", sid: "b", screen: "model" });
 

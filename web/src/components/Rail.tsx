@@ -3,15 +3,16 @@ import { BookOpen, Database, LayoutDashboard, LogOut, Network, Plus, Users } fro
 
 import { api } from "../api/client";
 import { thumbnailCache } from "../chart/thumbnailCache";
+import { Brand } from "./Brand";
 import { routeHref, type Screen } from "../routing";
 import { useAppDispatch, useAppSelector } from "../store";
 import { signedOut } from "../store/appSlice";
 
-const destinations: Array<{ screen: Screen; label: string; icon: typeof Database }> = [
-  { screen: "data", label: "Nguồn dữ liệu", icon: Database },
-  { screen: "model", label: "Model View", icon: Network },
-  { screen: "page", label: "Page View", icon: LayoutDashboard },
-  { screen: "catalog", label: "Tri thức", icon: BookOpen },
+const destinations: Array<{ screen: Screen; label: string; short: string; icon: typeof Database }> = [
+  { screen: "data", label: "Nguồn dữ liệu", short: "Dữ liệu", icon: Database },
+  { screen: "model", label: "Model View", short: "Model", icon: Network },
+  { screen: "page", label: "Page View", short: "Page", icon: LayoutDashboard },
+  { screen: "catalog", label: "Tri thức", short: "Tri thức", icon: BookOpen },
 ];
 
 function UserMenu() {
@@ -39,19 +40,19 @@ function UserMenu() {
 export function Rail({ wid, sid, screen }: { wid?: string; sid?: string; screen?: Screen }) {
   const isNew = !wid && window.location.hash === "#/new";
   return <nav className="rail" aria-label="Màn hình">
-    <a className="rail-logo" href="#/" aria-label="ViSight" title="ViSight"><span>V</span></a>
-    <a className={isNew ? "rail-item active" : "rail-item"} href="#/new" aria-label="Workspace mới" title="Workspace mới" aria-current={isNew ? "page" : undefined}>
-      <Plus size={18} strokeWidth={1.75} aria-hidden />
+    <a className="rail-logo" href="#/" aria-label="ViSight" title="ViSight"><Brand size={28} wordmark={false} /></a>
+    <a className={isNew ? "rail-item rail-plus active" : "rail-item rail-plus"} href="#/new" aria-label="Workspace mới" title="Workspace mới" aria-current={isNew ? "page" : undefined}>
+      <Plus size={20} strokeWidth={1.75} aria-hidden />
     </a>
     <span className="rail-divider" aria-hidden />
-    {destinations.map(({ screen: destination, label, icon: Icon }) => wid
-      ? <a key={destination} className={screen === destination ? "rail-item active" : "rail-item"}
+    {destinations.map(({ screen: destination, label, short, icon: Icon }) => wid
+      ? <a key={destination} className={screen === destination ? "rail-item rail-nav active" : "rail-item rail-nav"}
         href={routeHref(sid ? { kind: "session", wid, sid, screen: destination } : { kind: "workspace", wid, screen: destination })}
         aria-label={label} title={label} aria-current={screen === destination ? "page" : undefined}>
-        <Icon size={18} strokeWidth={1.75} aria-hidden />
+        <Icon size={20} strokeWidth={1.75} aria-hidden /><span className="rail-label" aria-hidden>{short}</span>
       </a>
-      : <button key={destination} className="rail-item" type="button" aria-label={label} title={label} disabled>
-        <Icon size={18} strokeWidth={1.75} aria-hidden />
+      : <button key={destination} className="rail-item rail-nav" type="button" aria-label={label} title={label} disabled>
+        <Icon size={20} strokeWidth={1.75} aria-hidden /><span className="rail-label" aria-hidden>{short}</span>
       </button>)}
     <UserMenu />
   </nav>;

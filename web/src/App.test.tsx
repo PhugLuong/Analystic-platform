@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { ResultRecord } from "./api/types";
 import { defaultEncoding } from "./chart/defaultEncoding";
-import { DataFlow } from "./components/DataFlow";
 import { ResultBody } from "./components/ResultParts";
 import { makeStore } from "./store";
 import { authOff } from "./test/auth";
@@ -155,10 +154,9 @@ data: {}
       plan: { in_scope: false, scope_reason: "Không có dữ liệu chính sách", intent: "", answer_shape: "other" as const, tables: [] } };
     const store = makeStore();
     store.dispatch(sessionLoaded({ sid: "sid", results: [outside] }));
-    const { container } = render(<Provider store={store}><><DataFlow onSource={() => undefined} onResult={() => undefined} />{resultBody(outside)}</></Provider>);
+    const { container } = render(<Provider store={store}>{resultBody(outside)}</Provider>);
     expect(screen.getByText("Câu hỏi nằm ngoài phạm vi dữ liệu")).toBeInTheDocument();
     expect(screen.getByText("Không có dữ liệu chính sách")).toBeInTheDocument();
-    expect(screen.getByText("Ngoài phạm vi")).toBeInTheDocument();
     expect(container.querySelector(".chart-view")).not.toBeInTheDocument();
   });
 
@@ -185,19 +183,6 @@ data: {}
     await waitFor(() => expect(screen.queryByText("Trang 2")).not.toBeInTheDocument());
     expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
     expect(container.querySelector("tbody td")?.textContent).toBe("1");
-  });
-
-  it("shows a KPI value and no fake mini chart for KPI or table-only results", () => {
-    const kpi = { ...answer, id: "kq_kpi", columns: [{ name: "tong", duckdb_type: "BIGINT", kind: "num" as const, computed: true }], rows: [[42]], row_count: 1 };
-    const table = { ...answer, id: "kq_table", columns: [{ name: "ten", duckdb_type: "VARCHAR", kind: "str" as const }], rows: [["A"]], row_count: 1 };
-    const store = makeStore();
-    store.dispatch(sessionLoaded({ sid: "sid", results: [kpi, table] }));
-
-    const { container } = render(<Provider store={store}><DataFlow onSource={() => undefined} onResult={() => undefined} /></Provider>);
-
-    expect(container.querySelector(".mini-kpi")?.textContent).toBe("42");
-    expect(container.querySelector(".mini-chart")).not.toBeInTheDocument();
-    expect(container.querySelector(".thumbnail")).not.toBeInTheDocument();
   });
 
   it("redirects a missing session to the newest session and shows a notice", async () => {
@@ -241,12 +226,30 @@ data: {}
     expect(screen.queryByRole("button", { name: "Số đơn theo trạng thái" })).not.toBeInTheDocument();
   });
 
+  it("shows the add-data page inside the workspace frame with a breadcrumb header", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/auth/me") return authOff();
+      if (url === "/api/workspaces/ws_x/schema") return json({ ...schema, dataset: "Shop", workspace_id: "ws_x", readonly: false, edited: { tables: [], columns: [] } });
+      throw new Error(url);
+    });
+    const { container } = renderApp("#/w/ws_x/add");
+    expect(await screen.findByRole("heading", { name: "Thêm bảng" })).toBeInTheDocument();
+    const frame = container.querySelector(".app-shell") as HTMLElement;
+    expect(frame.querySelector(".rail")).not.toBeNull();
+    const header = frame.querySelector(".topbar") as HTMLElement;
+    expect(within(header).getByText("Shop")).toBeInTheDocument();
+    expect(within(header).getByText("Thêm dữ liệu")).toBeInTheDocument();
+    expect(container.querySelector(".standalone-shell")).toBeNull();
+    expect(container.querySelector(".screen-head")).toBeNull();
+  });
+
   it("shows the model screen without the assistant", async () => {
     mockApi();
     renderApp("#/w/olist/s/new-session/model");
 
-    expect(await screen.findByRole("heading", { name: "Model View" })).toBeInTheDocument();
-    expect(screen.getByText("Quan hệ giữa các bảng trong workspace")).toBeInTheDocument();
+    expect(await screen.findByText("Model View")).toHaveAttribute("title", "Quan hệ giữa các bảng trong workspace");
+    expect(screen.queryByRole("heading", { name: "Model View" })).not.toBeInTheDocument();
     expect(document.querySelector(".assistant")).not.toBeInTheDocument();
   });
 
@@ -255,14 +258,16 @@ data: {}
     renderApp("#/w/olist/model");
 
     await waitFor(() => expect(window.location.hash).toBe("#/w/olist/s/new-session/model"));
-    expect(await screen.findByRole("heading", { name: "Model View" })).toBeInTheDocument();
+    expect(await screen.findByText("Model View")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Model View" })).not.toBeInTheDocument();
   });
 
   it("shows notes on the catalog screen without the assistant", async () => {
     mockApi();
     renderApp("#/w/olist/s/new-session/catalog");
 
-    expect(await screen.findByRole("heading", { name: "Tri thức" })).toBeInTheDocument();
+    expect(await screen.findByText("Ý nghĩa của bảng, cột và quy tắc nghiệp vụ giúp trợ lý trả lời đúng.")).toBeInTheDocument();
+    expect(document.querySelector(".screen-head")).toBeNull();
     expect(screen.getByText("Workspace mẫu chỉ đọc.")).toBeInTheDocument();
     expect(document.querySelector(".assistant")).not.toBeInTheDocument();
   });

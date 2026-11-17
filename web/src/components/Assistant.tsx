@@ -11,6 +11,8 @@ import { initialEncoding } from "../chart/initialEncoding";
 import { useAddToPage } from "../page/useAddToPage";
 import { useAppDispatch, useAppSelector } from "../store";
 import { modelSelected, viewSource, type AskStep } from "../store/appSlice";
+import type { Screen } from "../routing";
+import { ChatSessions } from "./ChatSessions";
 import { MiniChart } from "./MiniChart";
 
 export const SAMPLES = [
@@ -32,6 +34,8 @@ function proseOf(record: ResultRecord): string {
 type Step = PastStep | AskStep;
 type StarterState = { status: "done" | "failed"; questions: string[] };
 type Props = {
+  wid?: string;
+  screen?: Screen;
   onAsk: AskFn;
   onStop: () => void;
   onRetry: () => void;
@@ -114,6 +118,7 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
   const prose = proseOf(record);
   const dangerous = record.status !== "ok" && record.status !== "empty" && record.status !== "clarify";
   const asking = record.status === "clarify";
+  const outOfScope = record.status === "out_of_scope";
   if (record.question_type === "report") {
     const reportSteps = record.report_steps ?? [];
     return <article className={`chat-message report-message${selected ? " selected" : ""}`}>
@@ -135,9 +140,9 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
       <ListChecks size={14} strokeWidth={1.75} aria-hidden />Đã chạy {steps.length} bước<ChevronRight className={open ? "open" : ""} size={14} strokeWidth={1.75} aria-hidden />
     </button>
     {open && <StepList steps={steps} />}
-    {asking ? <p className="insight-prose">{answerText(record)}</p>
-      : <button type="button" className={`answer-text${dangerous ? " error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>}
-    {prose && <p className="insight-prose">{prose}</p>}
+    {asking ? <p className="insight-prose answer-bubble">{answerText(record)}</p>
+      : <button type="button" className={`answer-text${outOfScope ? " answer-bubble" : dangerous ? " answer-bubble error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>}
+    {prose && <p className="insight-prose answer-bubble">{prose}</p>}
     <MiniChart record={record} encoding={encoding} selected={selected} onOpen={onOpen} onResult={onResult} />
     {record.next_questions?.length ? <div className="suggestion-chips">
       {record.next_questions.map((text) => <button type="button" key={text} disabled={running} onClick={() => onAsk(text)}>{text}</button>)}
@@ -166,7 +171,7 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
   </article>;
 }
 
-export function Assistant({ onAsk, onStop, onRetry, onResult, onOpen }: Props) {
+export function Assistant({ wid, screen, onAsk, onStop, onRetry, onResult, onOpen }: Props) {
   const dispatch = useAppDispatch();
   const { ask, view, session, workspace, schema, models, selectedModel } = useAppSelector((state) => state.app);
   const pageActions = useAddToPage(workspace?.id ?? "", onResult);
@@ -223,6 +228,7 @@ export function Assistant({ onAsk, onStop, onRetry, onResult, onOpen }: Props) {
     ? starterState.questions
     : starterState && workspace?.id === "olist" ? SAMPLES : [];
   return <aside className="assistant">
+    {wid && session.sid && <ChatSessions wid={wid} sid={session.sid} screen={screen} sessions={session.sessions} />}
     <div className="assistant-scroll" ref={scrollArea}>
       <h2>Trợ lý</h2>
       <div className="message-list">

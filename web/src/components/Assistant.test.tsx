@@ -125,3 +125,36 @@ describe("Assistant full records and follow-up chip (T25l)", () => {
     unmount();
   });
 });
+
+describe("Assistant bubbles and session bar (T44)", () => {
+  const mount = (record: ResultRecord, props: { wid?: string } = {}) => {
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "s1", results: [record], sessions: [{ id: "s1", workspace_id: "ws", title: "Phân tích", created_at: "", updated_at: "", result_count: 1 }] }));
+    return render(<Provider store={store}><Assistant {...props} onAsk={vi.fn()} onStop={vi.fn()} onRetry={vi.fn()} onResult={vi.fn()} onOpen={vi.fn()} /></Provider>);
+  };
+
+  it("puts prose and clarify text in the answer bubble", () => {
+    const { container, unmount } = mount({ ...base("kq_1", "Hỏi"), insight: "Nhận định." });
+    expect(container.querySelector(".insight-prose")).toHaveClass("answer-bubble");
+    unmount();
+    const clarify = { ...base("kq_2", "Mơ hồ"), status: "clarify" as const, plan: { in_scope: true, scope_reason: "Bạn muốn nói tháng nào?", intent: "", answer_shape: "other" as const, tables: [], suggestions: [] } };
+    mount(clarify);
+    expect(screen.getByText("Bạn muốn nói tháng nào?")).toHaveClass("answer-bubble");
+  });
+
+  it("gives error answers the error bubble", () => {
+    mount({ ...base("kq_3", "Lỗi"), status: "error" as const, error: "Hỏng rồi" });
+    const bubble = screen.getByText("Hỏng rồi");
+    expect(bubble).toHaveClass("answer-bubble");
+    expect(bubble).toHaveClass("error");
+  });
+
+  it("renders the session bar above the chat only with a workspace id", () => {
+    const { unmount } = mount(base("kq_4", "Hỏi"));
+    expect(screen.queryByRole("button", { name: "Đoạn chat mới" })).not.toBeInTheDocument();
+    unmount();
+    mount(base("kq_4", "Hỏi"), { wid: "ws" });
+    expect(screen.getByRole("button", { name: "Đoạn chat mới" })).toBeInTheDocument();
+    expect(screen.getByText("Phân tích")).toBeInTheDocument();
+  });
+});

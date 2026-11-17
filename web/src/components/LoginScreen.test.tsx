@@ -86,4 +86,15 @@ describe("LoginScreen modes", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Tài khoản đang chờ quản trị viên duyệt"));
     expect(onSignedIn).not.toHaveBeenCalled();
   });
+
+  it("shows the brand and a mode heading that follows the mode", () => {
+    setup();
+    expect(screen.getByRole("heading", { level: 1, name: "ViSight" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Đăng nhập" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Đăng ký tài khoản" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Đăng ký tài khoản" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Quay lại đăng nhập" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quên mật khẩu?" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Quên mật khẩu" })).toBeInTheDocument();
+  });
 });

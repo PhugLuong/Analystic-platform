@@ -28,6 +28,7 @@ from viqa.workspaces.importer import (
     validate_workspace,
 )
 from viqa.workspaces.infer import InferredNotes, apply_selection
+from viqa.workspaces.relations import validate as validate_relations
 
 _UPLOAD_ID = re.compile(r"^ws_[0-9a-f]{12}$")
 _SAMPLE_ID = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
@@ -239,6 +240,63 @@ class WorkspaceRegistry:
             elif old.exists():
                 shutil.rmtree(old, ignore_errors=True)
             raise
+
+    def set_relations(self, workspace_id: str, relations: list[dict[str, Any]]) -> dict[str, Any]:
+        """T45a: replace the manifest foreign keys (and the workspace.json copy) after validating them."""
+        with self._lock:
+            def change(directory: Path) -> dict[str, Any]:
+                workspace = json.loads((directory / "workspace.json").read_text(encoding="utf-8"))
+                manifest = load_manifest(directory / "manifest.yaml")
+                con = duckdb.connect(str(directory / "data.duckdb"), read_only=True)
+                try:
+                    foreign_keys = validate_relations(con, manifest, relations)
+                finally:
+                    con.close()
+                manifest["foreign_keys"] = foreign_keys
+                workspace["foreign_keys"] = foreign_keys
+                _write_yaml(directory / "manifest.yaml", manifest)
+                return workspace
+
+            return self._edit(workspace_id, change)
+
+    LAYOUT_FILE = "model_layout.json"
+
+    def _layout_path(self, workspace_id: str) -> Path:
+        if workspace_id == self.BUILTIN_ID or workspace_id in self._samples:
+            return self.root / ".layouts" / f"{workspace_id}.json"
+        self._read_upload(workspace_id)
+        return self.root / workspace_id / self.LAYOUT_FILE
+
+    def model_layout(self, workspace_id: str) -> dict[str, dict[str, float]]:
+        """T45a: saved table positions of the Model View, limited to tables that still exist."""
+        names = set(self.catalog(workspace_id).table_names())
+        with self._lock:
+            path = self._layout_path(workspace_id)
+            try:
+                saved = json.loads(path.read_text(encoding="utf-8"))["positions"]
+            except (OSError, ValueError, KeyError, TypeError):
+                return {}
+            if not isinstance(saved, dict):
+                return {}
+            return {name: value for name, value in saved.items() if name in names and isinstance(value, dict)}
+
+    def save_model_layout(
+        self, workspace_id: str, positions: dict[str, dict[str, float]]
+    ) -> dict[str, dict[str, float]]:
+        """Display option only, so samples may save it too; PermissionError when the folder is not writable."""
+        names = set(self.catalog(workspace_id).table_names())
+        kept = {name: {"x": float(value["x"]), "y": float(value["y"])} for name, value in positions.items()
+                if name in names}
+        with self._lock:
+            path = self._layout_path(workspace_id)
+            temporary = path.with_suffix(".json.tmp")
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                temporary.write_text(json.dumps({"positions": kept}, ensure_ascii=False, indent=2), encoding="utf-8")
+                os.replace(temporary, path)
+            except OSError as exc:
+                raise PermissionError(workspace_id) from exc
+        return kept
 
     def rename(self, workspace_id: str, name: str) -> dict[str, Any]:
         with self._lock:

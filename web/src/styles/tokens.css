@@ -47,4 +47,13 @@
   --right-width: 380px;
   --right-tablet: 320px;
   --content-width: 1120px;
+  --brand-900: #14213d;
+  --brand-800: #1c2d52;
+  --brand-700: #24407a;
+  --brand-ink-soft: #c9d3ea;
+  --header-bg: #eef2fb;
+  --header-line: #d5def3;
+  --answer-bg: #e8effd;
+  --hero-radius: 14px;
+  --grid-zebra: #fafaf8;
 }

@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path as FilePath
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 import yaml
@@ -63,6 +63,8 @@ from viqa.workspaces.catalog_file import (
     rules_from_file,
 )
 from viqa.workspaces.infer import INFER_MAX_OUTPUT_TOKENS, INFER_TIMEOUT_S, heuristic_notes, infer_notes
+from viqa.workspaces.relations import RelationError, list_relations
+from viqa.workspaces.relations import detect as detect_relations
 
 
 class AskRequest(BaseModel):
@@ -192,6 +194,57 @@ MAX_PAGE_CARDS = 30
 MAX_ENCODING_JSON = 4000
 
 
+class CardLayout(BaseModel):
+    """T45a: grid position of a Page View card on a 12-column grid (x/w in columns, y/h in rows)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    x: int = Field(ge=0, le=11)
+    y: int = Field(ge=0, le=999)
+    w: int = Field(ge=1, le=12)
+    h: int = Field(ge=1, le=40)
+
+    @model_validator(mode="after")
+    def inside_grid(self) -> CardLayout:
+        if self.x + self.w > 12:
+            raise ValueError("x + w không được vượt 12 cột")
+        return self
+
+
+class RelationsRequest(BaseModel):
+    """Items are checked by `workspaces.relations.validate` so every error message is Vietnamese."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    relations: list[dict[str, Any]]
+
+
+class ModelLayoutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    positions: dict[str, Any]
+
+
+MAX_LAYOUT_TABLES = 500
+MAX_LAYOUT_COORD = 20000
+
+
+def _clean_positions(positions: dict[str, Any]) -> dict[str, dict[str, float]]:
+    if len(positions) > MAX_LAYOUT_TABLES:
+        raise HTTPException(status_code=422, detail=f"Tối đa {MAX_LAYOUT_TABLES} bảng")
+    cleaned: dict[str, dict[str, float]] = {}
+    for name, point in positions.items():
+        values = [point.get(axis) if isinstance(point, dict) else None for axis in ("x", "y")]
+        if not isinstance(point, dict) or set(point) != {"x", "y"} or not all(
+            isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= MAX_LAYOUT_COORD
+            for value in values
+        ):
+            raise HTTPException(
+                status_code=422, detail=f"Vị trí bảng {name} phải có x, y là số trong khoảng 0 đến {MAX_LAYOUT_COORD}")
+        cleaned[name] = {"x": float(values[0]), "y": float(values[1])}
+    return cleaned
+
+
 class PageCard(BaseModel):
     """One card of the Page View: a result shown as KPI, chart or table, or a free-text note."""
 
@@ -204,6 +257,8 @@ class PageCard(BaseModel):
     result_id: str | None = Field(default=None, pattern=r"^kq_\d+$")
     encoding: dict[str, object] | None = None
     text: str | None = Field(default=None, max_length=2000)
+    layout: CardLayout | None = None
+    hidden: bool = False
 
     @field_validator("encoding")
     @classmethod
@@ -309,6 +364,8 @@ def _json_rows(rows: list[list[object]]) -> list[list[object]]:
 
 def _schema_response(catalog: Catalog) -> dict[str, object]:
     context = catalog.schema_context()
+    origins = {(fk["table"], fk["column"], fk["ref_table"], fk["ref_column"]): fk.get("origin")
+               for fk in catalog.manifest.get("foreign_keys", [])}
     return {
         "dataset": _dataset(catalog),
         "conventions_vi": list(catalog.manifest.get("conventions_vi", [])),
@@ -330,7 +387,11 @@ def _schema_response(catalog: Catalog) -> dict[str, object]:
             }
             for table in context.tables
         ],
-        "foreign_keys": [foreign_key.model_dump(mode="json") for foreign_key in context.foreign_keys],
+        "foreign_keys": [
+            {**foreign_key.model_dump(mode="json"), "origin": origins.get(
+                (foreign_key.table, foreign_key.column, foreign_key.ref_table, foreign_key.ref_column)) or "auto"}
+            for foreign_key in context.foreign_keys
+        ],
     }
 
 
@@ -944,6 +1005,7 @@ def create_app(
         for card in saved["items"]:  # type: ignore[union-attr]
             entry = dict(card)
             entry["result"], entry["missing"] = None, False
+            entry.setdefault("layout", None)
             if card.get("kind") != "note":
                 try:
                     entry["result"] = store.get(str(card["session_id"]), str(card["result_id"]))
@@ -993,6 +1055,59 @@ def create_app(
         _knowledge_sources(response, workspace.get("note_sources", {"tables": {}, "columns": {}}),
                            FieldDictionary.builtin())
         return response
+
+    def relations_response(wid: str) -> dict[str, object]:
+        selected = workspaces.catalog(wid)
+        cursor = selected.cursor()
+        try:
+            return {"relations": list_relations(cursor, selected.manifest)}
+        finally:
+            cursor.close()
+
+    @app.get("/api/workspaces/{wid}/relations")
+    def get_relations(wid: str) -> dict[str, object]:
+        try:
+            return relations_response(wid)
+        except KeyError as exc:
+            raise workspace_error(exc) from exc
+
+    @app.post("/api/workspaces/{wid}/relations/detect")
+    def detect_workspace_relations(wid: str) -> dict[str, object]:
+        """Proposals only: nothing is written; the client saves the ones the user accepts with PUT."""
+        try:
+            selected = workspaces.catalog(wid)
+        except KeyError as exc:
+            raise workspace_error(exc) from exc
+        cursor = selected.cursor()
+        try:
+            return {"proposals": detect_relations(cursor, selected.manifest)}
+        finally:
+            cursor.close()
+
+    @app.put("/api/workspaces/{wid}/relations")
+    def put_relations(wid: str, request: RelationsRequest) -> dict[str, object]:
+        try:
+            workspaces.set_relations(wid, request.relations)
+            return relations_response(wid)
+        except RelationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except (PermissionError, KeyError, WorkspaceImportError) as exc:
+            raise workspace_error(exc) from exc
+
+    @app.get("/api/workspaces/{wid}/model-layout")
+    def get_model_layout(wid: str) -> dict[str, object]:
+        try:
+            return {"positions": workspaces.model_layout(wid)}
+        except KeyError as exc:
+            raise workspace_error(exc) from exc
+
+    @app.put("/api/workspaces/{wid}/model-layout")
+    def put_model_layout(wid: str, request: ModelLayoutRequest) -> dict[str, object]:
+        positions = _clean_positions(request.positions)
+        try:
+            return {"positions": workspaces.save_model_layout(wid, positions)}
+        except (PermissionError, KeyError) as exc:
+            raise workspace_error(exc) from exc
 
     def mutable_catalog(wid: str) -> Catalog:
         workspace = workspaces.get(wid)

@@ -33,14 +33,14 @@ function setup(origin: "upload" | "sample" = "upload") {
   store.dispatch(workspaceChanged({ id: "ws_x", name: "Shop", origin }));
   store.dispatch(bootstrapped({ health: { status: "ok", dataset: "Shop", tables: 2, fake_llm: false }, schema, models: [] }));
   const onSource = vi.fn(); const onResult = vi.fn();
-  const view = render(<Provider store={store}><DataScreen wid="ws_x" workspaceSchema={schema} flowOpen={false} onFlowOpenChange={vi.fn()} onSchemaReload={vi.fn()} onSource={onSource} onResult={onResult} /></Provider>);
+  const view = render(<Provider store={store}><DataScreen wid="ws_x" workspaceSchema={schema} onSchemaReload={vi.fn()} onSource={onSource} onResult={onResult} /></Provider>);
   return { store, onSource, onResult, ...view };
 }
 
 describe("DataScreen", () => {
   afterEach(() => vi.useRealTimers());
   beforeEach(() => {
-    vi.restoreAllMocks();
+    vi.restoreAllMocks(); localStorage.clear();
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ name: "orders", row_count: 120, columns, rows: [] }), { headers: { "Content-Type": "application/json" } }));
   });
 
@@ -62,16 +62,70 @@ describe("DataScreen", () => {
     await waitFor(() => expect(analysisTab).toHaveAttribute("aria-selected", "true"));
   });
 
-  it("selects table chips and loads the chosen source", () => {
-    const { store, onSource } = setup();
-    const chips = screen.getByRole("group", { name: "Bảng dữ liệu" });
-    expect(within(chips).getAllByRole("button")).toHaveLength(2);
-    expect(within(chips).getByRole("button", { name: "orders · 120" })).toHaveAttribute("aria-pressed", "true");
+  it("has no question results, row/column counts or table chips on the data tab", () => {
+    const { container } = setup();
+    expect(screen.queryByText("Kết quả từ câu hỏi")).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/dòng\s*×|\bcột\b/);
+    expect(document.body.textContent).not.toMatch(/120/);
+    expect(container.querySelector(".table-chips")).toBeNull();
+    expect(screen.queryByRole("button", { name: /luồng dữ liệu/ })).not.toBeInTheDocument();
+  });
 
-    fireEvent.click(within(chips).getByRole("button", { name: "items · 2" }));
+  it("lists tables in the data pane, selects one and expands its columns", () => {
+    const { store, onSource } = setup();
+    const pane = screen.getByRole("complementary", { name: "Dữ liệu" });
+    expect(within(pane).getByRole("button", { name: "orders" })).toHaveAttribute("aria-current", "true");
+    fireEvent.click(within(pane).getByRole("button", { name: "items" }));
     expect(store.getState().app.view).toEqual({ kind: "source", table: "items" });
     expect(onSource).toHaveBeenCalledWith("items");
-    expect(within(chips).getByRole("button", { name: "items · 2" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(pane).getByRole("button", { name: "items" })).toHaveAttribute("aria-current", "true");
+    expect(within(pane).queryByRole("button", { name: "Aaname" })).not.toBeInTheDocument();
+    fireEvent.click(within(pane).getByRole("button", { name: "Mở cột của items" }));
+    expect(within(pane).getByRole("button", { name: "#id" })).toBeInTheDocument();
+    expect(within(pane).getByRole("button", { name: "Aaname" })).toBeInTheDocument();
+  });
+
+  it("filters tables and columns ignoring Vietnamese diacritics", () => {
+    const store = makeStore();
+    store.dispatch(workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
+    const vn: WorkspaceSchema = { ...schema, tables: [
+      { name: "khach_hang", row_count: 1, description_vi: "", primary_key: [], columns: [{ name: "mã", duckdb_type: "BIGINT", kind: "num" as const }] },
+      { name: "don_hang", row_count: 1, description_vi: "", primary_key: [], columns: [{ name: "khách", duckdb_type: "VARCHAR", kind: "str" as const }, { name: "tien", duckdb_type: "BIGINT", kind: "num" as const }] },
+    ] };
+    store.dispatch(bootstrapped({ health: { status: "ok", dataset: "Shop", tables: 2, fake_llm: false }, schema: vn, models: [] }));
+    render(<Provider store={store}><DataScreen wid="ws_x" workspaceSchema={vn} onSchemaReload={vi.fn()} onSource={vi.fn()} onResult={vi.fn()} /></Provider>);
+    const pane = screen.getByRole("complementary", { name: "Dữ liệu" });
+    fireEvent.change(within(pane).getByRole("searchbox", { name: "Tìm" }), { target: { value: "KHACH" } });
+    expect(within(pane).getByRole("button", { name: "khach_hang" })).toBeInTheDocument();
+    expect(within(pane).getByRole("button", { name: "don_hang" })).toBeInTheDocument();
+    expect(within(pane).getByRole("button", { name: "Aakhách" })).toBeInTheDocument();
+    expect(within(pane).queryByRole("button", { name: "#tien" })).not.toBeInTheDocument();
+    fireEvent.change(within(pane).getByRole("searchbox", { name: "Tìm" }), { target: { value: "zzz" } });
+    expect(within(pane).queryByRole("button", { name: "khach_hang" })).not.toBeInTheDocument();
+  });
+
+  it("clicking a column of another table views that table", () => {
+    const { store, onSource } = setup();
+    const pane = screen.getByRole("complementary", { name: "Dữ liệu" });
+    fireEvent.click(within(pane).getByRole("button", { name: "Mở cột của items" }));
+    fireEvent.click(within(pane).getByRole("button", { name: "Aaname" }));
+    expect(store.getState().app.view).toEqual({ kind: "source", table: "items" });
+    expect(onSource).toHaveBeenCalledWith("items");
+  });
+
+  it("remembers the collapsed data pane and shows it only on the data tab", () => {
+    const { unmount } = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Thu gọn ngăn dữ liệu" }));
+    expect(localStorage.getItem("viqa.data-pane-collapsed")).toBe("1");
+    expect(screen.queryByRole("button", { name: "orders" })).not.toBeInTheDocument();
+    unmount();
+    setup();
+    expect(screen.queryByRole("searchbox", { name: "Tìm" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mở ngăn dữ liệu" }));
+    expect(localStorage.getItem("viqa.data-pane-collapsed")).toBe("");
+    expect(screen.getByRole("searchbox", { name: "Tìm" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
+    expect(screen.queryByRole("complementary", { name: "Dữ liệu" })).not.toBeInTheDocument();
   });
 
   it("offers adding data only for uploaded workspaces", () => {
@@ -80,6 +134,7 @@ describe("DataScreen", () => {
     upload.unmount();
     setup("sample");
     expect(screen.queryByRole("link", { name: "Thêm dữ liệu" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Tùy chọn bảng/ })).not.toBeInTheDocument();
   });
 
   it("opens one tab per viewed result, switches between them and closes the active tab (T25l)", async () => {
@@ -303,7 +358,7 @@ describe("DataScreen", () => {
     await waitFor(() => expect(onResult).toHaveBeenCalledTimes(1));
     expect(onResult).toHaveBeenCalledWith("kq_2");
     expect(screen.getByText("Đang tải kết quả…")).toBeInTheDocument();
-    rerender(<Provider store={store}><DataScreen wid="ws_x" workspaceSchema={schema} flowOpen={false} onFlowOpenChange={vi.fn()} onSchemaReload={vi.fn()} onSource={vi.fn()} onResult={onResult} /></Provider>);
+    rerender(<Provider store={store}><DataScreen wid="ws_x" workspaceSchema={schema} onSchemaReload={vi.fn()} onSource={vi.fn()} onResult={onResult} /></Provider>);
     expect(onResult).toHaveBeenCalledTimes(1);
   });
 
