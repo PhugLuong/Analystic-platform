@@ -1,0 +1,56 @@
+dataset:
+  name: ext_scms
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_scms" gồm 1 bảng: scms_delivery_history_dataset'
+conventions_vi: []
+tables:
+  scms_delivery_history_dataset:
+    description_vi: Lịch sử giao hàng của chuỗi cung ứng thuốc (SCMS), mỗi dòng là
+      một dòng hàng của một chuyến giao với giá trị, cước vận chuyển và mốc thời gian.
+    primary_key:
+    - id
+    columns:
+      id: Mã của dòng hàng.
+      project_code: Mã dự án.
+      pq: Mã báo giá (price quote).
+      po_so: Mã đơn mua hàng hoặc đơn bán hàng.
+      asn_dn: Mã thông báo giao hàng trước (ASN) hoặc phiếu giao hàng (DN).
+      country: Quốc gia nhận hàng.
+      managed_by: Đơn vị quản lý việc giao hàng.
+      fulfill_via: 'Phương thức thực hiện đơn: giao thẳng từ nhà cung cấp (Direct
+        Drop) hoặc xuất từ kho khu vực (From RDC).'
+      vendor_inco_term: Điều kiện thương mại quốc tế (Incoterm) áp dụng với nhà cung
+        cấp.
+      shipment_mode: 'Phương thức vận chuyển (Air: đường hàng không, Air Charter:
+        thuê chuyến bay, Ocean: đường biển, Truck: đường bộ).'
+      pq_first_sent_to_client_date: Ngày báo giá được gửi lần đầu cho khách hàng (lưu
+        dưới dạng chữ).
+      po_sent_to_vendor_date: Ngày đơn mua hàng được gửi cho nhà cung cấp (lưu dưới
+        dạng chữ).
+      scheduled_delivery_date: Ngày giao hàng dự kiến (lưu dưới dạng chữ).
+      delivered_to_client_date: Ngày hàng thực tế được giao cho khách hàng (lưu dưới
+        dạng chữ).
+      delivery_recorded_date: Ngày ghi nhận việc giao hàng (lưu dưới dạng chữ).
+      product_group: 'Nhóm sản phẩm (ARV: thuốc kháng virus HIV, ACT: thuốc điều trị
+        sốt rét, ANTM: các thuốc chống sốt rét khác).'
+      sub_classification: Phân loại chi tiết của sản phẩm.
+      vendor: Nhà cung cấp.
+      molecule_test_type: Hoạt chất hoặc loại xét nghiệm của sản phẩm.
+      brand: Nhãn hiệu của sản phẩm.
+      dosage: Hàm lượng của sản phẩm.
+      dosage_form: Dạng bào chế của sản phẩm (viên nén, viên nang, dung dịch...).
+      unit_of_measure_per_pack: Số đơn vị đo trong mỗi gói.
+      line_item_quantity: Số lượng của dòng hàng.
+      line_item_value: Giá trị của dòng hàng, tính bằng đô la Mỹ.
+      pack_price: Giá của mỗi gói, tính bằng đô la Mỹ.
+      unit_price: Giá của mỗi đơn vị, tính bằng đô la Mỹ.
+      manufacturing_site: Cơ sở sản xuất.
+      first_line_designation: Sản phẩm có thuộc nhóm thuốc tuyến đầu hay không.
+      weight_kilograms: Khối lượng hàng, tính bằng kilôgam (lưu dưới dạng chữ, một
+        số dòng ghi chú thay cho số).
+      freight_cost_usd: Cước vận chuyển, tính bằng đô la Mỹ (lưu dưới dạng chữ, một
+        số dòng ghi chú thay cho số).
+      line_item_insurance_usd: Phí bảo hiểm của dòng hàng, tính bằng đô la Mỹ.
+foreign_keys: []

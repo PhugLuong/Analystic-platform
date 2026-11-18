@@ -1,0 +1,30 @@
+dataset:
+  name: ext_flag28
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_flag28" gồm 1 bảng: flag_28'
+conventions_vi: []
+tables:
+  flag_28:
+    description_vi: Các mục tiêu (goal) của công ty, mỗi dòng là một mục tiêu với
+      phòng ban, chỉ số đo, mức hoàn thành và mức cần đạt.
+    primary_key:
+    - sys_updated_by
+    - sys_id
+    columns:
+      target_percentage: Mức hoàn thành cần đạt của mục tiêu, tính theo phần trăm.
+      sys_updated_by: Tài khoản cập nhật bản ghi lần cuối.
+      priority: Mức ưu tiên của mục tiêu.
+      metric: Chỉ số dùng để đo mục tiêu.
+      percent_complete: Mức đã hoàn thành của mục tiêu, tính theo phần trăm.
+      sys_id: Mã định danh của mục tiêu.
+      state: 'Trạng thái của mục tiêu (Completed: đã hoàn thành, In Progress: đang
+        thực hiện, Cancelled: đã hủy, Planned: đã lên kế hoạch).'
+      start_date: Ngày bắt đầu của mục tiêu.
+      end_date: Ngày kết thúc của mục tiêu.
+      department: Phòng ban phụ trách mục tiêu.
+      category: Nhóm mục tiêu.
+      owner: Người sở hữu mục tiêu.
+      description: Mô tả nội dung mục tiêu.
+foreign_keys: []

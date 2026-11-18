@@ -1,0 +1,29 @@
+dataset:
+  name: ext_flag1
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_flag1" gồm 1 bảng: flag_1'
+conventions_vi: []
+tables:
+  flag_1:
+    description_vi: Các sự cố (incident) của hệ thống hỗ trợ CNTT, mỗi dòng là một
+      sự cố với danh mục, địa điểm, mức ưu tiên và người xử lý.
+    primary_key: []
+    columns:
+      category: Danh mục của sự cố.
+      state: 'Trạng thái của sự cố (Closed: đã đóng, Resolved: đã giải quyết).'
+      closed_at: Thời điểm sự cố được đóng.
+      opened_at: Thời điểm sự cố được mở.
+      closed_by: Người đóng sự cố.
+      number: Mã của sự cố.
+      sys_updated_by: Tài khoản cập nhật bản ghi lần cuối.
+      location: Địa điểm xảy ra sự cố.
+      assigned_to: Người được giao xử lý sự cố.
+      caller_id: Người báo sự cố.
+      sys_updated_on: Thời điểm bản ghi được cập nhật lần cuối.
+      short_description: Mô tả ngắn của sự cố.
+      assignment_group: Nhóm được giao xử lý sự cố.
+      priority: Mức ưu tiên của sự cố, từ 1 - Critical (nghiêm trọng) đến 4 - Low
+        (thấp).
+foreign_keys: []

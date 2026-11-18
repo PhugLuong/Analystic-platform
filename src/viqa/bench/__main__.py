@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from viqa.bench import insight_eval
+from viqa.bench import ext_eval, insight_eval
 from viqa.bench.cases import load_cases
 from viqa.bench.gold import check_gold
 from viqa.bench.metrics import diff_runs, render_summary_md, summarize
@@ -83,6 +83,7 @@ def _parser() -> argparse.ArgumentParser:
     diff.add_argument("run_dir_a")
     diff.add_argument("run_dir_b")
     insight_eval.register(commands)  # T53d
+    ext_eval.register(commands)  # T54b
     return parser
 
 
@@ -161,6 +162,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         if args.command in {"insight", "insight-blind", "insight-metrics"}:  # T53d: stored results, no database flag
             return insight_eval.run_command(args)
+        if args.command in {"ext-build", "insight-e2e", "ext-blind"}:  # T54b: its own databases, no --db flag
+            return ext_eval.run_command(args)
         if args.command == "summarize":
             summary = summarize(args.run_dir)
             path = Path(args.run_dir)

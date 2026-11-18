@@ -1,0 +1,30 @@
+dataset:
+  name: ext_retention
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_retention" gồm 1 bảng: data'
+conventions_vi: []
+tables:
+  data:
+    description_vi: Khách hàng của một chiến dịch tiếp thị, mỗi dòng là một khách
+      hàng với lịch sử mua hàng, ưu đãi nhận được và kết quả chuyển đổi.
+    primary_key: []
+    columns:
+      recency: Số tháng kể từ lần mua hàng gần nhất của khách hàng.
+      history: Giá trị lịch sử mua hàng của khách hàng, tính bằng đô la.
+      used_discount: Khách hàng đã từng dùng ưu đãi giảm giá hay chưa (1 là đã dùng,
+        0 là chưa).
+      used_bogo: Khách hàng đã từng dùng ưu đãi mua một tặng một hay chưa (1 là đã
+        dùng, 0 là chưa).
+      zip_code: 'Loại khu vực theo mã bưu chính nơi khách hàng sống (Urban: thành
+        thị, Surburban: ngoại ô, Rural: nông thôn).'
+      is_referral: Khách hàng được người khác giới thiệu hay không (1 là có, 0 là
+        không).
+      channel: 'Kênh mà khách hàng mua hàng hoặc được tiếp cận (Phone: điện thoại,
+        Web: website, Multichannel: nhiều kênh).'
+      offer: 'Loại ưu đãi mà chiến dịch gửi cho khách hàng (Discount: giảm giá, Buy
+        One Get One: mua một tặng một, No Offer: không ưu đãi).'
+      conversion: Khách hàng có chuyển đổi (phản hồi chiến dịch) hay không (1 là có,
+        0 là không).
+foreign_keys: []
