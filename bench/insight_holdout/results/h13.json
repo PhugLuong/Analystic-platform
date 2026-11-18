@@ -1,0 +1,24 @@
+{
+ "columns": [
+  "nhom_giao",
+  "diem_tb",
+  "so_luot"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "DOUBLE",
+  "BIGINT"
+ ],
+ "rows": [
+  [
+   "Trễ hạn",
+   2.57,
+   7700
+  ],
+  [
+   "Đúng hạn",
+   4.29,
+   88653
+  ]
+ ]
+}

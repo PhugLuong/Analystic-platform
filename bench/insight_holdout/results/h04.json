@@ -1,0 +1,32 @@
+{
+ "columns": [
+  "tinh_thanh",
+  "doanh_thu"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "HUGEINT"
+ ],
+ "rows": [
+  [
+   "Hà Nội",
+   1105980400
+  ],
+  [
+   "Bắc Ninh",
+   101973200
+  ],
+  [
+   "Vĩnh Phúc",
+   87434200
+  ],
+  [
+   "Hưng Yên",
+   70860300
+  ],
+  [
+   "Hải Phòng",
+   57965200
+  ]
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "columns": [
+  "so_ngay_giao_tb"
+ ],
+ "column_types": [
+  "DOUBLE"
+ ],
+ "rows": [
+  [
+   12.5
+  ]
+ ]
+}

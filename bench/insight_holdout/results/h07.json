@@ -1,0 +1,94 @@
+{
+ "columns": [
+  "ten_khach_hang",
+  "nhom_khach",
+  "so_hoa_don"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "VARCHAR",
+  "BIGINT"
+ ],
+ "rows": [
+  [
+   "Đặng Hữu Huy",
+   "VIP",
+   147
+  ],
+  [
+   "Bùi Phương Mai",
+   "Thành viên",
+   86
+  ],
+  [
+   "Nguyễn Anh Long",
+   "VIP",
+   83
+  ],
+  [
+   "Lê Ngọc Yến",
+   "Thành viên",
+   66
+  ],
+  [
+   "Hoàng Ngọc Yến",
+   "VIP",
+   64
+  ],
+  [
+   "Trần Ngọc Thư",
+   "Thành viên",
+   60
+  ],
+  [
+   "Nguyễn Hữu Tâm",
+   "VIP",
+   52
+  ],
+  [
+   "Dương Thu Oanh",
+   "VIP",
+   49
+  ],
+  [
+   "Phạm Gia Sơn",
+   "VIP",
+   49
+  ],
+  [
+   "Trần Ngọc Dũng",
+   "VIP",
+   49
+  ],
+  [
+   "Huỳnh Đình Long",
+   "Thành viên",
+   46
+  ],
+  [
+   "Nguyễn Anh Khoa",
+   "Thành viên",
+   45
+  ],
+  [
+   "Đặng Thành Dũng",
+   "Thành viên",
+   45
+  ],
+  [
+   "Lê Khánh Thảo",
+   "Thành viên",
+   44
+  ],
+  [
+   "Hoàng Khánh Chi",
+   "Thành viên",
+   41
+  ],
+  [
+   "Huỳnh Thùy Hạnh",
+   "VIP",
+   41
+  ]
+ ]
+}
