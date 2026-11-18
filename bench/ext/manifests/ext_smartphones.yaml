@@ -23,6 +23,5 @@ tables:
       display_resolution: Độ phân giải màn hình (chiều rộng x chiều cao, tính bằng
         điểm ảnh).
       primary_camera: Độ phân giải camera sau, tính bằng megapixel.
-      front_camera: Độ phân giải camera trước, tính bằng megapixel (lưu dưới dạng
-        chữ).
+      front_camera: Độ phân giải camera trước, tính bằng megapixel.
 foreign_keys: []

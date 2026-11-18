@@ -7,11 +7,11 @@ from collections.abc import Iterator
 from viqa.catalog import Catalog
 from viqa.chart import is_ordered, recommend_chart
 from viqa.config import Settings
-from viqa.contracts import Answer, Attempt, Event, FollowUp, SchemaContext
+from viqa.contracts import Answer, Attempt, Event, ExecutionResult, FollowUp, SchemaContext
 from viqa.describe import describe_data, document_result
 from viqa.executor import execute
 from viqa.followup import FollowUpCompositionError, compose_followup
-from viqa.insight import compute_facts, display_names, write_insight, write_insight_v2
+from viqa.insight import column_meanings, compute_facts, display_names, write_insight, write_insight_v2
 from viqa.knowledge import KnowledgeStore, domain_context, method_context
 from viqa.knowledge.exemplars import insight_examples, sql_examples
 from viqa.knowledge.fields import FieldDictionary, fill_general
@@ -19,6 +19,7 @@ from viqa.knowledge.styles import default_bank
 from viqa.llm import LLMClient, LLMError
 from viqa.planner import plan_question
 from viqa.repair import repair_sql
+from viqa.resultshape import limit_value, missing_label_column, requested_count
 from viqa.safety import check_read_only
 from viqa.sqlgen import generate_sql
 from viqa.sqllint import LintFinding, lint
@@ -179,7 +180,7 @@ class Pipeline:
                     continue
             result = execute(self.catalog, composed_sql, self.settings.row_limit, self.settings.query_timeout_s)
             if result.error is None:
-                shape_error = self._shape_error(answer, result.row_count)
+                shape_error = self._shape_error(answer, result.row_count, result, composed_sql)
                 answer.attempts.append(Attempt(
                     sql=sql, stage=stage, error=shape_error, shape_rejected=shape_error is not None,
                 ))
@@ -212,7 +213,7 @@ class Pipeline:
         """T17b: facts from the rows, then one LLM call to word them; a failed call never fails the answer."""
         if not self.settings.insight or answer.result is None or not answer.result.rows:
             return
-        facts = compute_facts(answer.result, answer.plan, answer.question)
+        facts = compute_facts(answer.result, answer.plan, answer.question, answer.sql or "", column_meanings(schema))
         if not facts.lines:
             return
         answer.facts = facts.lines
@@ -240,12 +241,35 @@ class Pipeline:
             "parts": insight.parts, "dropped": insight.dropped,
         })
 
-    def _shape_error(self, answer: Answer, row_count: int) -> str | None:
+    def _shape_error(self, answer: Answer, row_count: int, result: ExecutionResult | None = None,
+                     sql: str = "") -> str | None:
         if not (self.settings.planner and self.settings.shape_check and answer.plan):
             return None
-        if answer.plan.answer_shape != "single_value" or row_count == 1:
+        shape = answer.plan.answer_shape
+        if shape == "single_value":
+            if row_count == 1:
+                return None
+            return (
+                f"Câu hỏi cần đúng một dòng kết quả nhưng truy vấn trả về {row_count} dòng. "
+                "Gộp thành một dòng (ví dụ bọc truy vấn con rồi COUNT/SUM ở ngoài, hoặc bỏ GROUP BY thừa)."
+            )
+        if shape not in ("ranking", "list", "comparison"):
             return None
-        return (
-            f"Câu hỏi cần đúng một dòng kết quả nhưng truy vấn trả về {row_count} dòng. "
-            "Gộp thành một dòng (ví dụ bọc truy vấn con rồi COUNT/SUM ở ngoài, hoặc bỏ GROUP BY thừa)."
-        )
+        dims = answer.plan.dimensions
+        one_row_comparison = shape == "comparison" and row_count == 1  # T55f: one row has no items to name
+        if dims and row_count > 0 and not one_row_comparison and result is not None and result.columns and (
+            missing_label_column(
+                result.columns, result.column_types, dims,
+            )
+        ):
+            names = ", ".join(dims)
+            return (
+                f"Câu hỏi so sánh theo {names} nhưng kết quả không có cột tên mục. "
+                f"SELECT thêm cột {names} và GROUP BY theo cột đó; giữ nguyên chỉ số."
+            )
+        wanted = requested_count(answer.question)
+        if wanted is not None and sql:
+            limit = limit_value(sql)
+            if limit is not None and limit != wanted:
+                return f"Câu hỏi hỏi đúng {wanted} mục; dùng LIMIT {wanted}."
+        return None

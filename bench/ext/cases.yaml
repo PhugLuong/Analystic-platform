@@ -370,7 +370,7 @@ cases:
     with the highest Year-over-Year sales growth.
   goal_en: I have a database of Restaurant Business Rankings 2020. As a journalist, I want to write reports about the most
     successful restaurants and new restaurant trends based on the Future50 and Independence100 tables.
-  gold_sql: select restaurant, yoy_sales from future50 order by try_cast(replace(yoy_sales,'%','') as double) desc limit 5
+  gold_sql: select restaurant, concat(yoy_sales, '%') as yoy_sales from future50 order by future50.yoy_sales desc limit 5
   reference_check: match
   domain: retail
   source: DACO/test_h

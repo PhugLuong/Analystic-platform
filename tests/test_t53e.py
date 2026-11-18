@@ -101,7 +101,8 @@ def test_rising_rows_and_a_lowest_question_make_the_lowest_item_first():
     assert facts.named["chieu"].text == "Câu hỏi hỏi các mục thấp nhất; office_furniture là mục thấp nhất."
     assert facts.lines[1] == facts.named["chieu"].text
     text = fallback_text(facts, "ranking")["ket_luan"]
-    assert text == "Mục office_furniture có điểm đánh giá thấp nhất (3,62); cao nhất là consoles_games (4,07)."
+    assert text.startswith(  # T55b: the question asks for 8 items, so the fallback lists them all after the sentence
+        "Mục office_furniture có điểm đánh giá thấp nhất (3,62); cao nhất là consoles_games (4,07). Gồm 8 mục")
 
 
 def test_the_direction_comes_from_the_rows_alone_and_the_question_alone():
@@ -137,7 +138,8 @@ def test_a_comparison_never_writes_a_multiple_below_one_or_below_1_2():
     facts = compute_facts(data, plan("comparison", ["doanh thu"]))
     assert not [key for key in facts.named if key.startswith("lan_")]
     assert value(facts, "hon_lon_nho_pt") == 16.0 and value(facts, "muc_lon") == "năm 2025"
-    assert facts.named["hon_lon_nho_pt"].text == "năm 2025 cao hơn năm 2024 16,0% (1.026.009.300)."
+    assert facts.named["hon_lon_nho_pt"].text == (  # T55b: the text names the basis
+        "năm 2025 cao hơn năm 2024 16,0% (so với năm 2024, 1.026.009.300).")
     assert value(facts, "ty_le_thay_doi") == 16.0 and value(facts, "tang_giam") == "tăng"
     assert all("gấp" not in line for line in facts.lines)
     swapped = compute_facts(result([("nam", "VARCHAR"), ("doanh_thu", "HUGEINT")],
@@ -156,7 +158,7 @@ def test_a_close_first_pair_reads_as_a_percent_and_an_average_has_no_multiple():
     rows = [["a", 1100], ["b", 1000], ["c", 200]]
     facts = compute_facts(result([("nhom", "VARCHAR"), ("so_don", "BIGINT")], rows), plan("ranking", ["số đơn"]))
     assert "lan_1_2" not in facts.named and value(facts, "hon_1_2_pt") == 10.0
-    assert facts.named["hon_1_2_pt"].text == "a cao hơn b 10,0% (1.000 đơn)."
+    assert facts.named["hon_1_2_pt"].text == "a cao hơn b 10,0% (so với b, 1.000 đơn)."  # T55b: names the basis
     assert fallback_text(facts, "ranking")["phat_hien"][0] == "Mục a cao hơn b 10,0%."
     avg_rows = [["a", 300.0], ["b", 100.0], ["c", 50.0]]
     means = compute_facts(result([("nhom", "VARCHAR"), ("gia_tb", "DOUBLE")], avg_rows),

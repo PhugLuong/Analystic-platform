@@ -1,0 +1,491 @@
+# T55c: 30 câu giữ kín theo đáp án chuyên gia (DACO test_h, chưa dùng ở T54) trên 8 bộ dữ liệu.
+# gold_sql viết cho tên bảng/cột của DuckDB do importer tạo; kết quả trùng data/ext_bench2/gold/<id>.json.
+# reference_check: match, mismatch (kèm số tính lại ở reference_check_note) hoặc not_numeric.
+cases:
+- id: h01
+  workspace: ext_uber
+  shape: comparison
+  question: Các chuyến đi chiếm bao nhiêu phần trăm theo số hành khách trên mỗi chuyến?
+  question_en: What share of rides has each passenger count?
+  reference_en: 4. Most (69.62%) Uber rides have only 1 passenger, followed by 2-passenger rides (14.57%).
+  goal_en: I have a database of Uber Fares Dataset. As a business owner, I want to analyze the fares to determine the profitability
+    of using Uber for transportation needs.
+  gold_sql: select passenger_count, count(*) as rides, round(100.0 * count(*) / sum(count(*)) over (), 2) as pct from uber
+    group by 1 order by 2 desc
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__yasserh__uber-fares-dataset
+- id: h02
+  workspace: ext_uber
+  shape: trend
+  question: Giá cước trung bình của một chuyến thay đổi thế nào qua từng năm?
+  question_en: How does the average fare amount change from year to year?
+  reference_en: 2. The average fare amount has been gradually increasing from 2009 to 2015.
+  goal_en: I have a database of Uber Fares Dataset. As a financial analyst, I want to analyze the fare information to evaluate
+    the financial performance of Uber and make investment recommendations.
+  gold_sql: select year(pickup_datetime) as year, round(avg(fare_amount), 2) as avg_fare from uber group by 1 order by 1
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__yasserh__uber-fares-dataset
+  reference_check_note: Xu hướng chung tăng từ 2009 đến 2015; riêng năm 2010 giảm nhẹ (9,88 so với 10,23).
+- id: h03
+  workspace: ext_uber
+  shape: trend
+  question: Giá cước trung bình thay đổi thế nào theo từng giờ trong ngày?
+  question_en: How does the average fare amount vary by hour of the day?
+  reference_en: 3. There are fluctuations in the average fare amount throughout different hours of the day, with the highest
+    average fare amount being in the early morning (5 AM) at around $15.76, while the lowest fares are in the afternoon (3
+    PM) at around $10.68. The average fares for day and nighttime rides are $11.26 and $11.49, respectively, indicating a
+    slight increase in fare at night.
+  goal_en: I have a database of Uber Fares Dataset. As a consumer advocate, I want to analyze the fare data to assess if Uber
+    is providing fair pricing to customers.
+  gold_sql: select hour(pickup_datetime) as hour_of_day, round(avg(fare_amount), 2) as avg_fare from uber group by 1 order
+    by 1
+  reference_check: mismatch
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__yasserh__uber-fares-dataset
+  reference_check_note: Cao nhất lúc 5 giờ (15,76) đúng như đáp án; thấp nhất theo dữ liệu là 19 giờ (10,60), còn 15 giờ là
+    12,47. Số 10,68 của đáp án là giá trị lúc 3 giờ sáng.
+- id: h04
+  workspace: ext_uber
+  shape: ranking
+  question: Giá cước trung bình khác nhau thế nào giữa các ngày trong tuần?
+  question_en: How does the average fare amount compare across the days of the week?
+  reference_en: 4. The average fare amount also varies by the day of the week, with Thursday having the highest average fare
+    amount ($11.76), and Monday having the lowest average fare amount ($10.85). The average fares for weekdays and weekends
+    are $11.29 and $11.49, respectively, showing a slightly higher fare on weekends.
+  goal_en: I have a database of Uber Fares Dataset. As a consumer advocate, I want to analyze the fare data to assess if Uber
+    is providing fair pricing to customers.
+  gold_sql: select dayname(pickup_datetime) as weekday, round(avg(fare_amount), 2) as avg_fare from uber group by 1 order
+    by 2 desc
+  reference_check: mismatch
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__yasserh__uber-fares-dataset
+  reference_check_note: Theo dữ liệu Chủ nhật cao nhất (11,87), thứ Năm đứng thứ hai (11,76); thứ Hai thấp nhất (10,85) đúng
+    như đáp án. Cuối tuần 11,51, ngày thường 11,29 (đáp án 11,49 và 11,29).
+- id: h05
+  workspace: ext_uber
+  shape: single_value
+  question: Giá cước trung bình và giá cước trung vị của một chuyến là bao nhiêu?
+  question_en: What are the average and median fare amounts?
+  reference_en: 1. The average fare amount is $11.35 and the median fare amount is $8.50. These values suggest that most fares
+    are relatively low, but there are a few high fare amounts that raise the average.
+  goal_en: I have a database of Uber Fares Dataset. As a ride-hailing driver, I want to analyze the fares to assess my income
+    potential and optimize my strategy for picking up passengers.
+  gold_sql: select round(avg(fare_amount), 2) as avg_fare, round(median(fare_amount), 2) as median_fare from uber
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__yasserh__uber-fares-dataset
+- id: h06
+  workspace: ext_evcharge
+  shape: ranking
+  question: Với mỗi loại cơ sở, lượng điện trung bình của một phiên sạc là bao nhiêu kWh?
+  question_en: What is the average energy delivered per charging session for each facility type?
+  reference_en: 4. Facility type 4 has the highest average energy consumption per charging session (6.88 kWh), followed by
+    facility type 2 (5.79 kWh), facility type 3 (5.63 kWh), and facility type 1 (5.42 kWh).
+  goal_en: I have a database of Electric Vehicle Charging Dataset. As an environmentalist, I want to assess the environmental
+    impact of EV charging and promote sustainable practices.
+  gold_sql: select facility_type, round(avg(kwh_total), 2) as avg_kwh from station_data_dataverse group by 1 order by 2 desc
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__michaelbryantds__electric-vehicle-charging-dataset
+- id: h07
+  workspace: ext_evcharge
+  shape: ranking
+  question: Các phiên sạc phân bố thế nào theo từng ngày trong tuần?
+  question_en: How are charging sessions distributed across the days of the week?
+  reference_en: 5. Charging events are mostly concentrated on weekdays, with Thursday having the highest frequency (21.50%).
+  goal_en: I have a database of Electric Vehicle Charging Dataset. As an urban planner, I want to assess the need for charging
+    infrastructure in different neighborhoods and plan accordingly.
+  gold_sql: select weekday, count(*) as sessions, round(100.0 * count(*) / sum(count(*)) over (), 2) as pct from station_data_dataverse
+    group by 1 order by 2 desc
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__michaelbryantds__electric-vehicle-charging-dataset
+- id: h08
+  workspace: ext_evcharge
+  shape: comparison
+  question: Mỗi loại cơ sở chiếm bao nhiêu phần trăm tổng số phiên sạc, tổng điện năng và tổng doanh thu?
+  question_en: What share of all sessions, all energy and all revenue does each facility type account for?
+  reference_en: 3. Facility type 3 has the highest usage, accounting for 56% of charging sessions, 56% of total energy consumption,
+    and 74% of total revenue generated.
+  goal_en: I have a database of Electric Vehicle Charging Dataset. As a government official, I want to determine where to
+    allocate funds for the development of public charging stations.
+  gold_sql: select facility_type, count(*) as sessions, round(100.0 * count(*) / sum(count(*)) over (), 2) as sessions_pct,
+    round(100.0 * sum(kwh_total) / sum(sum(kwh_total)) over (), 2) as energy_pct, round(100.0 * sum(dollars) / sum(sum(dollars))
+    over (), 2) as revenue_pct from station_data_dataverse group by 1 order by 3 desc
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__michaelbryantds__electric-vehicle-charging-dataset
+  reference_check_note: 'Loại 3: 55,97% số phiên, 56,08% điện năng, 74,02% doanh thu (đáp án làm tròn 56%, 56%, 74%).'
+- id: h09
+  workspace: ext_evcharge
+  shape: trend
+  question: Thời gian sạc trung bình thay đổi thế nào theo giờ bắt đầu phiên sạc?
+  question_en: How does the average charging time vary by the hour a session starts?
+  reference_en: 2. The average charging time by hour is highest at the 11 am (3.23 hours) and lowest at the 23 pm (0.63 hours).
+  goal_en: I have a database of Electric Vehicle Charging Dataset. As a fleet manager, I want to analyze charging patterns
+    to optimize the charging schedule and minimize downtime for electric vehicles.
+  gold_sql: select start_time as start_hour, round(avg(charge_time_hrs), 2) as avg_charge_hours from station_data_dataverse
+    group by 1 order by 1
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__michaelbryantds__electric-vehicle-charging-dataset
+  reference_check_note: Cao nhất lúc 11 giờ (3,23 giờ), thấp nhất lúc 23 giờ (0,63 giờ, chỉ 1 phiên).
+- id: h10
+  workspace: ext_evcharge
+  shape: single_value
+  question: Tổng điện năng tiêu thụ của tất cả các phiên sạc là bao nhiêu kWh?
+  question_en: What is the total energy consumption of all charging sessions?
+  reference_en: 2. The total energy consumption from the charging stations in our dataset was 13,101.42 kWh, resulting in
+    7,860.85 kg of CO2 emissions.
+  goal_en: I have a database of Electric Vehicle Charging Dataset. As an environmentalist, I want to assess the environmental
+    impact of EV charging and promote sustainable practices.
+  gold_sql: select round(sum(kwh_total), 2) as total_kwh from station_data_dataverse
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__michaelbryantds__electric-vehicle-charging-dataset
+  reference_check_note: Phần kWh khớp (13.101,42); số kg CO2 trong đáp án dùng hệ số phát thải ngoài dữ liệu nên không kiểm
+    bằng SQL.
+- id: h11
+  workspace: ext_creditcard
+  shape: comparison
+  question: Tổng giá trị mua hàng tương quan mạnh đến mức nào với giá trị mua một lần, số giao dịch mua hàng và giá trị mua
+    trả góp?
+  question_en: How strongly is the total purchase amount correlated with one-off purchases, the number of purchase transactions
+    and installment purchases?
+  reference_en: 1. The total amount of purchases (PURCHASES) made is highly correlated with one-off purchases (ONE_OFF_PURCHASES),
+    number of purchase transactions (PURCHASES_TRX), and installment purchases (INSTALLMENTS_PURCHASES).
+  goal_en: I have a database of Customer Credit Card Data. As a data analyst, I want to identify correlations between customer
+    demographics and credit card usage to improve marketing strategies.
+  gold_sql: select 'one_off_purchases' as variable, round(corr(purchases, one_off_purchases), 3) as correlation from customer_data
+    union all select 'purchases_trx', round(corr(purchases, purchases_trx), 3) from customer_data union all select 'installments_purchases',
+    round(corr(purchases, installments_purchases), 3) from customer_data order by 2 desc
+  reference_check: not_numeric
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__fhabibimoghaddam__customer-credit-card-data
+  reference_check_note: 'Đáp án chỉ nói định tính (tương quan cao). Dữ liệu: 0,917; 0,689; 0,679, cùng chiều với đáp án.'
+- id: h12
+  workspace: ext_creditcard
+  shape: comparison
+  question: Tổng giá trị mua hàng tương quan đến mức nào với số tiền thanh toán, tần suất mua một lần, hạn mức tín dụng và
+    tần suất mua trả góp?
+  question_en: How strongly is the total purchase amount correlated with payments, one-off purchase frequency, credit limit
+    and installment purchase frequency?
+  reference_en: 2. The total amount of purchases is moderately correlated with credit card payments (PAYMENTS), one-off purchase
+    frequency (ONE_OFF_PURCHASES_FREQUENCY), credit limit (CREDIT_LIMIT), and purchase installment frequency (PURCHASES_INSTALLMENTS_FREQUENCY).
+  goal_en: I have a database of Customer Credit Card Data. As a data analyst, I want to identify correlations between customer
+    demographics and credit card usage to improve marketing strategies.
+  gold_sql: select 'payments' as variable, round(corr(purchases, payments), 3) as correlation from customer_data union all
+    select 'one_off_purchases_frequency', round(corr(purchases, one_off_purchases_frequency), 3) from customer_data union
+    all select 'credit_limit', round(corr(purchases, credit_limit), 3) from customer_data union all select 'purchases_installments_frequency',
+    round(corr(purchases, purchases_installments_frequency), 3) from customer_data order by 2 desc
+  reference_check: not_numeric
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__fhabibimoghaddam__customer-credit-card-data
+  reference_check_note: 'Đáp án chỉ nói định tính (tương quan vừa). Dữ liệu: 0,607; 0,497; 0,358; 0,316.'
+- id: h13
+  workspace: ext_creditcard
+  shape: single_value
+  question: Hệ số tương quan giữa tần suất ứng tiền mặt và tần suất mua hàng là bao nhiêu?
+  question_en: What is the correlation between cash advance frequency and purchase frequency?
+  reference_en: 4. Cash advances negatively correlate with purchases frequency, indicating the more frequent cash advances,
+    the less frequent purchases are made.
+  goal_en: I have a database of Customer Credit Card Data. As a data analyst, I want to identify correlations between customer
+    demographics and credit card usage to improve marketing strategies.
+  gold_sql: select round(corr(cash_advance_frequency, purchases_frequency), 3) as correlation from customer_data
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__fhabibimoghaddam__customer-credit-card-data
+  reference_check_note: Đáp án chỉ nêu chiều âm; dữ liệu cho -0,317, cùng chiều.
+- id: h14
+  workspace: ext_youtube
+  shape: single_value
+  question: Dữ liệu có bao nhiêu kênh và các kênh thuộc bao nhiêu danh mục?
+  question_en: How many channels are in the data, and across how many categories?
+  reference_en: 1. The dataset contains 973 YouTube channels across 19 different categories.
+  goal_en: I have a database of Most Subscribed YouTube Channels . As the CEO of a social media analytics company, I want
+    to analyze the data for market research and insights.
+  gold_sql: select count(*) as channels, count(distinct category) as categories from most_subscribed_youtube_channels
+  reference_check: mismatch
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__surajjha101__top-youtube-channels-data
+  reference_check_note: Số kênh 973 đúng; số danh mục theo dữ liệu là 18, không phải 19.
+- id: h15
+  workspace: ext_youtube
+  shape: ranking
+  question: Bốn danh mục nào có nhiều kênh nhất?
+  question_en: Which four categories have the most channels?
+  reference_en: 2. The most popular categories in terms of the number of channels are Entertainment (241), Music (222), People
+    & Blogs (119), and Gaming (102).
+  goal_en: I have a database of Most Subscribed YouTube Channels . As the CEO of a social media analytics company, I want
+    to analyze the data for market research and insights.
+  gold_sql: select category, count(*) as channels from most_subscribed_youtube_channels group by 1 order by 2 desc limit 4
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__surajjha101__top-youtube-channels-data
+- id: h16
+  workspace: ext_youtube
+  shape: ranking
+  question: Ba danh mục nào có số người đăng ký trung bình mỗi kênh cao nhất?
+  question_en: Which three categories have the highest average number of subscribers per channel?
+  reference_en: 4. The categories with the highest average number of subscribers are Trailers, Shows, and Sports, while the
+    categories with the highest average number of video views are Shows, Trailers, and Music.
+  goal_en: I have a database of Most Subscribed YouTube Channels . As a YouTube platform representative, I want to analyze
+    the data to identify trends and improve user experience.
+  gold_sql: select category, round(avg(subscribers)) as avg_subscribers from most_subscribed_youtube_channels group by 1 order
+    by 2 desc limit 3
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__surajjha101__top-youtube-channels-data
+  reference_check_note: Phần người đăng ký khớp (Trailers, Shows, Sports); phần lượt xem trong cùng nhận định không kiểm trong
+    mục này.
+- id: h17
+  workspace: ext_youtube
+  shape: comparison
+  question: Trong mỗi danh mục, bao nhiêu phần trăm số kênh có trên 50 triệu người đăng ký?
+  question_en: In each category, what share of channels have more than 50 million subscribers?
+  reference_en: 4. Channels with more than 50 million subscribers are most common in the Shows (21.43%), Sports (20%), and
+    Music (6.76%) categories.
+  goal_en: I have a database of Most Subscribed YouTube Channels . As a brand manager, I want to evaluate the competition
+    and identify potential threats or opportunities.
+  gold_sql: select category, count(*) as channels, sum(case when subscribers > 50000000 then 1 else 0 end) as big_channels,
+    round(100.0 * sum(case when subscribers > 50000000 then 1 else 0 end) / count(*), 2) as pct from most_subscribed_youtube_channels
+    group by 1 order by 4 desc, 1
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__surajjha101__top-youtube-channels-data
+- id: h18
+  workspace: ext_youtube
+  shape: list
+  question: Liệt kê bốn kênh có nhiều người đăng ký nhất.
+  question_en: List the four channels with the most subscribers.
+  reference_en: 6. The most subscribed YouTube channel is T-Series with 222 million subscribers, followed by YouTube Movies,
+    Cocomelon - Nursery Rhymes and SET India.
+  goal_en: I have a database of Most Subscribed YouTube Channels . As the CEO of a social media analytics company, I want
+    to analyze the data for market research and insights.
+  gold_sql: select youtuber, subscribers from most_subscribed_youtube_channels order by 2 desc limit 4
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__surajjha101__top-youtube-channels-data
+- id: h19
+  workspace: ext_glassdoor
+  shape: ranking
+  question: Năm ngành nào có nhiều công ty nhất trong dữ liệu?
+  question_en: Which five industries have the most companies in the data?
+  reference_en: '1. The top 5 industries with the most companies in our dataset are:
+
+    - Health Care Services & Hospitals
+
+    - Colleges & Universities
+
+    - Information Technology Support Services
+
+    - Enterprise Software & Network Solutions
+
+    - Computer Hardware Development'
+  goal_en: 'I have a database of USA Company Insights: Glassdoor Scraped Data 2023. As a government official, I want to assess
+    the overall health of companies in different industries for policy-making purposes.'
+  gold_sql: select industry_type, count(*) as companies from glassdoor_comany group by 1 order by 2 desc limit 5
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__joyshil0599__glassdoor-company-insightsscraped-data-collection
+- id: h20
+  workspace: ext_glassdoor
+  shape: single_value
+  question: Điểm đánh giá trung bình của tất cả các công ty là bao nhiêu?
+  question_en: What is the average company rating across all companies?
+  reference_en: 1. The average company rating across all companies in the database is 3.89.
+  goal_en: 'I have a database of USA Company Insights: Glassdoor Scraped Data 2023. As a marketing executive, I want to identify
+    companies with positive reputations to collaborate with for brand promotion.'
+  gold_sql: select round(avg(company_rating), 2) as avg_rating from glassdoor_comany
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__joyshil0599__glassdoor-company-insightsscraped-data-collection
+- id: h21
+  workspace: ext_glassdoor
+  shape: comparison
+  question: Điểm đánh giá trung bình của công ty khác nhau thế nào giữa các nhóm quy mô nhân sự?
+  question_en: How does the average company rating compare across company size groups?
+  reference_en: 3. Smaller companies (1-1000 employees) generally have slightly higher average ratings compared to larger
+    companies (1001+ employees). Organizations with 51 to 200 employees tend to receive the highest average ratings, while
+    companies with over 10,000 employees tend to score slightly lower on average.
+  goal_en: 'I have a database of USA Company Insights: Glassdoor Scraped Data 2023. As a recruiter, I want to evaluate candidates''
+    preferences for companies and industries to find the right fit.'
+  gold_sql: select number_of_employees, round(avg(company_rating), 2) as avg_rating, count(*) as companies from glassdoor_comany
+    group by 1 order by 2 desc
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__joyshil0599__glassdoor-company-insightsscraped-data-collection
+  reference_check_note: Nhóm 51-200 nhân viên cao nhất (3,99); nhóm trên 10.000 là 3,85 (nhóm 5.001-10.000 thấp nhất, 3,84).
+    Nhóm 1-1000 trung bình 3,96, nhóm trên 1000 là 3,87.
+- id: h22
+  workspace: ext_dspp1
+  shape: comparison
+  question: Các yêu cầu của khách hàng chiếm bao nhiêu phần trăm theo từng lý do liên hệ?
+  question_en: What share of customer cases is for each contact reason?
+  reference_en: 3. The majority of customers reaching out to customer support are for support-related issues (60.47%), while
+    39.53% contact due to signing up for the service.
+  goal_en: I have a database of Customer Subscription Data. As a sales manager, I want to analyze customer subscription data
+    to improve sales performance.
+  gold_sql: select reason, count(*) as cases, round(100.0 * count(*) / sum(count(*)) over (), 2) as pct from customer_cases
+    group by 1 order by 2 desc
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__gsagar12__dspp1
+- id: h23
+  workspace: ext_dspp1
+  shape: comparison
+  question: Tỷ lệ chọn gói đăng ký năm và gói đăng ký tháng khác nhau thế nào giữa khách hàng nam và khách hàng nữ?
+  question_en: How does the split between the annual and the monthly subscription compare for male and female customers?
+  reference_en: 2. 63.86% of customers have subscribed to the annual product (prd_1) and 36.14% have subscribed to the monthly
+    product (prd_2). The preference for the annual product (prd_1) over the monthly product (prd_2) is consistent across various
+    customer groups, including both male and female customers and customers of different age groups.
+  goal_en: I have a database of Customer Subscription Data. As a sales manager, I want to analyze customer subscription data
+    to improve sales performance.
+  gold_sql: select i.gender, p.product, count(*) as customers, round(100.0 * count(*) / sum(count(*)) over (partition by i.gender),
+    2) as pct from customer_product p join customer_info i on i.customer_id = p.customer_id group by 1, 2 order by 1, 2
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__gsagar12__dspp1
+  reference_check_note: 'Nữ: gói năm 63,20%; nam: gói năm 64,29%. Đáp án nói ưa chuộng gói năm ở cả hai giới, khớp. Phần số
+    63,86% và 36,14% tính chung cũng đúng.'
+- id: h24
+  workspace: ext_dspp1
+  shape: comparison
+  question: Khách hàng của gói đăng ký nào mở nhiều yêu cầu hỗ trợ hơn?
+  question_en: Do the customers of the annual or the monthly product open more support cases?
+  reference_en: 4. Product 2 customers generate more support cases compared to Product 1.
+  goal_en: I have a database of Customer Subscription Data. As a sales manager, I want to analyze customer subscription data
+    to improve sales performance.
+  gold_sql: select p.product, count(c.case_id) as support_cases from customer_product p join customer_cases c on c.customer_id
+    = p.customer_id where c.reason = 'support' group by 1 order by 2 desc
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__gsagar12__dspp1
+  reference_check_note: Gói prd_2 (tháng) 79 yêu cầu hỗ trợ, gói prd_1 (năm) 62.
+- id: h25
+  workspace: ext_smartphones
+  shape: comparison
+  question: So sánh dung lượng pin, bộ nhớ và độ phân giải camera chính trung bình giữa các điện thoại chạy đúng Android 2.3
+    và đúng Android 12.
+  question_en: How do the average battery capacity, memory and primary camera resolution compare between phones running exactly
+    Android 2.3 and exactly Android 12?
+  reference_en: 4. Over the years, the average battery capacity, memory, and primary camera specifications have improved.
+    For instance, comparing Android 2.3 to Android 12, battery capacity increased from 1632mAh to 4554mAh, average memory
+    increased from 0.75GB to 7.01GB, and primary camera specifications increased from 6.23MP to 48.53MP.
+  goal_en: I have a database of 📱Smartphones Historical Data. As a mobile network provider, I want to assess compatibility
+    with different smartphone models to optimize network performance and customer satisfaction.
+  gold_sql: select os, round(avg(battery)) as avg_battery, round(avg(memory), 2) as avg_memory, round(avg(primary_camera),
+    2) as avg_primary_camera from smartphone_evolution where os in ('Android 2.3', 'Android 12') group by 1 order by 1
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__pranav941__evolution-of-smartphones
+- id: h26
+  workspace: ext_smartphones
+  shape: list
+  question: Liệt kê ba tổ hợp hệ điều hành và bộ xử lý phổ biến nhất.
+  question_en: List the three most common combinations of operating system and processor.
+  reference_en: 7. The most common OS and processor combinations include Android 6.0 Marshmallow with MediaTek, Android 5.1
+    Lollipop with MediaTek, and Android 4.4.2 with MediaTek processor.
+  goal_en: I have a database of 📱Smartphones Historical Data. As a mobile network provider, I want to assess compatibility
+    with different smartphone models to optimize network performance and customer satisfaction.
+  gold_sql: select os, processor, count(*) as models from smartphone_evolution group by 1, 2 order by 3 desc limit 3
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__pranav941__evolution-of-smartphones
+- id: h27
+  workspace: ext_smartphones
+  shape: comparison
+  question: So sánh kích thước màn hình trung bình và số điểm ảnh trung bình giữa các điện thoại chạy đúng Android 2.3 và
+    đúng Android 12.
+  question_en: How do the average display size and the average pixel count compare between phones running exactly Android
+    2.3 and exactly Android 12?
+  reference_en: 5. Display size and resolution have also evolved over time. For instance, the average display size increased
+    from 4.23 inches (Android 2.3) to 6.53 inches (Android 12), and the pixel count increased from around 498,550 to 2,789,553
+    pixels.
+  goal_en: I have a database of 📱Smartphones Historical Data. As a mobile network provider, I want to assess compatibility
+    with different smartphone models to optimize network performance and customer satisfaction.
+  gold_sql: select os, round(avg(display_size), 2) as avg_display_size, round(avg(cast(split_part(trim(display_resolution),
+    ' x ', 1) as double) * cast(split_part(trim(display_resolution), ' x ', 2) as double))) as avg_pixels from smartphone_evolution
+    where os in ('Android 2.3', 'Android 12') group by 1 order by 1
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__pranav941__evolution-of-smartphones
+  reference_check_note: 'Android 12: 2.789.554 điểm ảnh, đáp án ghi 2.789.553 (sai lệch làm tròn).'
+- id: h28
+  workspace: ext_restaurants
+  shape: single_value
+  question: Hệ số tương quan giữa tốc độ tăng doanh số và tốc độ tăng số cửa hàng so với năm trước của các nhà hàng trong
+    bảng Future50 là bao nhiêu?
+  question_en: What is the correlation between year-over-year sales growth and year-over-year unit growth among the Future50
+    restaurants?
+  reference_en: 2. There is a strong positive relationship (correlation of 0.90) between sales growth (YOY_Sales) and unit
+    growth (YOY_Units) in the Future50 dataset, indicating that restaurants with higher sales growth also tend to have higher
+    unit growth.
+  goal_en: I have a database of Restaurant Business Rankings 2020. As an investor, I want to study the rankings and sales
+    figures of each restaurant category to decide which businesses to invest in.
+  gold_sql: select round(corr(yoy_sales, yoy_units), 2) as correlation from future50
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__michau96__restaurant-business-rankings-2020
+- id: h29
+  workspace: ext_restaurants
+  shape: ranking
+  question: Ba nhóm nhà hàng nào có tốc độ tăng doanh số trung bình so với năm trước cao nhất trong bảng xếp hạng Top 250?
+  question_en: Which three restaurant categories have the highest average year-over-year sales growth in the Top 250 ranking?
+  reference_en: 3. Fast Casual & Pizza, Healthy, and Fast Casual & Burger have experienced the highest average YOY (Year-over-Year)
+    sales growth.
+  goal_en: I have a database of Restaurant Business Rankings 2020. As an investor, I want to study the rankings and sales
+    figures of each restaurant category to decide which businesses to invest in.
+  gold_sql: select segment_category, round(avg(yoy_sales), 2) as avg_yoy_sales from top250 group by 1 order by 2 desc limit
+    3
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__michau96__restaurant-business-rankings-2020
+- id: h30
+  workspace: ext_restaurants
+  shape: ranking
+  question: Ba nhóm nhà hàng nào có tốc độ tăng số cửa hàng trung bình so với năm trước cao nhất trong bảng xếp hạng Top 250?
+  question_en: Which three restaurant categories have the highest average year-over-year unit growth in the Top 250 ranking?
+  reference_en: '4. The top 3 categories with the highest average YOY units growth are: Fast Casual & Pizza, Healthy, and
+    Fast Casual & Burger.'
+  goal_en: I have a database of Restaurant Business Rankings 2020. As an investor, I want to study the rankings and sales
+    figures of each restaurant category to decide which businesses to invest in.
+  gold_sql: select segment_category, round(avg(yoy_units), 2) as avg_yoy_units from top250 group by 1 order by 2 desc limit
+    3
+  reference_check: mismatch
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__michau96__restaurant-business-rankings-2020
+  reference_check_note: 'Ba nhóm đúng như đáp án nhưng thứ tự khác: Fast Casual & Pizza 18,2; Fast Casual & Burger 12,65;
+    Healthy 10,9 (đáp án xếp Healthy trước Burger).'

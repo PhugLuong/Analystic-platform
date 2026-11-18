@@ -1,0 +1,9 @@
+bang,truong,y_nghia
+most_subscribed_youtube_channels,,"Danh sách các kênh YouTube có nhiều người đăng ký nhất, mỗi dòng là một kênh với số người đăng ký, lượt xem và danh mục."
+most_subscribed_youtube_channels,rank,Thứ hạng của kênh theo số người đăng ký trong tệp gốc.
+most_subscribed_youtube_channels,youtuber,Tên kênh YouTube.
+most_subscribed_youtube_channels,subscribers,Số người đăng ký kênh.
+most_subscribed_youtube_channels,video_views,Tổng lượt xem video của kênh.
+most_subscribed_youtube_channels,video_count,Số video đã đăng của kênh.
+most_subscribed_youtube_channels,category,Danh mục (thể loại) của kênh.
+most_subscribed_youtube_channels,started,Năm kênh được lập.

@@ -1,0 +1,55 @@
+dataset:
+  name: ext_dspp1
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_dspp1" gồm 4 bảng: customer_cases, customer_info,
+    customer_product, product_info'
+conventions_vi: []
+tables:
+  customer_cases:
+    description_vi: Các yêu cầu (case) của khách hàng gửi đến công ty, mỗi dòng là
+      một yêu cầu với kênh liên hệ và lý do.
+    primary_key:
+    - case_id
+    - customer_id
+    columns:
+      unnamed_0: Số thứ tự dòng trong tệp gốc.
+      case_id: Mã của yêu cầu.
+      date_time: Thời điểm khách hàng gửi yêu cầu.
+      customer_id: Mã khách hàng gửi yêu cầu.
+      channel: 'Kênh khách hàng dùng để liên hệ (phone: điện thoại, email: thư điện
+        tử).'
+      reason: 'Lý do liên hệ (signup: đăng ký, support: hỗ trợ).'
+  customer_info:
+    description_vi: 'Thông tin cá nhân của khách hàng: độ tuổi và giới tính.'
+    primary_key:
+    - customer_id
+    - gender
+    columns:
+      unnamed_0: Số thứ tự dòng trong tệp gốc.
+      customer_id: Mã khách hàng.
+      age: Độ tuổi của khách hàng.
+      gender: 'Giới tính của khách hàng (male: nam, female: nữ).'
+  customer_product:
+    description_vi: Gói đăng ký mà mỗi khách hàng đã chọn và thời điểm đăng ký.
+    primary_key:
+    - customer_id
+    - product
+    columns:
+      unnamed_0: Số thứ tự dòng trong tệp gốc.
+      customer_id: Mã khách hàng.
+      product: Mã gói đăng ký của khách hàng (khớp với product_id của bảng product_info).
+      signup_date_time: Thời điểm khách hàng đăng ký.
+  product_info:
+    description_vi: Danh sách các gói đăng ký của công ty cùng giá và chu kỳ thanh
+      toán.
+    primary_key:
+    - product_id
+    columns:
+      product_id: Mã gói đăng ký.
+      name: 'Tên gói đăng ký (annual_subscription: gói theo năm, monthly_subscription:
+        gói theo tháng).'
+      price: Giá niêm yết của gói đăng ký.
+      billing_cycle: Chu kỳ thanh toán của gói, tính bằng số tháng.
+foreign_keys: []

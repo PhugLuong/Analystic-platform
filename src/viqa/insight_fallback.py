@@ -64,7 +64,30 @@ def _opening(sentence: str, facts: Facts) -> str:
     return _capital(sentence)
 
 
+def _listing(facts: Facts) -> str:
+    """T55b: every item in order with its value, for a question that asks for the items ("năm hệ điều hành nào")."""
+    if not facts.danh_sach or not facts.ask_list:
+        return ""
+    mark = "%" if facts.raw_values else ""
+    shown = ", ".join(f"{name} ({fmt(facts.values[name])}{mark})" if name in facts.values else name
+                      for name in facts.danh_sach)
+    return f"Gồm {fmt(len(facts.danh_sach))} mục theo thứ tự: {shown}."
+
+
+def _without_names(facts: Facts) -> tuple[str, list[str]]:
+    """T55b: no item-name column: say so and give the values only."""
+    values = facts.named.get("cac_gia_tri")
+    shown = values.value if values is not None and isinstance(values.value, str) else ""
+    return f"Kết quả không có tên mục; chỉ có giá trị {shown}.", []
+
+
 def _grouped(facts: Facts) -> tuple[str, list[str]]:
+    conclusion, findings = _grouped_core(facts)
+    listing = _listing(facts)
+    return (f"{conclusion} {listing}".strip() if conclusion else listing), findings
+
+
+def _grouped_core(facts: Facts) -> tuple[str, list[str]]:
     metric = facts.metric_vi.replace("{", "(").replace("}", ")")
     lowest = "chieu" in facts.named and facts.named["chieu"].value == "thap_nhat"
     if "tong" in facts.named and "ty_trong_1" in facts.named:
@@ -143,6 +166,8 @@ def _caution(facts: Facts, shape: str) -> str:
     if "ky_thieu" in facts.named:
         notes.append(_fill("{ky_thieu} có số liệu rất thấp ({so_ky_thieu} kỳ cuối), nhiều khả năng dữ liệu chưa đủ "
                            "nên không đưa vào so sánh.", facts))
+    if facts.truncated:
+        notes.append("danh sách đã được giới hạn, không phải toàn bộ dữ liệu.")
     if shape == "ranking" and "ty_trong_1" in facts.named:
         notes.append("Tỷ trọng tính trên các mục được liệt kê, không phải toàn bộ dữ liệu.")
     return " ".join(_capital(note) for note in notes if note)
@@ -151,7 +176,9 @@ def _caution(facts: Facts, shape: str) -> str:
 def fallback_text(facts: Facts, shape: str) -> dict[str, Any]:
     """{ket_luan, phat_hien, luu_y, gia_thuyet}: the facts as a short analyst's answer, no model involved."""
     named = facts.named
-    if "ky_dau" in named:
+    if "khong_ten_muc" in named:
+        conclusion, findings = _without_names(facts)
+    elif "ky_dau" in named:
         conclusion, findings = _trend(facts)
     elif "tang_giam" in named:
         conclusion, findings = _comparison(facts)

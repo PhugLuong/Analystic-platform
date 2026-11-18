@@ -1,0 +1,16 @@
+bang,truong,y_nghia
+flag_43,,"Các khoản chi phí (expense) của công ty, mỗi dòng là một khoản chi kèm phòng ban, danh mục, trạng thái xử lý và thời gian xử lý."
+flag_43,number,Mã định danh của khoản chi.
+flag_43,opened_at,Thời điểm khoản chi được tạo.
+flag_43,amount,Số tiền của khoản chi.
+flag_43,state,"Trạng thái xử lý của khoản chi (Submitted: đã gửi, Pending: đang chờ, Processed: đã xử lý, Declined: bị từ chối)."
+flag_43,short_description,Mô tả ngắn về khoản chi.
+flag_43,ci,Mục cấu hình (configuration item) gắn với khoản chi.
+flag_43,user,Tên đăng nhập của người nộp khoản chi.
+flag_43,department,Phòng ban của người nộp khoản chi.
+flag_43,category,Danh mục của khoản chi.
+flag_43,processed_date,Thời điểm khoản chi được xử lý.
+flag_43,source_id,Mã định danh nguồn của khoản chi.
+flag_43,type,Loại khoản chi: định kỳ (Recurring) hoặc một lần (One-time).
+flag_43,location,Khu vực địa lý của khoản chi.
+flag_43,processing_time_hours,"Thời gian xử lý, tính bằng giờ."

@@ -26,14 +26,22 @@ from viqa.catalog import Catalog
 from viqa.config import Settings
 from viqa.contracts import AnalysisPlan, Answer, ExecutionResult
 from viqa.insight import (
+    _NOT_ADDITIVE,
+    _NOT_ADDITIVE_VI,
+    _PLACEHOLDER,
+    _RAW_SQL,
     HYPOTHESIS_COPY,
+    MAX_LISTED,
     STOPWORDS,
+    asked_count,
     compute_facts,
     external_factors,
     fmt,
     hypothesis_overlap,
     is_yes_no,
+    items_named,
     numbers_supported,
+    parse_numbers,
     schema_vocabulary,
     split_sentences,
 )
@@ -152,7 +160,7 @@ def run_insight(cases: list[InsightCase], variant: str, llm: LLMClient, settings
 def _run_case(pipeline: Any, catalog: Catalog, case: InsightCase, variant: str, model: str) -> dict[str, Any]:
     record: dict[str, Any] = {"id": case.id, "variant": variant, "model": model, "workspace": case.workspace,
                               "shape": case.shape, "question": case.question, "columns": case.result.columns}
-    answer = Answer(question=case.question, plan=case.plan(), result=case.result)
+    answer = Answer(question=case.question, plan=case.plan(), result=case.result, sql=case.sql)
     started = time.perf_counter()
     try:
         for _ in pipeline._insight(answer, catalog.schema_context()):
@@ -302,6 +310,94 @@ def _rate(hits: int, total: int) -> float | None:
     return round(hits / total, 4) if total else None
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# T55b: leaks and wrong scales, measured on the text alone (no LLM, no database)
+
+_SHARE = re.compile(r"chiếm[^.;]*?\d[\d.,]*\s*%|tỷ trọng|tỉ trọng|% tổng|trên tổng", re.IGNORECASE)
+_SMALL_RATE = re.compile(r"(?<![\d.,])0[,.]\d+\s*(?:%|điểm phần trăm)", re.IGNORECASE)
+_PERCENT_TOKEN = re.compile(r"(\d[\d.,]*)\s*%")
+
+
+def has_placeholder(text: str) -> bool:
+    """A blank left unfilled: `{location}`, `[địa điểm]`, `<name>`."""
+    return bool(_PLACEHOLDER.search(text))
+
+
+def has_raw_expr(text: str) -> bool:
+    """Raw SQL in the text: `COUNT(number)`, `AVG(age)`, `a = b`."""
+    return bool(_RAW_SQL.search(text))
+
+
+def has_share_on_nonadditive(text: str, metric: str, metric_vi: str) -> bool:
+    """A share of a total ("chiếm 26%", "tỷ trọng") written on an average or a rate, which have no total."""
+    return bool(_NOT_ADDITIVE.search(metric) or _NOT_ADDITIVE_VI.search(metric_vi)) and bool(_SHARE.search(text))
+
+
+def has_small_rate_pct(text: str) -> bool:
+    """A number below 1 followed by % or "điểm phần trăm" ("0,14%"): a 0-1 rate read as a percent."""
+    return bool(_SMALL_RATE.search(text))
+
+
+def has_pct_on_count(text: str, cells: list[float]) -> bool:
+    """A count written as a percent ("8.728%"): a number above 100 with %, equal to a cell of the result."""
+    for token in _PERCENT_TOKEN.findall(text):
+        for value in parse_numbers(token):
+            if value > 100 and any(abs(value - cell) <= max(0.005 * abs(cell), 0.01) for cell in cells):
+                return True
+    return False
+
+
+def has_incomplete_list(conclusion: str, question: str, names: list[str]) -> bool | None:
+    """None when the question asks for no count (2..10) of items; else whether the conclusion names fewer."""
+    asked = asked_count(question)
+    if not 2 <= asked <= MAX_LISTED or not names:
+        return None
+    return items_named(conclusion, names) < min(asked, len(names))
+
+
+def quality_entry(record: dict[str, Any], question: str, columns: list[str], rows: list[list[Any]],
+                  metric_vi: str = "") -> dict[str, Any]:
+    """What `quality_metrics` reads for one stored insight: its texts and the result it was written on."""
+    parts = record.get("insight_parts") or {}
+    text = " ".join([_full_text(record), *(record.get("next_questions") or [])]).strip()
+    numeric = [i for i in range(len(columns)) if rows and all(
+        isinstance(row[i], int | float) and not isinstance(row[i], bool) for row in rows if row[i] is not None)]
+    names = list(dict.fromkeys(cell for row in rows for cell in row if isinstance(cell, str)))
+    return {"text": text, "conclusion": parts.get("ket_luan") or record.get("insight") or "", "question": question,
+            "metric": columns[numeric[0]] if numeric else "", "metric_vi": metric_vi, "names": names,
+            "cells": [float(row[i]) for row in rows for i in numeric if row[i] is not None]}
+
+
+def quality_metrics(entries: list[dict[str, Any]]) -> dict[str, Any]:
+    """The six T55b rates over `quality_entry` dicts (denominator: the entries; the list rate: the asked ones)."""
+    n = len(entries)
+    listed = [has_incomplete_list(e["conclusion"], e["question"], e["names"]) for e in entries]
+    asked = [flag for flag in listed if flag is not None]
+    return {
+        "placeholder_rate": _rate(sum(has_placeholder(e["text"]) for e in entries), n),
+        "raw_expr_rate": _rate(sum(has_raw_expr(e["text"]) for e in entries), n),
+        "share_nonadditive_rate": _rate(sum(has_share_on_nonadditive(e["text"], e["metric"], e["metric_vi"])
+                                            for e in entries), n),
+        "rate_scale_rate": _rate(sum(has_small_rate_pct(e["text"]) for e in entries), n),
+        "pct_on_count_rate": _rate(sum(has_pct_on_count(e["text"], e["cells"]) for e in entries), n),
+        "incomplete_list_rate": _rate(sum(asked), len(asked)), "n_asked_list": len(asked),
+    }
+
+
+def ext_quality(records: list[dict[str, Any]], variant: str) -> dict[str, Any]:
+    """`quality_metrics` for one variant of the stored records of an `insight-e2e` run."""
+    entries = []
+    for record in records:
+        item = (record.get("variants") or {}).get(variant)
+        if not item or item.get("error"):
+            continue
+        plan = record.get("plan") or {}
+        metrics = plan.get("metrics") or []
+        entries.append(quality_entry(item, record.get("question", ""), record.get("result_columns") or [],
+                                     record.get("result_head") or [], metrics[0] if len(metrics) == 1 else ""))
+    return quality_metrics(entries)
+
+
 def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase], variant: str,
                     model: str, previous: dict[str, Any] | None = None,
                     vocabularies: dict[str, str] | None = None) -> dict[str, Any]:
@@ -314,16 +410,18 @@ def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase]
     ok = 0
     for record in scored:
         case = cases.get(record["id"])
-        facts = compute_facts(case.result, case.plan(), case.question) if case is not None else None
+        facts = compute_facts(case.result, case.plan(), case.question, case.sql) if case is not None else None
         ok += facts is not None and numbers_supported(record.get("insight") or "", facts, record["question"])
     with_hypothesis = [record for record in scored if (record.get("insight_parts") or {}).get("gia_thuyet")]
     checked = sum(1 for record in with_hypothesis
                   if record.get("next_questions")
                   and shares_content(record["insight_parts"]["gia_thuyet"], record["next_questions"][0]))
     rate_scored = [record for record in scored
-                   if compute_facts(cases[record["id"]].result, cases[record["id"]].plan(), record["question"]).rate]
+                   if compute_facts(cases[record["id"]].result, cases[record["id"]].plan(), record["question"],
+                              cases[record["id"]].sql).rate]
     texts = [_full_text(record) for record in scored]
-    per_case = {record["id"]: compute_facts(cases[record["id"]].result, cases[record["id"]].plan(), record["question"])
+    per_case = {record["id"]: compute_facts(cases[record["id"]].result, cases[record["id"]].plan(), record["question"],
+                              cases[record["id"]].sql)
                 for record in scored}
     pp_hits = sum(has_pp_misuse(_full_text(record), pp_allowed(record, per_case[record["id"]])) for record in scored)
     label_hits = sum(
@@ -359,6 +457,9 @@ def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase]
         "card_copy_rate": _rate(sum(copies_any_card(hypothesis_of(record)) for record in scored), len(scored)),
         "external_hypothesis_rate": _rate(external_hits, len(scored)),
         "yes_no_verify_rate": _rate(sum(is_yes_no(record["next_questions"][0]) for record in asked), len(asked)),
+        **quality_metrics([quality_entry(record, record["question"], cases[record["id"]].result.columns,
+                                         cases[record["id"]].result.rows, cases[record["id"]].metric_vi)
+                           for record in scored]),
         "dropped_mean": _rate_mean([r.get("insight_dropped", 0) for r in scored]),
         "mean_input_tokens": _rate_mean([r["usage"]["input_tokens"] for r in scored]),
         "mean_output_tokens": _rate_mean([r["usage"]["output_tokens"] for r in scored]),

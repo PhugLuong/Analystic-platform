@@ -1,0 +1,11 @@
+bang,truong,y_nghia
+uber,,"Các chuyến đi Uber ở thành phố New York, mỗi dòng là một chuyến với giá cước, thời điểm đón và tọa độ đón, trả."
+uber,unnamed_0,Mã số của chuyến đi trong tệp gốc.
+uber,key,"Khóa định danh của chuyến đi, ghi theo thời điểm đón khách."
+uber,fare_amount,"Giá cước của chuyến đi, tính bằng đô la Mỹ (USD)."
+uber,pickup_datetime,Thời điểm đón khách (giờ UTC).
+uber,pickup_longitude,Kinh độ nơi đón khách.
+uber,pickup_latitude,Vĩ độ nơi đón khách.
+uber,dropoff_longitude,Kinh độ nơi trả khách.
+uber,dropoff_latitude,Vĩ độ nơi trả khách.
+uber,passenger_count,Số hành khách trên chuyến đi (do tài xế nhập).

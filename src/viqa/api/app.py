@@ -30,7 +30,7 @@ from viqa.config import Settings
 from viqa.contracts import Answer, ColumnRef, Event, FollowUp
 from viqa.executor import execute
 from viqa.explain import explain_sql
-from viqa.insight import Facts, compute_facts
+from viqa.insight import Facts, column_meanings, compute_facts
 from viqa.knowledge import BUILTIN_DIR, KnowledgeError, KnowledgeItem, KnowledgeStore, method_context
 from viqa.knowledge.fields import FieldDictionary, has_meaning
 from viqa.knowledge.vectors import connect_vectors
@@ -1463,7 +1463,8 @@ def create_app(
                 step.error = hidden(f"{type(error).__name__}: {error}", model_id)
             facts = Facts()
             if step.result is not None and step.result.rows and step.document is None and step.error is None:
-                facts = compute_facts(step.result, step.plan, question)
+                facts = compute_facts(step.result, step.plan, question, step.sql or "",
+                                       column_meanings(question_catalog.schema_context()))
             step.facts = facts.lines
             record = _answer_record(step, question, model_id)
             record["workspace_id"] = workspace_id

@@ -1,0 +1,14 @@
+bang,truong,y_nghia
+smartphone_evolution,,"Danh mục các mẫu điện thoại thông minh qua nhiều năm, mỗi dòng là một mẫu với hãng, hệ điều hành và cấu hình."
+smartphone_evolution,brand,Hãng sản xuất (thương hiệu) của mẫu điện thoại.
+smartphone_evolution,model,Tên mẫu điện thoại.
+smartphone_evolution,os,Hệ điều hành đi kèm mẫu điện thoại.
+smartphone_evolution,battery,"Dung lượng pin, tính bằng mAh."
+smartphone_evolution,processor,Bộ xử lý (chip) của mẫu điện thoại.
+smartphone_evolution,memory,"Dung lượng bộ nhớ RAM, tính bằng GB."
+smartphone_evolution,primary_storage,"Dung lượng bộ nhớ trong, tính bằng GB."
+smartphone_evolution,external_storage,Loại thẻ nhớ ngoài hỗ trợ.
+smartphone_evolution,display_size,"Kích thước màn hình, tính bằng inch."
+smartphone_evolution,display_resolution,"Độ phân giải màn hình (chiều rộng x chiều cao, tính bằng điểm ảnh)."
+smartphone_evolution,primary_camera,"Độ phân giải camera sau, tính bằng megapixel."
+smartphone_evolution,front_camera,"Độ phân giải camera trước, tính bằng megapixel."
