@@ -1,0 +1,22 @@
+# T55c: tệp nguồn của từng workspace trong bộ giữ kín (đường dẫn tính từ thư mục raw của data/ext_bench2).
+ext_uber:
+- daco_csv/kaggle__yasserh__uber-fares-dataset/uber.csv
+ext_evcharge:
+- daco_csv/kaggle__michaelbryantds__electric-vehicle-charging-dataset/station_data_dataverse.csv
+ext_creditcard:
+- daco_csv/kaggle__fhabibimoghaddam__customer-credit-card-data/Customer_Data.csv
+ext_youtube:
+- daco_csv/kaggle__surajjha101__top-youtube-channels-data/most_subscribed_youtube_channels.csv
+ext_glassdoor:
+- daco_csv/kaggle__joyshil0599__glassdoor-company-insightsscraped-data-collection/glassdoor_comany.csv
+ext_dspp1:
+- daco_csv/kaggle__gsagar12__dspp1/customer_cases.csv
+- daco_csv/kaggle__gsagar12__dspp1/customer_info.csv
+- daco_csv/kaggle__gsagar12__dspp1/customer_product.csv
+- daco_csv/kaggle__gsagar12__dspp1/product_info.csv
+ext_smartphones:
+- daco_csv/kaggle__pranav941__evolution-of-smartphones/Smartphone_Evolution.csv
+ext_restaurants:
+- daco_csv/kaggle__michau96__restaurant-business-rankings-2020/Future50.csv
+- daco_csv/kaggle__michau96__restaurant-business-rankings-2020/Independence100.csv
+- daco_csv/kaggle__michau96__restaurant-business-rankings-2020/Top250.csv

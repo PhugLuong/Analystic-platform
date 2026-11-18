@@ -1,0 +1,23 @@
+bang,truong,y_nghia
+customer_cases,,"Các yêu cầu (case) của khách hàng gửi đến công ty, mỗi dòng là một yêu cầu với kênh liên hệ và lý do."
+customer_cases,unnamed_0,Số thứ tự dòng trong tệp gốc.
+customer_cases,case_id,Mã của yêu cầu.
+customer_cases,date_time,Thời điểm khách hàng gửi yêu cầu.
+customer_cases,customer_id,Mã khách hàng gửi yêu cầu.
+customer_cases,channel,"Kênh khách hàng dùng để liên hệ (phone: điện thoại, email: thư điện tử)."
+customer_cases,reason,"Lý do liên hệ (signup: đăng ký, support: hỗ trợ)."
+customer_info,,Thông tin cá nhân của khách hàng: độ tuổi và giới tính.
+customer_info,unnamed_0,Số thứ tự dòng trong tệp gốc.
+customer_info,customer_id,Mã khách hàng.
+customer_info,age,Độ tuổi của khách hàng.
+customer_info,gender,"Giới tính của khách hàng (male: nam, female: nữ)."
+customer_product,,Gói đăng ký mà mỗi khách hàng đã chọn và thời điểm đăng ký.
+customer_product,unnamed_0,Số thứ tự dòng trong tệp gốc.
+customer_product,customer_id,Mã khách hàng.
+customer_product,product,Mã gói đăng ký của khách hàng (khớp với product_id của bảng product_info).
+customer_product,signup_date_time,Thời điểm khách hàng đăng ký.
+product_info,,Danh sách các gói đăng ký của công ty cùng giá và chu kỳ thanh toán.
+product_info,product_id,Mã gói đăng ký.
+product_info,name,"Tên gói đăng ký (annual_subscription: gói theo năm, monthly_subscription: gói theo tháng)."
+product_info,price,Giá niêm yết của gói đăng ký.
+product_info,billing_cycle,"Chu kỳ thanh toán của gói, tính bằng số tháng."

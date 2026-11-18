@@ -1,0 +1,34 @@
+bang,truong,y_nghia
+scms_delivery_history_dataset,,"Lịch sử giao hàng của chuỗi cung ứng thuốc (SCMS), mỗi dòng là một dòng hàng của một chuyến giao với giá trị, cước vận chuyển và mốc thời gian."
+scms_delivery_history_dataset,id,Mã của dòng hàng.
+scms_delivery_history_dataset,project_code,Mã dự án.
+scms_delivery_history_dataset,pq,Mã báo giá (price quote).
+scms_delivery_history_dataset,po_so,Mã đơn mua hàng hoặc đơn bán hàng.
+scms_delivery_history_dataset,asn_dn,Mã thông báo giao hàng trước (ASN) hoặc phiếu giao hàng (DN).
+scms_delivery_history_dataset,country,Quốc gia nhận hàng.
+scms_delivery_history_dataset,managed_by,Đơn vị quản lý việc giao hàng.
+scms_delivery_history_dataset,fulfill_via,Phương thức thực hiện đơn: giao thẳng từ nhà cung cấp (Direct Drop) hoặc xuất từ kho khu vực (From RDC).
+scms_delivery_history_dataset,vendor_inco_term,Điều kiện thương mại quốc tế (Incoterm) áp dụng với nhà cung cấp.
+scms_delivery_history_dataset,shipment_mode,"Phương thức vận chuyển (Air: đường hàng không, Air Charter: thuê chuyến bay, Ocean: đường biển, Truck: đường bộ)."
+scms_delivery_history_dataset,pq_first_sent_to_client_date,Ngày báo giá được gửi lần đầu cho khách hàng (lưu dưới dạng chữ).
+scms_delivery_history_dataset,po_sent_to_vendor_date,Ngày đơn mua hàng được gửi cho nhà cung cấp (lưu dưới dạng chữ).
+scms_delivery_history_dataset,scheduled_delivery_date,Ngày giao hàng dự kiến (lưu dưới dạng chữ).
+scms_delivery_history_dataset,delivered_to_client_date,Ngày hàng thực tế được giao cho khách hàng (lưu dưới dạng chữ).
+scms_delivery_history_dataset,delivery_recorded_date,Ngày ghi nhận việc giao hàng (lưu dưới dạng chữ).
+scms_delivery_history_dataset,product_group,"Nhóm sản phẩm (ARV: thuốc kháng virus HIV, ACT: thuốc điều trị sốt rét, ANTM: các thuốc chống sốt rét khác)."
+scms_delivery_history_dataset,sub_classification,Phân loại chi tiết của sản phẩm.
+scms_delivery_history_dataset,vendor,Nhà cung cấp.
+scms_delivery_history_dataset,molecule_test_type,Hoạt chất hoặc loại xét nghiệm của sản phẩm.
+scms_delivery_history_dataset,brand,Nhãn hiệu của sản phẩm.
+scms_delivery_history_dataset,dosage,Hàm lượng của sản phẩm.
+scms_delivery_history_dataset,dosage_form,"Dạng bào chế của sản phẩm (viên nén, viên nang, dung dịch...)."
+scms_delivery_history_dataset,unit_of_measure_per_pack,Số đơn vị đo trong mỗi gói.
+scms_delivery_history_dataset,line_item_quantity,Số lượng của dòng hàng.
+scms_delivery_history_dataset,line_item_value,"Giá trị của dòng hàng, tính bằng đô la Mỹ."
+scms_delivery_history_dataset,pack_price,"Giá của mỗi gói, tính bằng đô la Mỹ."
+scms_delivery_history_dataset,unit_price,"Giá của mỗi đơn vị, tính bằng đô la Mỹ."
+scms_delivery_history_dataset,manufacturing_site,Cơ sở sản xuất.
+scms_delivery_history_dataset,first_line_designation,Sản phẩm có thuộc nhóm thuốc tuyến đầu hay không.
+scms_delivery_history_dataset,weight_kilograms,"Khối lượng hàng, tính bằng kilôgam (lưu dưới dạng chữ, một số dòng ghi chú thay cho số)."
+scms_delivery_history_dataset,freight_cost_usd,"Cước vận chuyển, tính bằng đô la Mỹ (lưu dưới dạng chữ, một số dòng ghi chú thay cho số)."
+scms_delivery_history_dataset,line_item_insurance_usd,"Phí bảo hiểm của dòng hàng, tính bằng đô la Mỹ."

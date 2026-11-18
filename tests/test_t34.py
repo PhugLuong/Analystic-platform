@@ -78,9 +78,10 @@ def test_plain_integers_untouched(tmp_path):
     assert meta["columns"]["so_luong"] == 'Cột "Số lượng"'
 
 
-def test_us_thousands_untouched(tmp_path):
+def test_us_thousands_become_double(tmp_path):  # T55a: US thousands are numbers now
     con, table, meta = load(tmp_path, "a.csv", 'Mã,Tiền\nA,"1,234.50"\nB,"2,000.25"\n')
-    assert column_info(con, table)["tien"] == "VARCHAR"
+    assert column_info(con, table)["tien"] == "DOUBLE"
+    assert values(con, table, "tien") == [1234.5, 2000.25]
     assert meta["columns"]["tien"] == 'Cột "Tiền"'
 
 
@@ -219,3 +220,27 @@ def test_total_label_variants_are_dropped(tmp_path, label):
     con, table, meta = load(tmp_path, "d.csv", content)
     assert con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 1
     assert meta["description_vi"].endswith("1 dòng tổng ở cuối")
+
+
+def test_comma_with_three_digits_is_a_thousands_separator(tmp_path):  # T55f
+    con, table, _ = load(tmp_path, "a.csv", 'Kênh,Số video\nA,"17,317"\nB,523\nC,"1,204"\n')
+    assert column_info(con, table)["so_video"] == "BIGINT"
+    assert values(con, table, "so_video") == [17317, 523, 1204]
+
+
+def test_two_commas_are_always_thousands(tmp_path):  # T55f
+    con, table, _ = load(tmp_path, "a.csv", 'Kênh,Số\nA,"1,234,567"\nB,"12,5"\n'.replace('"12,5"', "9"))
+    assert values(con, table, "so") == [1234567, 9]
+
+
+def test_a_decimal_comma_stays_a_decimal(tmp_path):  # T55f
+    con, table, _ = load(tmp_path, "a.csv", 'Mã,Tỷ lệ\nA,"3,5"\nB,"12,75"\n')
+    assert column_info(con, table)["ty_le"] == "DOUBLE"
+    assert values(con, table, "ty_le") == [3.5, 12.75]
+    mixed = load(tmp_path / "m", "a.csv", 'Mã,Số\nA,"17,317"\nB,"3,5"\n')
+    assert values(mixed[0], mixed[1], "so") == [17.317, 3.5]
+
+
+def test_a_dot_in_the_column_keeps_the_vietnamese_reading(tmp_path):  # T55f
+    con, table, _ = load(tmp_path, "a.csv", 'Mã,Số\nA,"1.234"\nB,"2,500"\n')
+    assert values(con, table, "so") == [1234.0, 2.5]

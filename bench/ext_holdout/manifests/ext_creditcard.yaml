@@ -1,0 +1,36 @@
+dataset:
+  name: ext_creditcard
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_creditcard" gồm 1 bảng: customer_data'
+conventions_vi: []
+tables:
+  customer_data:
+    description_vi: Thông tin sử dụng thẻ tín dụng của khách hàng, mỗi dòng là một
+      khách hàng với số dư, giá trị mua hàng, ứng tiền mặt và thanh toán.
+    primary_key:
+    - cust_id
+    columns:
+      cust_id: Mã khách hàng.
+      balance: Số dư còn lại trong tài khoản thẻ để mua hàng.
+      balance_frequency: 'Tần suất cập nhật số dư, từ 0 đến 1 (1: cập nhật thường
+        xuyên).'
+      purchases: Tổng giá trị mua hàng bằng thẻ của khách hàng.
+      one_off_purchases: Giá trị mua hàng một lần (trả toàn bộ ngay) lớn nhất của
+        khách hàng.
+      installments_purchases: Giá trị mua hàng trả góp của khách hàng.
+      cash_advance: Số tiền mặt khách hàng đã ứng trước từ thẻ.
+      purchases_frequency: 'Tần suất mua hàng, từ 0 đến 1 (1: mua thường xuyên).'
+      one_off_purchases_frequency: Tần suất mua hàng một lần, từ 0 đến 1.
+      purchases_installments_frequency: Tần suất mua hàng trả góp, từ 0 đến 1.
+      cash_advance_frequency: Tần suất ứng tiền mặt, từ 0 đến 1.
+      cash_advance_trx: Số giao dịch ứng tiền mặt.
+      purchases_trx: Số giao dịch mua hàng.
+      credit_limit: Hạn mức tín dụng của thẻ.
+      payments: Tổng số tiền khách hàng đã thanh toán cho thẻ.
+      minimum_payments: Số tiền thanh toán tối thiểu mà khách hàng đã trả.
+      prc_full_payment: Tỷ lệ số kỳ khách hàng thanh toán đủ toàn bộ dư nợ, từ 0 đến
+        1.
+      tenure: Thời gian sử dụng thẻ của khách hàng, tính bằng tháng.
+foreign_keys: []

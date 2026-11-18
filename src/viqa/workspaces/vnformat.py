@@ -24,6 +24,8 @@ _TAIL_KEEP = 50
 VN_NOTE = " (đọc theo định dạng số Việt Nam)"
 _CURRENCY_SQL = r"(?i)\s*(đ|₫|vnđ|vnd)$"
 _VN_NUMBER_SQL = r"-?\d{1,3}(\.\d{3})*(,\d+)?|-?\d+(,\d+)?"
+_THOUSANDS_SQL = r"-?\d{1,3}(,\d{3})+|-?\d+"  # T55f: comma as a thousands separator ("1,234,567", "17,317")
+_THREE_DIGITS_SQL = r"-?\d+,\d{3}"  # one comma followed by exactly three digits
 _NUMBER_LIKE = re.compile(r"^-?[\d.,]*\d[\d.,]*$")
 _CURRENCY = re.compile(_CURRENCY_SQL)
 _DATE_LIKE = re.compile(r"^\d{1,4}[/\-.]\d{1,2}[/\-.]\d{1,4}([ T]\d{1,2}:\d{2}(:\d{2})?.*)?$")
@@ -215,17 +217,25 @@ def plan_columns(
         outer.append(f"count(*) FILTER (WHERE regexp_full_match({text}, '{_DATE_SQL}'))")
         outer.append(f"count({_strptime_sql(text)})")
         outer.append(f"count(*) FILTER (WHERE {text} LIKE '% %')")
+        outer.append(f"count(*) FILTER (WHERE length({num}) - length(replace({num}, ',', '')) >= 2)")
+        outer.append(f"count(*) FILTER (WHERE regexp_full_match({num}, '{_THREE_DIGITS_SQL}'))")
+        outer.append(f"count(*) FILTER (WHERE {num} LIKE '%.%')")
+        outer.append(f"count(*) FILTER (WHERE regexp_full_match({num}, '{_THOUSANDS_SQL}'))")
     if not eligible:
         return {}
     stats = con.execute(f"SELECT {', '.join(outer)} FROM (SELECT {', '.join(inner)} FROM {varchar_reader})").fetchone()
     fixes: dict[str, ColumnFix] = {}
     for position, (_, name, dtype) in enumerate(eligible):
-        filled, matched, marked, commas, digits, date_like, parsed, timed = stats[position * 8:position * 8 + 8]
+        (filled, matched, marked, commas, digits, date_like, parsed, timed,
+         multi, three, dots, matched_th) = stats[position * 12:position * 12 + 12]
         if not filled:
             continue
         raw = _q(name)
         stripped = f"NULLIF(trim(regexp_replace(trim({raw}), '{_CURRENCY_SQL}', '')), '')"
-        if not dtype.startswith(_NOT_NUMERIC) and matched == filled and marked > 0:
+        thousands = commas > 0 and (multi > 0 or (three == commas and dots == 0))  # T55f
+        if not dtype.startswith(_NOT_NUMERIC) and thousands and matched_th == filled and digits <= _BIGINT_MAX_DIGITS:
+            fixes[name] = ColumnFix("bigint", f"CAST(replace({stripped}, ',', '') AS BIGINT)")
+        elif not dtype.startswith(_NOT_NUMERIC) and not thousands and matched == filled and marked > 0:
             kind = "double" if commas or digits > _BIGINT_MAX_DIGITS else "bigint"
             target = "DOUBLE" if kind == "double" else "BIGINT"
             fixes[name] = ColumnFix(kind, f"CAST(replace(replace({stripped}, '.', ''), ',', '.') AS {target})")

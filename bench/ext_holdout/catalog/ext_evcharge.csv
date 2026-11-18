@@ -1,0 +1,26 @@
+bang,truong,y_nghia
+station_data_dataverse,,"Các phiên sạc xe điện tại các trạm sạc, mỗi dòng là một phiên sạc với điện năng, tiền thu, thời gian và loại cơ sở đặt trạm."
+station_data_dataverse,session_id,Mã của phiên sạc.
+station_data_dataverse,kwh_total,"Điện năng đã nạp trong phiên sạc, tính bằng kWh."
+station_data_dataverse,dollars,"Số tiền thu được của phiên sạc, tính bằng đô la Mỹ (USD); nhiều phiên sạc miễn phí nên bằng 0."
+station_data_dataverse,created,Thời điểm phiên sạc được tạo; năm trong dữ liệu gốc bị ghi rút gọn (0014 nghĩa là năm 2014).
+station_data_dataverse,ended,Thời điểm phiên sạc kết thúc; năm trong dữ liệu gốc bị ghi rút gọn như cột created.
+station_data_dataverse,start_time,Giờ bắt đầu phiên sạc trong ngày (số nguyên từ 0 đến 23).
+station_data_dataverse,end_time,Giờ kết thúc phiên sạc trong ngày (số nguyên từ 0 đến 23).
+station_data_dataverse,charge_time_hrs,"Thời gian sạc của phiên, tính bằng giờ."
+station_data_dataverse,weekday,"Thứ trong tuần của phiên sạc (viết tắt tiếng Anh: Mon, Tue, Wed, Thu, Fri, Sat, Sun)."
+station_data_dataverse,platform,"Nền tảng người dùng dùng để bắt đầu phiên sạc (android, ios hoặc web)."
+station_data_dataverse,distance,Khoảng cách từ nơi ở của người dùng đến trạm sạc (đơn vị gốc không nêu rõ).
+station_data_dataverse,user_id,Mã người dùng.
+station_data_dataverse,station_id,Mã trạm sạc.
+station_data_dataverse,location_id,Mã địa điểm đặt trạm sạc.
+station_data_dataverse,manager_vehicle,"Cờ cho biết xe là xe của người quản lý (1: đúng, 0: không)."
+station_data_dataverse,facility_type,"Loại cơ sở đặt trạm sạc, mã số từ 1 đến 4."
+station_data_dataverse,mon,"Cờ cho biết phiên sạc diễn ra vào thứ Hai (1: đúng, 0: không)."
+station_data_dataverse,tues,"Cờ cho biết phiên sạc diễn ra vào thứ Ba (1: đúng, 0: không)."
+station_data_dataverse,wed,"Cờ cho biết phiên sạc diễn ra vào thứ Tư (1: đúng, 0: không)."
+station_data_dataverse,thurs,"Cờ cho biết phiên sạc diễn ra vào thứ Năm (1: đúng, 0: không)."
+station_data_dataverse,fri,"Cờ cho biết phiên sạc diễn ra vào thứ Sáu (1: đúng, 0: không)."
+station_data_dataverse,sat,"Cờ cho biết phiên sạc diễn ra vào thứ Bảy (1: đúng, 0: không)."
+station_data_dataverse,sun,"Cờ cho biết phiên sạc diễn ra vào Chủ nhật (1: đúng, 0: không)."
+station_data_dataverse,reported_zip,Mã bưu chính do người dùng khai báo (đã mã hóa thành số).

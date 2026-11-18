@@ -73,8 +73,10 @@ class TextLLM:
             return InsightOutput(insight="Mục đầu cao hơn hẳn các mục còn lại. Mức này khá cao.",
                                  next_questions=["Câu một?", "Câu hai?", "Câu ba?"]), usage
         cards = "Thẻ mẫu của nhà phân tích" in messages[0]["content"]
+        listed = re.search(r"^- danh_sach = (.*?) — ", messages[0]["content"], re.MULTILINE)  # T55b: a count asked
         return InsightOutputV2(
-            ket_luan="Kết luận bản hai." if cards else "Kết luận bản một.",
+            ket_luan=("Kết luận bản hai." if cards else "Kết luận bản một.") + (f" Gồm {listed.group(1)}." if listed
+                                                                              else ""),
             phat_hien=["Mục đầu cao hơn hẳn mục thứ hai."], luu_y="",
             gia_thuyet="Nhiều khả năng khách hàng tập trung ở khu vực lớn.",
             next_questions=["Khách hàng tập trung ở khu vực lớn đúng không?", "Câu hai?", "Câu ba?"]), usage

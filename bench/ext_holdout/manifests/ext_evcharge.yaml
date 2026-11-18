@@ -1,0 +1,44 @@
+dataset:
+  name: ext_evcharge
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_evcharge" gồm 1 bảng: station_data_dataverse'
+conventions_vi: []
+tables:
+  station_data_dataverse:
+    description_vi: Các phiên sạc xe điện tại các trạm sạc, mỗi dòng là một phiên
+      sạc với điện năng, tiền thu, thời gian và loại cơ sở đặt trạm.
+    primary_key:
+    - session_id
+    columns:
+      session_id: Mã của phiên sạc.
+      kwh_total: Điện năng đã nạp trong phiên sạc, tính bằng kWh.
+      dollars: Số tiền thu được của phiên sạc, tính bằng đô la Mỹ (USD); nhiều phiên
+        sạc miễn phí nên bằng 0.
+      created: Thời điểm phiên sạc được tạo; năm trong dữ liệu gốc bị ghi rút gọn
+        (0014 nghĩa là năm 2014).
+      ended: Thời điểm phiên sạc kết thúc; năm trong dữ liệu gốc bị ghi rút gọn như
+        cột created.
+      start_time: Giờ bắt đầu phiên sạc trong ngày (số nguyên từ 0 đến 23).
+      end_time: Giờ kết thúc phiên sạc trong ngày (số nguyên từ 0 đến 23).
+      charge_time_hrs: Thời gian sạc của phiên, tính bằng giờ.
+      weekday: 'Thứ trong tuần của phiên sạc (viết tắt tiếng Anh: Mon, Tue, Wed, Thu,
+        Fri, Sat, Sun).'
+      platform: Nền tảng người dùng dùng để bắt đầu phiên sạc (android, ios hoặc web).
+      distance: Khoảng cách từ nơi ở của người dùng đến trạm sạc (đơn vị gốc không
+        nêu rõ).
+      user_id: Mã người dùng.
+      station_id: Mã trạm sạc.
+      location_id: Mã địa điểm đặt trạm sạc.
+      manager_vehicle: 'Cờ cho biết xe là xe của người quản lý (1: đúng, 0: không).'
+      facility_type: Loại cơ sở đặt trạm sạc, mã số từ 1 đến 4.
+      mon: 'Cờ cho biết phiên sạc diễn ra vào thứ Hai (1: đúng, 0: không).'
+      tues: 'Cờ cho biết phiên sạc diễn ra vào thứ Ba (1: đúng, 0: không).'
+      wed: 'Cờ cho biết phiên sạc diễn ra vào thứ Tư (1: đúng, 0: không).'
+      thurs: 'Cờ cho biết phiên sạc diễn ra vào thứ Năm (1: đúng, 0: không).'
+      fri: 'Cờ cho biết phiên sạc diễn ra vào thứ Sáu (1: đúng, 0: không).'
+      sat: 'Cờ cho biết phiên sạc diễn ra vào thứ Bảy (1: đúng, 0: không).'
+      sun: 'Cờ cho biết phiên sạc diễn ra vào Chủ nhật (1: đúng, 0: không).'
+      reported_zip: Mã bưu chính do người dùng khai báo (đã mã hóa thành số).
+foreign_keys: []

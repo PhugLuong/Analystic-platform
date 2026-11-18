@@ -1,0 +1,23 @@
+dataset:
+  name: ext_uber
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_uber" gồm 1 bảng: uber'
+conventions_vi: []
+tables:
+  uber:
+    description_vi: Các chuyến đi Uber ở thành phố New York, mỗi dòng là một chuyến
+      với giá cước, thời điểm đón và tọa độ đón, trả.
+    primary_key: []
+    columns:
+      unnamed_0: Mã số của chuyến đi trong tệp gốc.
+      key: Khóa định danh của chuyến đi, ghi theo thời điểm đón khách.
+      fare_amount: Giá cước của chuyến đi, tính bằng đô la Mỹ (USD).
+      pickup_datetime: Thời điểm đón khách (giờ UTC).
+      pickup_longitude: Kinh độ nơi đón khách.
+      pickup_latitude: Vĩ độ nơi đón khách.
+      dropoff_longitude: Kinh độ nơi trả khách.
+      dropoff_latitude: Vĩ độ nơi trả khách.
+      passenger_count: Số hành khách trên chuyến đi (do tài xế nhập).
+foreign_keys: []

@@ -1,0 +1,27 @@
+bang,truong,y_nghia
+future50,,Bảng xếp hạng 50 chuỗi nhà hàng mới nổi có tiềm năng tăng trưởng cao (Future 50) năm 2020.
+future50,rank,Thứ hạng của nhà hàng trong bảng.
+future50,restaurant,Tên nhà hàng hoặc chuỗi nhà hàng.
+future50,location,Thành phố và bang đặt trụ sở.
+future50,sales,"Doanh số năm 2020, tính bằng triệu đô la."
+future50,yoy_sales,"Tốc độ tăng doanh số so với năm trước, tính theo phần trăm (đơn vị %)."
+future50,units,Số cửa hàng (đơn vị kinh doanh).
+future50,yoy_units,"Tốc độ tăng số cửa hàng so với năm trước, tính theo phần trăm (đơn vị %)."
+future50,unit_volume,"Doanh số trung bình của mỗi cửa hàng, tính bằng nghìn đô la."
+future50,franchising,Có hoạt động nhượng quyền hay không.
+independence100,,Bảng xếp hạng 100 nhà hàng độc lập có doanh số cao nhất nước Mỹ năm 2020.
+independence100,rank,Thứ hạng của nhà hàng trong bảng.
+independence100,restaurant,Tên nhà hàng.
+independence100,sales,"Doanh số năm 2020, tính bằng đô la."
+independence100,average_check,"Giá trị bình quân mỗi hóa đơn (average check), tính bằng đô la."
+independence100,city,Thành phố đặt nhà hàng.
+independence100,state,Bang đặt nhà hàng.
+independence100,meals_served,Số bữa ăn đã phục vụ.
+top250,,Bảng xếp hạng 250 chuỗi nhà hàng có doanh số cao nhất nước Mỹ năm 2020.
+top250,rank,Thứ hạng của chuỗi nhà hàng trong bảng.
+top250,restaurant,Tên chuỗi nhà hàng.
+top250,sales,"Doanh số năm 2020, tính bằng triệu đô la."
+top250,yoy_sales,"Tốc độ tăng doanh số so với năm trước, tính theo phần trăm (đơn vị %)."
+top250,units,Số cửa hàng (đơn vị kinh doanh).
+top250,yoy_units,"Tốc độ tăng số cửa hàng so với năm trước, tính theo phần trăm (đơn vị %)."
+top250,segment_category,Phân khúc và nhóm ngành của chuỗi nhà hàng.

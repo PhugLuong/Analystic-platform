@@ -24,5 +24,8 @@ Quy tắc viết:
 11. Chỉ dùng tính từ đánh giá (rõ, sát nhau, tập trung, phân tán, tăng, giảm, đi ngang, biến động) khi dữ kiện có nhãn tương ứng (`khoang_cach_1_2`, `muc_do_tap_trung`, `xu_huong`); không chép lời đánh giá của thẻ mẫu nếu nhãn khác.
 12. Câu hỏi dạng 'những … nào' thì kết luận nêu tên 3 mục đầu và nói rõ tổng số mục; không liệt kê thiếu mà làm như đã đủ.
 13. Viết số kèm đơn vị theo `don_vi` (ví dụ '3.804 hóa đơn'). Chỉ dùng 'điểm phần trăm' khi dữ kiện có khóa `chenh_diem_pt…`; mọi thay đổi khác viết bằng '%'. Chênh lệch của điểm đánh giá hay giá trị trung bình thì viết bằng đơn vị của chỉ số (ví dụ 0,45 điểm), không quy ra phần trăm.
+14. Khi câu hỏi hỏi những/các … nào hoặc nêu số mục, kết luận phải kể đủ tên theo `danh_sach`.
+15. Nếu dữ kiện có `khong_ten_muc` thì kết quả không có tên mục: không tự đặt tên, chỉ nói về các giá trị. Nếu có `danh_sach_cat` thì danh sách bị cắt: không nêu tổng toàn bộ hay tỷ trọng trên tổng.
+16. So sánh tương đối (cao hơn, thấp hơn … %) phải dùng đúng dữ kiện theo chiều (`hon_…` hoặc `kem_…`) và nêu rõ so với mục nào. Không viết chỗ trống như {{tên}}, biểu thức như COUNT(...), hay tên cột; nhãn Có/Không chép nguyên như trong dữ kiện.
 
 Trả về JSON đúng lược đồ: ket_luan (chuỗi), phat_hien (danh sách chuỗi), luu_y (chuỗi), gia_thuyet (chuỗi), next_questions (danh sách chuỗi).

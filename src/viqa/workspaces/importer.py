@@ -257,6 +257,10 @@ def _import_prepared(
             vnformat.VN_NOTE if fix is not None and fix.vietnamese_number else ""
         )
     con.execute(f"CREATE TABLE {_quote(table_name)} AS SELECT {', '.join(expressions)} FROM {reader}")
+    converted = _convert_numeric_text(con, table_name) if suffix != ".json" else []
+    for item in converted:  # T55a: a percent column keeps its scale; the unit goes into the column's meaning
+        if item["unit"] == "%":
+            columns[item["column"]] += PERCENT_NOTE
     description = f'Dữ liệu tải lên từ file "{original}"'
     if sheet is not None:
         description += f' (trang "{sheet}")'
@@ -267,8 +271,51 @@ def _import_prepared(
     elif trimmed[1]:
         description += f"; bỏ {trimmed[1]} dòng tổng ở cuối"
     manifest_table = {"description_vi": description, "primary_key": [], "columns": columns}
-    workspace_table = {"name": table_name, "row_count": row_count, "source_file": original}
+    workspace_table: dict[str, Any] = {"name": table_name, "row_count": row_count, "source_file": original}
+    if converted:
+        workspace_table["converted_columns"] = converted
     return manifest_table, workspace_table
+
+
+# T55a: text columns that really hold numbers ("$1,234", "130.5%", "1 234") become DOUBLE on import.
+NUMERIC_TEXT_MIN_SHARE = 0.98
+PERCENT_NOTE = " (đơn vị %)"
+_NUMERIC_TEXT_SQL = r"[-+]?[$€£]?\s*[-+]?(\d{1,3}([, ]\d{3})+|\d+)?(\.\d+)?\s*%?"
+_ZERO_LEAD_SQL = r"[-+]?[$€£]?\s*[-+]?0\d.*"
+
+
+def _convert_numeric_text(con: duckdb.DuckDBPyConnection, table: str) -> list[dict[str, Any]]:
+    """Turns VARCHAR columns that are >= 98% numbers (with $ € £, a trailing %, thousands separators) into DOUBLE.
+    Unconvertible values become NULL. Key-like columns and codes with a leading zero ("01234") stay text."""
+    candidates = [
+        name for name, dtype in _column_types(con, table).items()
+        if dtype.upper() == "VARCHAR" and not _is_key_like(name)
+    ]
+    if not candidates:
+        return []
+    parts = []
+    for name in candidates:
+        text = f"NULLIF(trim({_quote(name)}), '')"
+        full = f"regexp_full_match({text}, '{_NUMERIC_TEXT_SQL}') AND {text} ~ '[0-9]'"
+        parts.append(
+            f"count({text}), count(*) FILTER (WHERE {full}), "
+            f"count(*) FILTER (WHERE {full} AND regexp_full_match({text}, '{_ZERO_LEAD_SQL}')), "
+            f"count(*) FILTER (WHERE {full} AND contains({text}, '%'))"
+        )
+    stats = con.execute(f"SELECT {', '.join(parts)} FROM {_quote(table)}").fetchone()
+    converted: list[dict[str, Any]] = []
+    for index, name in enumerate(candidates):
+        filled, matched, zero_led, percent = stats[index * 4:index * 4 + 4]
+        if not filled or matched < NUMERIC_TEXT_MIN_SHARE * filled or zero_led:
+            continue
+        text = f"NULLIF(trim({_quote(name)}), '')"
+        full = f"regexp_full_match({text}, '{_NUMERIC_TEXT_SQL}') AND {text} ~ '[0-9]'"
+        con.execute(
+            f"ALTER TABLE {_quote(table)} ALTER COLUMN {_quote(name)} SET DATA TYPE DOUBLE USING "
+            f"CASE WHEN {full} THEN TRY_CAST(regexp_replace({text}, '[\\s,$€£%+]', '', 'g') AS DOUBLE) END"
+        )
+        converted.append({"column": name, "unit": "%" if percent else None, "nulled": int(filled - matched)})
+    return converted
 
 
 def _sheet_rows(sheet: Any, source_name: str, limits: ImportLimits) -> list[list[Any]]:

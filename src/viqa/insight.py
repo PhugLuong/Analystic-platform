@@ -36,9 +36,9 @@ LABEL_CHARS = 60
 RELATIVE_TOLERANCE = 0.005
 ABSOLUTE_TOLERANCE = 0.01
 # Columns whose values must not be summed or shared out (averages, rates, percentages).
-_NOT_ADDITIVE = re.compile(r"trung_?binh|\btb\b|ty_?le|phan_?tram|pct|percent|ratio|rate|avg|mean|%|_tb$|^tb_",
-                           re.IGNORECASE)
-_NOT_ADDITIVE_VI = re.compile(r"trung bình|trung vị|tỷ lệ|tỉ lệ|phần trăm|%", re.IGNORECASE)
+_NOT_ADDITIVE = re.compile(r"trung_?binh|\btb\b|ty_?le|phan_?tram|pct|percent|ratio|rate|avg|mean|%|_tb$|^tb_"
+                           r"|average|median|binh_?quan|trung_?vi|(?<![a-z])per_|_per(?![a-z])", re.IGNORECASE)  # T55b
+_NOT_ADDITIVE_VI = re.compile(r"trung bình|trung vị|bình quân|trên mỗi|tỷ lệ|tỉ lệ|phần trăm|%", re.IGNORECASE)
 _RATE_STRONG = re.compile(r"ty_?le|tỷ lệ|tỉ lệ|phan_?tram|phần trăm|pct|percent|%", re.IGNORECASE)
 _RATE_WEAK = re.compile(r"ratio|rate", re.IGNORECASE)
 _MONEY = re.compile(r"doanh thu|giá trị|tiền|lợi nhuận")
@@ -73,6 +73,17 @@ class Facts:
     shape: str = "other"
     rate: bool = False  # T53e: the value column is a rate (changes read in percentage points)
     don_vi: str = ""  # T53e: counting unit taken from the display name ("hóa đơn"); empty for money, rates, averages
+    raw_numbers: list[float] = field(default_factory=list)  # T55b: values before a 0-1 rate became a percent
+    raw_values: dict[str, float] = field(default_factory=dict)  # T55b: label -> the value before the change of scale
+    columns: list[str] = field(default_factory=list)  # T55b: result columns (a raw name in the text is a leak)
+    items: set[str] = field(default_factory=set)  # T55b: item names of the result, lowercased (allowed as data)
+    danh_sach: list[str] = field(default_factory=list)  # T55b: every item name in the order given (<= MAX_LISTED)
+    asked_n: int = 0  # T55b: the number of items the question asks for (0 when it names none)
+    truncated: bool = False  # T55b: the list is cut (LIMIT or the asked count): no total, no share of a total
+    no_names: bool = False  # T55b: ranking/list result without an item-name column
+    count_like: bool = False  # T55f: the display name said rate but the values are counts
+    count_cells: list[float] = field(default_factory=list)  # T55f: whole numbers above 100 of the result (counts)
+    ask_list: bool = False  # T55b2: the question asks for the items ("những … nào", or a count): list them all
 
 
 def fmt(value: float) -> str:
@@ -146,7 +157,7 @@ def period_label(text: str) -> str:
 
 def is_pct_key(key: str) -> bool:
     """Keys whose number is a percentage and reads with one decimal."""
-    return key.startswith(("ty_", "hon_"))
+    return key.startswith(("ty_", "hon_", "kem_"))
 
 
 def _is_rate(metric: str, metric_vi: str, values: list[float]) -> bool:
@@ -169,6 +180,87 @@ def unit_name(metric_vi: str, metric: str = "") -> str:
                 stripped = stripped[len(prefix):].strip()
                 break
     return stripped if stripped != text else ""
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# T55b: scale of a rate, the name of a metric, a cut list, 0/1 codes.
+
+_RATE_NAME = re.compile(r"rate|ratio|conversion|share", re.IGNORECASE)
+_PERCENT_NAME = re.compile(r"pct|percent", re.IGNORECASE)
+_SQL_EXPR = re.compile(r"\b(?:count|sum|avg|min|max|round|cast)\s*\(", re.IGNORECASE)
+_LIMIT = re.compile(r"\blimit\s+\d+", re.IGNORECASE)
+_NUMBER_WORDS = {"một": 1, "hai": 2, "ba": 3, "bốn": 4, "năm": 5, "sáu": 6, "bảy": 7, "tám": 8, "chín": 9, "mười": 10}
+_ASKED = re.compile(
+    r"\btop\s*(\d+)\b|(?<![\w/-])(\d+|" + "|".join(_NUMBER_WORDS) + r")\s+[^?,.;\d]{2,40}?\bnào\b", re.IGNORECASE)
+_YES_CODES = {"1", "1.0", "true"}
+_NO_CODES = {"0", "0.0", "false"}
+
+
+def asked_count(question: str) -> int:
+    """How many items the question asks for ('top 5', 'mười hãng nào'); 0 when it names no number."""
+    match = _ASKED.search(question)
+    if match is None:
+        return 0
+    word = (match.group(1) or match.group(2)).lower()
+    return int(word) if word.isdigit() else _NUMBER_WORDS.get(word, 0)
+
+
+def is_sql_expression(text: str) -> bool:
+    """A display name that is really SQL: `COUNT(*)`, `AVG(age)`, `a = b`."""
+    return bool(_SQL_EXPR.search(text) or re.search(r"\w\(|\(\s*\*\s*\)|\w\s*=\s*\w", text))
+
+
+def metric_label(name: str, metric_vi: str = "") -> str:
+    """The column name for facts and the model; an expression such as `count(number)` is never shown."""
+    return name if not is_sql_expression(name) else (metric_vi if metric_vi and not is_sql_expression(metric_vi)
+                                                     else "giá trị")
+
+
+def scales_to_percent(metric: str, metric_vi: str, values: list[float]) -> bool:
+    """A rate written in 0-1 (every value in [0, 1], some strictly inside) that has to be read as a percent."""
+    if _PERCENT_NAME.search(metric) or not values or any(not 0 <= value <= 1 for value in values):
+        return False
+    if not any(0 < value < 1 for value in values):
+        return False
+    return bool(_is_rate(metric, metric_vi, values) or _RATE_NAME.search(metric))
+
+
+def _not_a_rate(metric: str, metric_vi: str, values: list[float]) -> bool:
+    """The display name says rate but the column does not, and the values are counts (> 100, or whole numbers > 1)."""
+    if _RATE_STRONG.search(metric) or _RATE_WEAK.search(metric) or not _RATE_STRONG.search(metric_vi):
+        return False
+    whole = all(float(value).is_integer() and value > 1 for value in values) and "%" not in metric_vi
+    return max(values) > 100 or whole
+
+
+def _limited(sql: str, question: str, row_count: int) -> tuple[bool, int]:
+    """(the list is cut, the number of items asked): LIMIT in the SQL, or as many rows as the question asks for."""
+    asked = asked_count(question)
+    return bool(_LIMIT.search(sql) or (asked and row_count == asked)), asked
+
+
+_ASK_LIST = re.compile(r"(?<!\w)(?:nhung|cac)\s[^?]{0,60}?(?<!\w)nao(?!\w)")  # on the folded question
+
+
+def column_meanings(schema: SchemaContext | None) -> dict[str, str]:
+    """Column name -> short Vietnamese meaning from the catalog (the first table that has the column wins)."""
+    found: dict[str, str] = {}
+    for table in schema.tables if schema is not None else []:
+        for column in table.columns:
+            if column.name not in found and (meaning := _meaning(column.description_vi)):
+                found[column.name] = meaning
+    return found
+
+
+def _decode_codes(rows: list[list[Any]], index: int, meaning: str) -> dict[Any, str]:
+    """{cell: 'Có (meaning)' / 'Không (meaning)'} when the column holds only 0/1 or true/false, else {}."""
+    cells = {row[index] for row in rows if row[index] is not None}
+    keys = {str(cell).lower() for cell in cells}
+    if not keys or not keys <= (_YES_CODES | _NO_CODES) or isinstance(next(iter(cells)), str) and not keys <= {
+            "true", "false"}:
+        return {}
+    suffix = f" ({meaning})" if meaning else ""
+    return {cell: ("Có" if str(cell).lower() in _YES_CODES else "Không") + suffix for cell in cells}
 
 
 def _direction(question: str, points: list[tuple[str, float]]) -> str:
@@ -199,53 +291,124 @@ def thin_tail(values: list[float]) -> int:
     return 0
 
 
-def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None, question: str = "") -> Facts:
+def _cells(rows: list[list[Any]], extra: list[str]) -> set[str]:
+    """Text cells of the result, lowercased, plus `extra`: names that are data, not column leaks."""
+    found = {str(cell).lower() for row in rows for cell in row if isinstance(cell, str)}
+    return found | {item.lower() for item in extra}
+
+
+NO_NAMES_LINE = "Kết quả không có tên mục, không được tự đặt tên."
+
+
+def _without_names(rows: list[list[Any]], names: list[str], index: int, plan: AnalysisPlan | None) -> Facts:
+    """T55b: a ranking/list result with numbers only: the facts say so, and the items stay unnamed."""
+    values = [float(row[index]) for row in rows if row[index] is not None]
+    metric_vi = _metric_vi(plan)
+    shape = plan.answer_shape if plan is not None else "other"
+    if not values:
+        return Facts([f"Kết quả có {fmt(len(rows))} dòng."])
+    listed = values[:MAX_LISTED]
+    lines = [f"Kết quả có {fmt(len(rows))} dòng.", NO_NAMES_LINE,
+             "Giá trị theo thứ tự: " + "; ".join(fmt(value) for value in listed) + "."]
+    named = _Named()
+    named.put("khong_ten_muc", "không có tên mục", NO_NAMES_LINE)
+    named.put("so_dong", float(len(rows)), f"Có {fmt(len(rows))} dòng.")
+    named.put("gia_tri_lon_nhat", max(values), f"Giá trị lớn nhất: {fmt(max(values))}.")
+    named.put("gia_tri_nho_nhat", min(values), f"Giá trị nhỏ nhất: {fmt(min(values))}.")
+    named.put("cac_gia_tri", "; ".join(fmt(value) for value in listed), lines[2])
+    lines += [named["gia_tri_lon_nhat"].text, named["gia_tri_nho_nhat"].text]
+    return Facts(lines, named=dict(named), metric=names[index], metric_vi=clean_metric_name(metric_vi), shape=shape,
+                 columns=names,
+                 items=_cells(rows, []), no_names=True)
+
+
+def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None, question: str = "", sql: str = "",
+                  meanings: dict[str, str] | None = None) -> Facts:
+    """`sql` (LIMIT) and `meanings` (column -> Vietnamese meaning, for 0/1 codes) are optional: without them a cut
+    list is told by the count in the question, and a 0/1 code takes the plan's dimension name."""
     rows, names = result.rows, list(result.columns)
     if not rows or not names:
         return Facts()
     kinds = [column_kind(dtype) for dtype in result.column_types]
     nums = [i for i, kind in enumerate(kinds) if kind == "num"]
+    shape = plan.answer_shape if plan is not None else "other"
     if len(rows) == 1:
         shown = [i for i in nums if rows[0][i] is not None][:MAX_SINGLE_VALUES]
-        lines = [f"{names[i]}: {fmt(float(rows[0][i]))}." for i in shown]
         metric_vi = _metric_vi(plan)
+        scaled = {i for i in shown if scales_to_percent(names[i], metric_vi, [float(rows[0][i])])}
+        raw = [float(rows[0][i]) for i in scaled]
+        row = [float(cell) * 100 if i in scaled and cell is not None else cell for i, cell in enumerate(rows[0])]
+        lines = [f"{metric_label(names[i], metric_vi)}: {fmt(round(float(row[i]), 6))}{'%' if i in scaled else ''}."
+                 for i in shown]
+        if scaled:
+            lines.append("Giá trị gốc ở thang 0–1, đã đổi sang %.")
         don_vi = unit_name(metric_vi, names[shown[0]]) if len(shown) == 1 else ""
-        named = _single_named(rows[0], names, shown, don_vi)
+        named = _single_named(row, names, shown, don_vi, scaled, metric_vi)
         if don_vi:
             named["don_vi"] = NamedFact("don_vi", don_vi, f"Đơn vị: {don_vi}.")
-        return Facts(lines, named=named, metric_vi=metric_vi, shape=plan.answer_shape if plan is not None else "other",
-                     don_vi=don_vi)
+        facts = Facts(lines, named=named, metric_vi=clean_metric_name(metric_vi), shape=shape, rate=bool(scaled),
+                      don_vi=don_vi,
+                      raw_numbers=raw, columns=names, items=_cells(rows, []))
+        facts.count_cells = _count_cells(rows, shown)
+        return facts
     labels = [i for i, kind in enumerate(kinds) if kind in {"str", "bool", "time"}]
     if not labels and len(nums) >= 2 and _numeric_category(rows, nums[0]):
         labels, nums = [nums[0]], nums[1:]  # T18a: "review_score, so_luong" reads as a category list
+    if not labels and nums and shape in {"ranking", "list"}:
+        return _without_names(rows, names, nums[0], plan)
     if not labels or not nums:
         return Facts([f"Kết quả có {fmt(len(rows))} dòng."])
     value = nums[0]
     # Two label columns (state × month): each row is one combination, so no trend is read along the first one.
     monthly = {i: all(_MONTH_START.match(_compact(row[i])) for row in rows) for i in labels}
+    decoded: dict[int, dict[Any, str]] = {}
+    for i in labels:  # T55b: a 0/1 or true/false item column reads "Có" / "Không" with the column's meaning
+        meaning = (meanings or {}).get(names[i], "") or (plan.dimensions[0].strip() if plan is not None
+                                                          and len(plan.dimensions) == 1 else "")
+        decoded[i] = _decode_codes(rows, i, meaning)
 
     def name(row: list[Any], i: int) -> str:
+        if decoded[i]:
+            return decoded[i][row[i]]
         text = _compact(row[i])
         return text[:7] if monthly[i] else text
 
     points = [(", ".join(name(row, i) for i in labels), float(row[value])) for row in rows if row[value] is not None]
     if not points:
         return Facts([f"Kết quả có {fmt(len(rows))} dòng."])
-    shape = plan.answer_shape if plan is not None else "other"
     trend = len(labels) == 1 and (kinds[labels[0]] == "time" or shape == "trend" or all(
         isinstance(item, str) and _DATE.match(item) for item, _ in points))
     metric = names[value]
+    shown_metric = metric_label(metric, _metric_vi(plan))
     metric_vi = _metric_vi(plan)
-    rate = _is_rate(metric, metric_vi, [point for _, point in points])
+    raw_points = [point for _, point in points]
+    scaled = scales_to_percent(metric, metric_vi, raw_points)
+    rate = scaled or _is_rate(metric, metric_vi, raw_points)
+    count_like = not scaled and rate and _not_a_rate(metric, metric_vi, raw_points)
+    if count_like:
+        rate = False
+    raw_by_label: dict[str, float] = {}
+    if scaled:  # T55b: 0.19 -> 19 (%), the raw value stays allowed in the text
+        raw_by_label = {_label(item): point for item, point in points}
+        points = [(item, round(point * 100, 6)) for item, point in points]
+    truncated, asked = _limited(sql, question, len(rows))
+    if trend:
+        truncated = False
     don_vi = unit_name(metric_vi, metric)
     suffix = "%" if rate else (f" {don_vi}" if don_vi else "")
     lines = [f"Kết quả có {fmt(len(rows))} dòng."]
+    if scaled:
+        lines.append("Giá trị gốc ở thang 0–1, đã đổi sang %.")
+    if truncated:
+        lines.append(f"Danh sách chỉ có {fmt(len(rows))} mục đã giới hạn, không có tổng toàn bộ.")
     values = {_label(item): point for item, point in points}
     if len(points) <= MAX_LISTED:
-        lines.append("Giá trị từng mục: " + "; ".join(f"{_label(item)} = {fmt(point)}" for item, point in points) + ".")
+        lines.append("Giá trị từng mục: " + "; ".join(
+            f"{_label(item)} = {fmt(point)}{'%' if scaled else ''}" for item, point in points) + ".")
     total = sum(point for _, point in points)
-    additive = (not _NOT_ADDITIVE.search(metric) and not _NOT_ADDITIVE_VI.search(metric_vi) and not rate
-                and all(point >= 0 for _, point in points) and total > 0)
+    additive = (not _NOT_ADDITIVE.search(metric) and (count_like or not _NOT_ADDITIVE_VI.search(metric_vi))
+                and not rate and all(point >= 0 for _, point in points) and total > 0)
+    tally = additive and not truncated  # a total and shares of it need the whole list
     thin = thin_tail([point for _, point in points]) if trend and additive else 0
     kept = points[: len(points) - thin] if thin else points  # T53e: trend keys read the full periods only
     top = max(kept, key=lambda point: point[1])
@@ -255,18 +418,19 @@ def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None, question: 
         change = last - first
         word = "tăng" if change >= 0 else "giảm"
         if rate:
-            lines.append(f"{metric} từ {fmt(first)}% ({_label(first_label)}) đến {fmt(last)}% ({_label(last_label)}), "
-                         f"{word} {fmt(abs(change))} điểm phần trăm.")
+            lines.append(f"{shown_metric} từ {fmt(first)}% ({_label(first_label)}) đến {fmt(last)}% "
+                         f"({_label(last_label)}), {word} {fmt(abs(change))} điểm phần trăm.")
         else:
-            text = (f"{metric} từ {fmt(first)} ({_label(first_label)}) đến {fmt(last)} ({_label(last_label)}), "
+            text = (f"{shown_metric} từ {fmt(first)} ({_label(first_label)}) đến {fmt(last)} ({_label(last_label)}), "
                     f"{word} {fmt(abs(change))}")
             lines.append(text + (f" ({pct(abs(change) / abs(first) * 100)}%)." if first else "."))
         lines.append(f"Cao nhất ở {_label(top[0])} với {fmt(top[1])}; thấp nhất ở {_label(low[0])} với {fmt(low[1])}.")
     else:
-        lines.append(f"Cao nhất: {_label(top[0])} với {metric} = {fmt(top[1])}.")
-        lines.append(f"Thấp nhất: {_label(low[0])} với {metric} = {fmt(low[1])}.")
-    if additive:
-        lines.append(f"Tổng {metric}: {fmt(total)}.")
+        mark = "%" if scaled else ""
+        lines.append(f"Cao nhất: {_label(top[0])} với {shown_metric} = {fmt(top[1])}{mark}.")
+        lines.append(f"Thấp nhất: {_label(low[0])} với {shown_metric} = {fmt(low[1])}{mark}.")
+    if tally:
+        lines.append(f"Tổng {shown_metric}: {fmt(total)}.")
         if not trend:  # a month's share of the period total answers nothing a trend question asks
             lines.append(f"{_label(top[0])} chiếm {pct(top[1] / total * 100)}% tổng.")
             if len(points) > 3:
@@ -279,7 +443,8 @@ def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None, question: 
         named, extra = _trend_named(points, thin, rate, suffix), _TREND_LINES
     else:
         direction = _direction(question, points)
-        named, extra = _grouped_named(points, additive, total, direction, rate, suffix), _GROUPED_LINES
+        named = _grouped_named(points, additive, total, direction, rate, suffix, tally)
+        extra = _GROUPED_LINES
         if direction == "thap_nhat" and "chieu" in named:
             lines.insert(1, named["chieu"].text)
     for key in extra:
@@ -288,20 +453,67 @@ def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None, question: 
             lines.append(fact.text)
     if don_vi:
         named["don_vi"] = NamedFact("don_vi", don_vi, f"Đơn vị: {don_vi}.")
-    return Facts(lines[:MAX_FACTS], values, named, metric, metric_vi, shape, rate, don_vi)
+    if truncated:
+        named["danh_sach_cat"] = NamedFact("danh_sach_cat", float(len(rows)), lines[2 if scaled else 1])
+    listed = [_label(item) for item, _ in points] if not trend and len(points) <= MAX_LISTED else []
+    need_list = bool(listed) and (shape in {"ranking", "list"} or asked > 0)
+    if need_list:
+        text = f"Danh sách đủ {fmt(len(listed))} mục theo thứ tự: {', '.join(listed)}."
+        named["danh_sach"] = NamedFact("danh_sach", ", ".join(listed), text)
+    facts = Facts(lines[:MAX_FACTS], values, named, metric, clean_metric_name(metric_vi), shape, rate, don_vi,
+                  list(raw_by_label.values()),
+                  raw_by_label, names, _cells(rows, [label for label, _ in points]),
+                  listed if need_list else [], asked, truncated)
+    facts.count_like = count_like
+    facts.count_cells = _count_cells(rows, nums)
+    if count_like:
+        facts.metric_vi = count_name(clean_metric_name(metric_vi))
+    facts.ask_list = need_list and bool(asked or _ASK_LIST.search(fold(question)))
+    return facts
 
 
-_GROUPED_LINES = ("lan_1_2", "hon_1_2_pt", "lan_1_tb", "so_muc_80", "ty_trong_duoi_1", "chenh_lech", "tb_muc",
-                  "trung_vi", "muc_do_tap_trung", "khoang_cach_1_2")
+_GROUPED_LINES = ("lan_1_2", "hon_1_2_pt", "kem_2_1_pt", "lan_1_tb", "so_muc_80", "ty_trong_duoi_1", "chenh_lech",
+                  "tb_muc", "trung_vi", "muc_do_tap_trung", "khoang_cach_1_2")
 _TREND_LINES = ("ty_le_ky_truoc", "chenh_diem_pt_ky_truoc", "ty_le_cung_ky", "chenh_diem_pt_cung_ky",
                 "ky_cuoi_bat_thuong", "so_ky_tang", "tb_ky", "ky_tang_manh", "ky_giam_manh", "xu_huong")
-_COMPARISON_LINES = ("ty_le_thay_doi", "chenh_diem_pt", "chenh_lech", "lan_lon_nho", "hon_lon_nho_pt")
+_COMPARISON_LINES = ("ty_le_thay_doi", "chenh_diem_pt", "chenh_lech", "lan_lon_nho", "hon_lon_nho_pt", "kem_nho_lon_pt")
 _SHARE_COLUMN = re.compile(r"^(so|tong)_", re.IGNORECASE)
 _YEAR_MONTH = re.compile(r"^(\d{4})-(\d{2})$")
 
 
+_FORMULA_PAREN = re.compile(r"\([^()]*(?:%|[=*/+]|\b(?:sum|count|avg|round|cast|min|max)\b)[^()]*\)", re.IGNORECASE)
+_RATE_WORDS = re.compile(r"tỷ lệ phần trăm|tỉ lệ phần trăm|tỷ lệ|tỉ lệ|phần trăm|%", re.IGNORECASE)
+
+
+def clean_metric_name(text: str) -> str:
+    """T55f: a display name as words only: no formula after `=`, no bracket holding `%` or a formula, no stray blanks.
+    Empty when nothing readable is left or what is left is still SQL."""
+    cleaned = text.split("=", 1)[0]
+    if is_sql_expression(cleaned):
+        return ""
+    cleaned = _FORMULA_PAREN.sub(" ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,;:-")
+    return "" if is_sql_expression(cleaned) else cleaned
+
+
+def count_name(text: str) -> str:
+    """T55f: the display name of a count that the planner called a rate: the rate words are dropped."""
+    stripped = re.sub(r"\s+", " ", _RATE_WORDS.sub(" ", text)).strip(" ,;:-()")
+    return stripped or "số lượng"
+
+
 def _metric_vi(plan: AnalysisPlan | None) -> str:
-    return plan.metrics[0].strip() if plan is not None and len(plan.metrics) == 1 else ""
+    """The display name of the only metric; a SQL expression is never a display name (T55b), a formula is cut (T55f)."""
+    name = plan.metrics[0].strip() if plan is not None and len(plan.metrics) == 1 else ""
+    name = name.split("=", 1)[0].strip()  # rate words stay for rate detection
+    return "" if is_sql_expression(name) else name
+
+
+def _count_cells(rows: list[list[Any]], indexes: list[int]) -> list[float]:
+    """Whole numbers above 100 in the numeric columns: values that must never be written with a `%`."""
+    return sorted({float(row[i]) for row in rows for i in indexes
+                   if isinstance(row[i], int | float) and not isinstance(row[i], bool)
+                   and float(row[i]).is_integer() and abs(float(row[i])) > 100})
 
 
 class _Named(dict):
@@ -310,11 +522,14 @@ class _Named(dict):
         self[key] = NamedFact(key, round(value, digits) if isinstance(value, float) else value, text)
 
 
-def _single_named(row: list[Any], names: list[str], shown: list[int], don_vi: str = "") -> dict[str, NamedFact]:
+def _single_named(row: list[Any], names: list[str], shown: list[int], don_vi: str = "", percent: set[int] | None = None,
+                  metric_vi: str = "") -> dict[str, NamedFact]:
     named = _Named()
     for i in shown:
-        unit = "%" if _RATE_STRONG.search(names[i]) else (f" {don_vi}" if don_vi and len(shown) == 1 else "")
-        named.put(f"gia_tri_{names[i]}", float(row[i]), f"{names[i]}: {fmt(float(row[i]))}{unit}.")
+        unit = ("%" if _RATE_STRONG.search(names[i]) or i in (percent or set())
+                else (f" {don_vi}" if don_vi and len(shown) == 1 else ""))
+        key = names[i] if not is_sql_expression(names[i]) else ("giá trị" if len(shown) == 1 else f"giá trị {i + 1}")
+        named.put(f"gia_tri_{key}", float(row[i]), f"{metric_label(names[i], metric_vi)}: {fmt(float(row[i]))}{unit}.")
     if len(shown) == 2:
         first, second = float(row[shown[0]]), float(row[shown[1]])
         if (_SHARE_COLUMN.match(names[shown[0]]) and _SHARE_COLUMN.match(names[shown[1]])
@@ -325,8 +540,9 @@ def _single_named(row: list[Any], names: list[str], shown: list[int], don_vi: st
 
 
 def _multiple(named: _Named, key: str, big_label: str, big: float, small_label: str, small: float, more_key: str,
-              show: Any) -> None:
-    """`big` over `small` (both > 0): 'gấp r lần' from 1,2 up, else the percent by which it is higher."""
+              show: Any, less_key: str = "") -> None:
+    """`big` over `small` (both > 0): 'gấp r lần' from 1,2 up, else the percent by which it is higher.
+    T55b: a relative gap has two bases, so both are given and each says which one it is measured against."""
     if small <= 0 or big < small:
         return
     ratio = big / small
@@ -334,7 +550,12 @@ def _multiple(named: _Named, key: str, big_label: str, big: float, small_label: 
         named.put(key, ratio, f"{big_label} gấp {fmt(round(ratio, 2))} lần {small_label} ({show(small)}).")
     elif big > small:
         more = (big - small) / small * 100
-        named.put(more_key, more, f"{big_label} cao hơn {small_label} {pct(more)}% ({show(small)}).")
+        named.put(more_key, more,
+                  f"{big_label} cao hơn {small_label} {pct(more)}% (so với {small_label}, {show(small)}).")
+        if less_key:
+            less = (big - small) / big * 100
+            named.put(less_key, less,
+                      f"{small_label} thấp hơn {big_label} {pct(less)}% (so với {big_label}, {show(big)}).")
 
 
 def _comparison_named(points: list[tuple[str, float]], additive: bool = False, rate: bool = False,
@@ -370,7 +591,7 @@ def _comparison_named(points: list[tuple[str, float]], additive: bool = False, r
         small_label, small = min(((period_label(_label(label)), value) for label, value in points), key=lambda p: p[1])
         named.put("muc_lon", big_label, f"Mục lớn nhất: {big_label}.")
         named.put("muc_nho", small_label, f"Mục nhỏ nhất: {small_label}.")
-        _multiple(named, "lan_lon_nho", big_label, big, small_label, small, "hon_lon_nho_pt", show)
+        _multiple(named, "lan_lon_nho", big_label, big, small_label, small, "hon_lon_nho_pt", show, "kem_nho_lon_pt")
     return dict(named)
 
 
@@ -393,7 +614,9 @@ def _gap_label(big: float, small: float) -> str | None:
 
 
 def _grouped_named(points: list[tuple[str, float]], additive: bool, total: float, direction: str = "cao_nhat",
-                   rate: bool = False, suffix: str = "") -> dict[str, NamedFact]:
+                   rate: bool = False, suffix: str = "", tally: bool | None = None) -> dict[str, NamedFact]:
+    """`tally`: the list is whole, so a total and shares of it are meaningful (T55b; defaults to `additive`)."""
+    tally = additive if tally is None else tally
     named = _Named()
     lowest_first = direction == "thap_nhat"
     ranked = sorted(points, key=lambda point: point[1], reverse=not lowest_first)  # item 1 = the one asked about
@@ -408,7 +631,7 @@ def _grouped_named(points: list[tuple[str, float]], additive: bool, total: float
         first_name = _label(ranked[0][0])
         named.put("chieu", direction, f"Câu hỏi hỏi các mục {word} nhất; {first_name} là mục {word} nhất.")
     named.put("so_muc", float(count), f"Có {fmt(count)} mục.")
-    if additive:
+    if tally:
         named.put("tong", total, f"Tổng cộng {fmt(total)}.")
     for index in range(min(count, 2)):
         label, value = _label(ranked[index][0]), ranked[index][1]
@@ -425,7 +648,7 @@ def _grouped_named(points: list[tuple[str, float]], additive: bool, total: float
         extreme = "cao" if lowest_first else "thấp"
         named.put("muc_cuoi", low_label, f"Mục {extreme} nhất: {low_label}.")
         named.put("gia_tri_cuoi", low, f"{low_label}: {show(low)}.")
-        if additive:
+        if tally:
             named.put("ty_trong_1", top / total * 100, f"{top_label} chiếm {pct(top / total * 100)}% tổng.")
             named.put("ty_trong_2", second / total * 100, f"{second_label} chiếm {pct(second / total * 100)}% tổng.")
             named.put("ty_trong_con_lai", 100 - top / total * 100,
@@ -434,12 +657,14 @@ def _grouped_named(points: list[tuple[str, float]], additive: bool, total: float
             if count > 3:
                 head = sum(value for _, value in ranked[:3])
                 named.put("ty_trong_top3", head / total * 100, f"3 mục đầu chiếm {pct(head / total * 100)}% tổng.")
+        if additive:
             big_first = ranked[1] if lowest_first else ranked[0]
             small_first = ranked[0] if lowest_first else ranked[1]
             _multiple(named, "lan_1_2", _label(big_first[0]), big_first[1], _label(small_first[0]), small_first[1],
-                      "hon_1_2_pt", show)
+                      "hon_1_2_pt", show, "kem_2_1_pt")
             mean_all = total / count
-            if not lowest_first and count >= MIN_ITEMS_FOR_MEAN and mean_all > 0 and top / mean_all >= MIN_MULTIPLE:
+            if (tally and not lowest_first and count >= MIN_ITEMS_FOR_MEAN and mean_all > 0
+                    and top / mean_all >= MIN_MULTIPLE):
                 named.put("lan_1_tb", top / mean_all,
                           f"{top_label} gấp {fmt(round(top / mean_all, 2))} lần mức trung bình các mục.")
             big_end, small_end = (ranked[-1], ranked[0]) if lowest_first else (ranked[0], ranked[-1])
@@ -463,7 +688,7 @@ def _grouped_named(points: list[tuple[str, float]], additive: bool, total: float
         if label is not None:
             named.put("khoang_cach_1_2", label, f"Khoảng cách giữa {top_label} và {second_label}: {label}.")
     needed = count
-    if additive and count >= 4:
+    if tally and count >= 4:
         running = 0.0
         for index, (_, value) in enumerate(descending, start=1):
             running += value
@@ -472,9 +697,9 @@ def _grouped_named(points: list[tuple[str, float]], additive: bool, total: float
                 break
         level = _concentration(descending[0][1] / total * 100, needed, count)
         named.put("muc_do_tap_trung", level, f"Mức độ tập trung của {fmt(count)} mục: {level}.")
-    if additive and count >= 5:
+    if tally and count >= 5:
         named.put("so_muc_80", float(needed), f"{fmt(needed)} trong {fmt(count)} mục đã chiếm 80% tổng.")
-    if additive and count >= 8:
+    if tally and count >= 8:
         small = [value for _, value in ranked if value / total < 0.01]
         if small:
             share = sum(small) / total * 100
@@ -599,7 +824,8 @@ def _close(number: float, other: float) -> bool:
 
 
 def _allowed_numbers(facts: Facts, question: str) -> list[float]:
-    allowed = parse_numbers(" ".join(facts.lines)) + parse_numbers(question)
+    allowed = parse_numbers(" ".join(facts.lines)) + parse_numbers(question) + facts.raw_numbers
+    allowed += list(facts.raw_values.values())  # T55b: a 0-1 rate may still be written as it was in the data
     for fact in facts.named.values():
         if isinstance(fact.value, int | float):
             allowed += [float(fact.value), abs(float(fact.value))]
@@ -627,7 +853,8 @@ def numbers_supported(text: str, facts: Facts, question: str) -> bool:
             continue
         for match in re.finditer(re.escape(label) + r"\s*[(:=–-]\s*(" + _NUMBER.pattern + ")", text):
             written = parse_numbers(match.group(1))
-            if written and not _close(written[0], value):
+            raw = facts.raw_values.get(label)
+            if written and not _close(written[0], value) and not (raw is not None and _close(written[0], raw)):
                 return False
     return True
 
@@ -708,8 +935,10 @@ def split_sentences(text: str) -> list[str]:
 
 def display_names(columns: list[str], plan: AnalysisPlan | None) -> str:
     """Display names of the result columns: the plan's metrics and dimensions, else the column names with spaces."""
-    planned = [name.strip() for name in (plan.metrics + plan.dimensions if plan is not None else []) if name.strip()]
-    return ", ".join(planned or [name.replace("_", " ") for name in columns])
+    planned = [clean_metric_name(name.strip()) for name in (plan.metrics + plan.dimensions if plan is not None else [])]
+    planned = [name for name in planned if name]
+    return ", ".join(planned or [name.replace("_", " ") if not is_sql_expression(name) else "giá trị"
+                                 for name in columns])
 
 
 def keyed_facts(facts: Facts, names: str) -> str:
@@ -732,31 +961,201 @@ def compose_text(parts: dict[str, Any]) -> str:
     return text
 
 
-def _keep_supported(text: str, facts: Facts, question: str) -> tuple[str, int]:
-    """`text` without the sentences that carry a number the facts do not have, and how many were removed."""
+# T55b: output rules that need no model: no blanks, no raw SQL or column names, no wrong basis, no false total.
+
+_PLACEHOLDER = re.compile(r"\{[^{}]*\}|\[[^\[\]]*[^\W\d_][^\[\]]*\]|<[^\W\d_][^<>]{0,40}>")
+_RAW_SQL = re.compile(r"\b(?:count|sum|avg|min|max|round|cast)\s*\(|\b[A-Za-z_]\w*\s*=\s*[A-Za-z_]\w*\b", re.IGNORECASE)
+_NAME_TOKEN = re.compile(r"(?<![^\W_])[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*(?![^\W_])")
+_LESS = r"(?:thấp hơn|kém hơn|kém|ít hơn)"
+_MORE = r"(?:cao hơn|nhiều hơn|lớn hơn)"
+_SKIP = r"(?:[^.;]|(?<=\d)\.(?=\d))"  # anything but a sentence end (a dot inside a number is no end)
+_GAP_TOLERANCE = 0.11  # a percent written with one decimal
+_TOTAL_WORDS = re.compile(r"tổng|toàn bộ|tất cả", re.IGNORECASE)
+_SHARE_WORDS = re.compile(r"chiếm|tỷ trọng|tỉ trọng|\d\s*%", re.IGNORECASE)
+
+
+@dataclass
+class LeakContext:
+    """Names a sentence must not show raw: the columns of the result and the schema; `allowed` are data values."""
+    columns: frozenset[str] = frozenset()
+    allowed: frozenset[str] = frozenset()
+
+
+def leak_context(facts: Facts, schema: SchemaContext | None, question: str = "") -> LeakContext:
+    columns = set(facts.columns)
+    if schema is not None:
+        columns |= {column.name for table in schema.tables for column in table.columns}
+    words = {token.lower() for token in _NAME_TOKEN.findall(question)}
+    return LeakContext(frozenset(name.lower() for name in columns if name), frozenset(facts.items | words))
+
+
+def leak_reason(text: str, context: LeakContext) -> str:
+    """Why `text` shows something raw ('chỗ trống', 'biểu thức SQL', 'tên cột thô'), or '' when it is clean."""
+    if _PLACEHOLDER.search(text):
+        return "chỗ trống chưa điền"
+    if _RAW_SQL.search(text):
+        return "biểu thức SQL thô"
+    for token in _NAME_TOKEN.findall(text):
+        low = token.lower()
+        if low in context.columns and low not in context.allowed and ("_" in low or len(low) >= 3):
+            return f"tên cột thô {token}"
+    plain = text.lower()
+    for name in context.columns:  # an English label such as "Total freight cost:" is the column name spelt out
+        phrase = name.replace("_", " ")
+        if "_" in name and phrase in plain and name not in context.allowed and phrase not in context.allowed:
+            return f"nhãn tiếng Anh {phrase}"
+    return ""
+
+
+def wrong_basis(text: str, facts: Facts) -> bool:
+    """'Y thấp hơn X 14,9%' or 'X cao hơn Y 5%' whose percent is not the one measured against the right item."""
+    for first, one in facts.values.items():
+        for second, two in facts.values.items():
+            if first == second or len(first) < 2 or len(second) < 2 or two == 0:
+                continue
+            for word, pattern in (("less", _LESS), ("more", _MORE)):
+                match = re.search(re.escape(first) + _SKIP + r"{0,40}?" + pattern + r"\s+(?:so với\s+)?"
+                                  + re.escape(second) + _SKIP.replace("[^.;]", "[^%.;]") + r"{0,40}?("
+                                  + _NUMBER.pattern + r")\s*%", text)
+                if match is None:
+                    continue
+                written = parse_numbers(match.group(1))
+                if not written:
+                    continue
+                expected = (two - one) / two * 100 if word == "less" else (one - two) / two * 100
+                if abs(written[0] - expected) > _GAP_TOLERANCE:
+                    return True
+    return False
+
+
+def false_total(text: str, facts: Facts) -> bool:
+    """A share of a "total" taken on a list that was cut, without saying it is the listed items only."""
+    return (facts.truncated and bool(_SHARE_WORDS.search(text)) and bool(_TOTAL_WORDS.search(text))
+            and "được liệt kê" not in text)
+
+
+_PERCENT_WORD = re.compile(r"(" + _NUMBER.pattern + r")\s*(?:%|phần trăm)", re.IGNORECASE)
+_SHARE_TOLERANCE = 0.06  # a share written with one decimal
+
+
+def count_as_percent(text: str, facts: Facts) -> bool:
+    """T55f: a count written as a percent ("phone chiếm 8.728%"): a number above 100 with `%`/"phần trăm" that is a
+    whole-number value of the result."""
+    for token in _PERCENT_WORD.findall(text):
+        for number in parse_numbers(token):
+            if number > 100 and any(_close(number, cell) for cell in facts.count_cells):
+                return True
+    return False
+
+
+def _item_numbers(facts: Facts) -> dict[str, list[float]]:
+    """Per item the numbers that may be written next to its name: its value and, when a total exists, its share."""
+    total = facts.named["tong"].value if "tong" in facts.named and not isinstance(facts.named["tong"].value, str) else 0
+    found: dict[str, list[float]] = {}
+    for label, value in facts.values.items():
+        numbers = [value, facts.raw_values.get(label, value)]
+        if total:
+            numbers.append(value / total * 100)
+        found[label] = numbers
+    return found
+
+
+def _matches(number: float, candidates: list[float]) -> bool:
+    return any(_close(number, other) or abs(number - other) <= _SHARE_TOLERANCE for other in candidates)
+
+
+def number_of_another_item(text: str, facts: Facts) -> bool:
+    """T55f: the sentence names exactly one item and carries the value (or share) of a different item, and not its
+    own: "Rural chiếm 45,0%" where 45,0% belongs to Surburban. A sentence with two or more items is not checked."""
+    items = _item_numbers(facts)
+    named = [label for label in items if len(label) >= 2
+             and re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", text, re.IGNORECASE)]
+    if len(named) != 1:
+        return False
+    own = named[0]
+    rest = re.sub(r"(?<!\w)" + re.escape(own) + r"(?!\w)", " ", text, flags=re.IGNORECASE)
+    others = [number for label, numbers in items.items() if label != own for number in numbers]
+    return any(not _matches(number, items[own]) and _matches(number, others) for number in parse_numbers(rest))
+
+
+def sentence_problem(text: str, facts: Facts, question: str, context: LeakContext | None) -> str:
+    """'' when the sentence passes every output rule, else the reason (used by the filter and by the retry)."""
+    if not numbers_supported(text, facts, question):
+        return "số không có trong dữ kiện"
+    if context is not None and (reason := leak_reason(text, context)):
+        return reason
+    if wrong_basis(text, facts):
+        return "so sánh sai cơ sở"
+    if false_total(text, facts):
+        return "tỷ trọng trên danh sách bị cắt"
+    if count_as_percent(text, facts):
+        return "số đếm viết như phần trăm"
+    if number_of_another_item(text, facts):
+        return "số của mục khác"
+    return ""
+
+
+def _keep_supported(text: str, facts: Facts, question: str, context: LeakContext | None = None) -> tuple[str, int]:
+    """`text` without the sentences that carry a number the facts do not have (or break an output rule), and how
+    many were removed."""
     kept, dropped = [], 0
     for sentence in split_sentences(text):
-        if numbers_supported(sentence, facts, question):
+        if not sentence_problem(sentence, facts, question, context):
             kept.append(sentence)
         else:
             dropped += 1
     return " ".join(kept), dropped
 
 
-def _check_parts(output: InsightOutputV2, facts: Facts, question: str) -> tuple[dict[str, Any], int]:
-    """Filter each part: unsupported sentences of findings and caveat go, a hypothesis with any digit goes.
-    The conclusion is returned as written; the caller decides whether it needs a second try."""
+def items_named(text: str, names: list[str]) -> int:
+    """How many of `names` the text writes (case-insensitive)."""
+    plain = text.lower()
+    return sum(1 for name in names if name.lower() in plain)
+
+
+def conclusion_problem(text: str, facts: Facts, question: str, context: LeakContext | None) -> str:
+    """The retry message for a conclusion that is empty, unsupported, raw, wrongly based, or lists too few items."""
+    if not text:
+        return "Kết luận đang trống. Viết lại toàn bộ JSON."
+    if not numbers_supported(text, facts, question):
+        bad = unsupported_numbers(text, facts, question) or ["(một số gắn sai mục)"]
+        return (f"Kết luận có số {', '.join(dict.fromkeys(bad))} không có trong dữ kiện. "
+                "Viết lại toàn bộ JSON, chỉ dùng số trong dữ kiện.")
+    if context is not None and (reason := leak_reason(text, context)):
+        return (f"Kết luận có {reason}. Viết lại toàn bộ JSON, dùng tên hiển thị và tên mục thật trong dữ kiện, "
+                "không có chỗ trống hay biểu thức.")
+    if wrong_basis(text, facts):
+        return ("Kết luận so sánh sai cơ sở: chỉ dùng cặp dữ kiện đúng chiều (hon_… hoặc kem_…). "
+                "Viết lại toàn bộ JSON.")
+    if false_total(text, facts):
+        return "Danh sách bị cắt nên không có tổng toàn bộ. Viết lại toàn bộ JSON, không nêu tỷ trọng trên tổng."
+    if count_as_percent(text, facts):
+        return "Kết luận viết một số đếm như phần trăm. Viết lại toàn bộ JSON, số đếm không kèm %."
+    if number_of_another_item(text, facts):
+        return "Kết luận gắn số của mục này cho mục khác. Viết lại toàn bộ JSON, mỗi số đi với đúng mục của nó."
+    expected = min(facts.asked_n, len(facts.danh_sach)) if 0 < facts.asked_n <= MAX_LISTED else 0
+    if expected and items_named(text, facts.danh_sach) < expected:
+        return (f"Câu hỏi cần {expected} mục nhưng kết luận nêu thiếu. Viết lại toàn bộ JSON, kể đủ tên theo "
+                f"danh_sach: {', '.join(facts.danh_sach)}.")
+    return ""
+
+
+def _check_parts(output: InsightOutputV2, facts: Facts, question: str,
+                 context: LeakContext | None = None) -> tuple[dict[str, Any], int]:
+    """Filter each part: unsupported sentences of findings and caveat go, a hypothesis with any digit (or a blank,
+    raw SQL, raw column name: T55b) goes. The conclusion is returned as written; the caller decides whether it
+    needs a second try."""
     dropped = 0
     findings = []
     for item in output.phat_hien:
-        text, count = _keep_supported(item, facts, question)
+        text, count = _keep_supported(item, facts, question, context)
         dropped += count
         if text:
             findings.append(text)
-    caveat, count = _keep_supported(output.luu_y, facts, question)
+    caveat, count = _keep_supported(output.luu_y, facts, question, context)
     dropped += count
     hypothesis = output.gia_thuyet.strip()
-    if _DIGIT.search(hypothesis):
+    if _DIGIT.search(hypothesis) or (context is not None and leak_reason(hypothesis, context)):
         hypothesis, dropped = "", dropped + 1
     return {"ket_luan": output.ket_luan.strip(), "phat_hien": findings, "luu_y": caveat,
             "gia_thuyet": hypothesis}, dropped
@@ -840,15 +1239,40 @@ def _settle(parts: dict[str, Any], written: str, questions: list[str], vocabular
     return parts, questions, dropped
 
 
+def _expression_meaning(facts: Facts, schema: SchemaContext) -> str:
+    """T55b: the metric column is an SQL expression (`COUNT(number)`): the Vietnamese meaning of the column inside it,
+    or 'giá trị'."""
+    match = re.search(r"\(\s*(?:distinct\s+)?(\w+)\s*\)", facts.metric, re.IGNORECASE)
+    if match is not None:
+        for table in schema.tables:
+            for column in table.columns:
+                if column.name.lower() == match.group(1).lower() and (meaning := _meaning(column.description_vi)):
+                    return meaning
+    return "giá trị"
+
+
+def _clean_questions(questions: list[str], context: LeakContext) -> list[str]:
+    """T55b: a follow-up question with a blank, raw SQL or a raw column name is dropped."""
+    return [item for item in questions if not leak_reason(item, context)]
+
+
 def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: SchemaContext, names: str = "",
                      methods: list[KnowledgeItem] | None = None, cards: list[StyleCard] | None = None) -> Insight:
-    """One call for the analyst's parts, a number check per sentence, and at most one rewrite of a bad conclusion."""
+    """One call for the analyst's parts, a check per sentence (numbers, blanks, raw names, basis of a comparison,
+    a total on a cut list), and at most one rewrite of a bad conclusion."""
     from viqa.insight_fallback import fallback_text  # late import: that module needs this one's formatters
 
     fallback_parts = fallback_text(facts, facts.shape)
     fallback = compose_text(fallback_parts) or " ".join(facts.lines[:FALLBACK_FACTS])
     guide = "\n".join(f"- {item.prompt_line()}" for item in methods or []) or "- (không có)"
     vocabulary = schema_vocabulary(schema)
+    context = leak_context(facts, schema, question)
+    if is_sql_expression(facts.metric) and names.strip() in {"", "giá trị"}:
+        names = _expression_meaning(facts, schema)
+    elif names.strip() in {"", "giá trị"} and facts.metric in (meanings := column_meanings(schema)):
+        names = meanings[facts.metric]  # T55f: no usable display name: the meaning of the column in the catalog
+    if facts.count_like:  # T55f: a count the planner called a rate must not read as one
+        names = ", ".join(count_name(part) if _RATE_WORDS.search(part) else part for part in names.split(", "))
     system = prompts.render("insight_v2", facts=keyed_facts(facts, names), tables=_tables(schema), methods=guide,
                             cards=style_cards_block(cards or []))
     messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
@@ -856,16 +1280,15 @@ def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: Schema
         output, usage = llm.complete(messages, InsightOutputV2)
     except LLMError as error:
         return Insight(fallback, "facts", [], error.usage, f"Không viết được nhận xét: {error}", fallback_parts)
-    questions = [item.strip() for item in output.next_questions if item.strip()][:MAX_NEXT_QUESTIONS]
-    parts, dropped = _check_parts(output, facts, question)
+    questions = _clean_questions(
+        [item.strip() for item in output.next_questions if item.strip()][:MAX_NEXT_QUESTIONS], context)
+    parts, dropped = _check_parts(output, facts, question, context)
     parts, questions, dropped = _settle(parts, output.gia_thuyet, questions, vocabulary, cards or [], dropped)
     source = "llm"
-    if not parts["ket_luan"] or not numbers_supported(parts["ket_luan"], facts, question):
-        bad = unsupported_numbers(parts["ket_luan"], facts, question) or ["(một số gắn sai mục)"]
-        retry = (f"Kết luận có số {', '.join(dict.fromkeys(bad))} không có trong dữ kiện. "
-                 "Viết lại toàn bộ JSON, chỉ dùng số trong dữ kiện.")
+    problem = conclusion_problem(parts["ket_luan"], facts, question, context)
+    if problem:
         messages = [*messages, {"role": "assistant", "content": output.model_dump_json()},
-                    {"role": "user", "content": retry}]
+                    {"role": "user", "content": problem}]
         try:
             second, extra = llm.complete(messages, InsightOutputV2)
         except LLMError as error:
@@ -873,10 +1296,11 @@ def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: Schema
             return Insight(fallback, "facts", questions, usage, f"Không viết lại được nhận xét: {error}",
                            fallback_parts)
         usage.add(extra)
-        questions = [item.strip() for item in second.next_questions if item.strip()][:MAX_NEXT_QUESTIONS] or questions
-        parts, dropped = _check_parts(second, facts, question)
+        questions = _clean_questions(
+            [item.strip() for item in second.next_questions if item.strip()][:MAX_NEXT_QUESTIONS], context) or questions
+        parts, dropped = _check_parts(second, facts, question, context)
         parts, questions, dropped = _settle(parts, second.gia_thuyet, questions, vocabulary, cards or [], dropped)
         source = "llm_retry"
-        if not parts["ket_luan"] or not numbers_supported(parts["ket_luan"], facts, question):
+        if conclusion_problem(parts["ket_luan"], facts, question, context):
             return Insight(fallback, "facts", questions, usage, None, fallback_parts)
     return Insight(compose_text(parts), source, questions, usage, None, parts, dropped)

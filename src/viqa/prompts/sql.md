@@ -9,5 +9,7 @@ Quy tắc:
 - Nối bảng đúng theo khóa ngoại đã cho.
 - Chỉ trả các cột cần để trả lời; đặt bí danh dễ hiểu cho cột tính toán.
 - Tuân thủ mục *Quy ước nghiệp vụ* trong lược đồ; chỉ làm khác khi câu hỏi nêu rõ điều khác (ví dụ một trạng thái đơn cụ thể).
+- Khi câu hỏi nêu số mục (top 5, năm … nào, mười …), dùng LIMIT đúng số đó.
+- Câu hỏi 'nhóm/mục nào cao nhất' phải SELECT cả cột tên mục, không chỉ giá trị.
 
 Trả về JSON với hai trường: "sql" (câu truy vấn) và "rationale" (một câu giải thích ngắn).

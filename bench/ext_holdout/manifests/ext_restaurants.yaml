@@ -1,0 +1,52 @@
+dataset:
+  name: ext_restaurants
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_restaurants" gồm 3 bảng: future50, independence100,
+    top250'
+conventions_vi: []
+tables:
+  future50:
+    description_vi: Bảng xếp hạng 50 chuỗi nhà hàng mới nổi có tiềm năng tăng trưởng
+      cao (Future 50) năm 2020.
+    primary_key: []
+    columns:
+      rank: Thứ hạng của nhà hàng trong bảng.
+      restaurant: Tên nhà hàng hoặc chuỗi nhà hàng.
+      location: Thành phố và bang đặt trụ sở.
+      sales: Doanh số năm 2020, tính bằng triệu đô la.
+      yoy_sales: Tốc độ tăng doanh số so với năm trước, tính theo phần trăm (đơn vị
+        %).
+      units: Số cửa hàng (đơn vị kinh doanh).
+      yoy_units: Tốc độ tăng số cửa hàng so với năm trước, tính theo phần trăm (đơn
+        vị %).
+      unit_volume: Doanh số trung bình của mỗi cửa hàng, tính bằng nghìn đô la.
+      franchising: Có hoạt động nhượng quyền hay không.
+  independence100:
+    description_vi: Bảng xếp hạng 100 nhà hàng độc lập có doanh số cao nhất nước Mỹ
+      năm 2020.
+    primary_key: []
+    columns:
+      rank: Thứ hạng của nhà hàng trong bảng.
+      restaurant: Tên nhà hàng.
+      sales: Doanh số năm 2020, tính bằng đô la.
+      average_check: Giá trị bình quân mỗi hóa đơn (average check), tính bằng đô la.
+      city: Thành phố đặt nhà hàng.
+      state: Bang đặt nhà hàng.
+      meals_served: Số bữa ăn đã phục vụ.
+  top250:
+    description_vi: Bảng xếp hạng 250 chuỗi nhà hàng có doanh số cao nhất nước Mỹ
+      năm 2020.
+    primary_key: []
+    columns:
+      rank: Thứ hạng của chuỗi nhà hàng trong bảng.
+      restaurant: Tên chuỗi nhà hàng.
+      sales: Doanh số năm 2020, tính bằng triệu đô la.
+      yoy_sales: Tốc độ tăng doanh số so với năm trước, tính theo phần trăm (đơn vị
+        %).
+      units: Số cửa hàng (đơn vị kinh doanh).
+      yoy_units: Tốc độ tăng số cửa hàng so với năm trước, tính theo phần trăm (đơn
+        vị %).
+      segment_category: Phân khúc và nhóm ngành của chuỗi nhà hàng.
+foreign_keys: []

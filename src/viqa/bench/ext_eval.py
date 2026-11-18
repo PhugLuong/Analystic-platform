@@ -26,7 +26,7 @@ from typing import Any
 import yaml
 
 from viqa.bench.compare import compare_results
-from viqa.bench.insight_eval import VARIANTS
+from viqa.bench.insight_eval import VARIANTS, ext_quality
 from viqa.catalog import Catalog
 from viqa.config import Settings
 from viqa.contracts import AnalysisPlan, Answer, ExecutionResult, Usage
@@ -76,18 +76,25 @@ def catalog_csv_path(workspace: str, ext_dir: str | Path) -> Path:
 # ---------------------------------------------------------------------------------------------------------------
 # A. Building the databases
 
+def load_sources(path: str | Path) -> dict[str, list[str]]:
+    """T55c: the source files of another bench (`workspace: [file, ...]`, relative to the raw folder)."""
+    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    return {str(name): [str(item) for item in files] for name, files in raw.items()}
+
+
 def build_workspace(workspace: str, raw_root: str | Path, db_dir: str | Path,
-                    ext_dir: str | Path = "bench/ext") -> dict[str, Any]:
+                    ext_dir: str | Path = "bench/ext", sources: dict[str, list[str]] | None = None) -> dict[str, Any]:
     """Imports the files of `workspace` like an upload, copies the DuckDB file to `db_dir/<workspace>.duckdb`, and
     writes `<ext_dir>/manifests/<workspace>.yaml` with the Vietnamese meanings of `<ext_dir>/catalog/<ws>.csv`."""
-    sources = []
-    for relative in WORKSPACE_FILES[workspace]:
+    files = (sources or {}).get(workspace) or WORKSPACE_FILES[workspace]
+    uploads = []
+    for relative in files:
         path = Path(raw_root) / relative
         if not path.is_file():
             raise FileNotFoundError(f"Thiếu {path}")
-        sources.append(importer.SourceFile(path, path.name))
+        uploads.append(importer.SourceFile(path, path.name))
     with tempfile.TemporaryDirectory(prefix="ext_build_") as tmp:
-        created = importer.import_workspace(sources, Path(tmp), workspace)
+        created = importer.import_workspace(uploads, Path(tmp), workspace)
         directory = Path(tmp) / created["id"]
         manifest = load_manifest(directory / "manifest.yaml")
         catalog = Catalog(directory / "data.duckdb", manifest=manifest)
@@ -107,6 +114,12 @@ def build_workspace(workspace: str, raw_root: str | Path, db_dir: str | Path,
                 for column, text in updates.get("columns", {}).items():
                     manifest["tables"][table]["columns"][column] = text
             summary.update(described=columns_done, skipped=skipped, tables_described=tables_done)
+        for table in created["tables"]:  # T55a: the catalog text replaces the importer's text, so keep the % unit
+            for item in table.get("converted_columns", []):
+                summary.setdefault("converted", []).append(f"{table['name']}.{item['column']}")
+                text = manifest["tables"][table["name"]]["columns"].get(item["column"], "")
+                if item["unit"] == "%" and importer.PERCENT_NOTE.strip() not in text:
+                    manifest["tables"][table["name"]]["columns"][item["column"]] = text + importer.PERCENT_NOTE
         manifest["dataset"]["name"] = workspace
         manifest["dataset"]["source"] = "Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai"
         target_manifest = manifest_path(workspace, ext_dir)
@@ -153,7 +166,8 @@ def load_ext_cases(path: str | Path = DEFAULT_CASES) -> list[ExtCase]:
         seen.add(item["id"])
         if item["shape"] not in SHAPES:
             raise ValueError(f"{item['id']}: shape không hợp lệ: {item['shape']}")
-        if item["workspace"] not in WORKSPACE_FILES:
+        beside = manifest_path(item["workspace"], Path(path).parent).is_file()  # T55c: another bench's own workspace
+        if item["workspace"] not in WORKSPACE_FILES and not beside:
             raise ValueError(f"{item['id']}: workspace không hợp lệ: {item['workspace']}")
         cases.append(ExtCase(**{key: str(item[key]) for key in REQUIRED}))
     return cases
@@ -213,7 +227,7 @@ def _gold_numbers(gold: ExecutionResult, case: ExtCase) -> list[float]:
     """Numbers the reader may take from the gold result: its cells and the facts `compute_facts` makes on it."""
     values = [float(cell) for row in gold.rows for cell in row
               if isinstance(cell, int | float) and not isinstance(cell, bool)]
-    facts = compute_facts(gold, case.plan(), case.question)
+    facts = compute_facts(gold, case.plan(), case.question, case.gold_sql)
     for line in facts.lines:
         values.extend(parse_numbers(line))
     values.extend(fact.value for fact in facts.named.values() if isinstance(fact.value, int | float))
@@ -413,7 +427,8 @@ def compute_e2e_metrics(records: list[dict[str, Any]], variants: list[str], mode
             "fallback_rate": _rate(sum(item["insight_source"] == "facts" for item in scored), len(scored)),
             "numbers_vs_gold_rate": _rate(hits, total), "numbers_hits": hits, "numbers_total": total,
             "mean_tokens": _mean([_tokens(item["usage"]) for item in scored]),
-            "mean_calls": _mean([item["usage"].get("calls", 0) for item in scored])}
+            "mean_calls": _mean([item["usage"].get("calls", 0) for item in scored]),
+            **ext_quality(records, variant)}
     return metrics
 
 
@@ -486,6 +501,7 @@ def register(commands: Any) -> None:
     build.add_argument("--db-dir", default=os.environ.get("VIQA_EXT_DB_DIR", DEFAULT_DB_DIR))
     build.add_argument("--ext-dir", default="bench/ext")
     build.add_argument("--workspaces")
+    build.add_argument("--sources", help="yaml {workspace: [files]} of another bench (T55c: bench/ext_holdout)")
     run = commands.add_parser("insight-e2e")
     run.add_argument("--cases", default=DEFAULT_CASES)
     run.add_argument("--model", required=True, help="id in config/models.yaml (mistral-small-3.2, gemini-flash-lite)")
@@ -520,10 +536,13 @@ def run_command(args: argparse.Namespace) -> int:
               f"và {Path(args.out) / 'key.json'} (giữ key.json riêng).")
         return 0
     if args.command == "ext-build":
-        names = args.workspaces.split(",") if args.workspaces else list(WORKSPACE_FILES)
+        sources = load_sources(args.sources) if args.sources else None
+        names = args.workspaces.split(",") if args.workspaces else list(sources or WORKSPACE_FILES)
         for name in names:
-            summary = build_workspace(name, args.raw, args.db_dir, args.ext_dir)
+            summary = build_workspace(name, args.raw, args.db_dir, args.ext_dir, sources)
             print(f"{name}: bảng {', '.join(summary['tables'])}; đã mô tả {summary['described']} cột")
+            if summary.get("converted"):
+                print(f"  cột chữ đổi sang số: {', '.join(summary['converted'])}")
         return 0
     from viqa.api.models import ModelRegistry
     from viqa.knowledge import BUILTIN_DIR, KnowledgeStore

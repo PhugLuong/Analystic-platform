@@ -1,0 +1,10 @@
+bang,truong,y_nghia
+glassdoor_comany,,"Thông tin các công ty ở Mỹ trên Glassdoor (dữ liệu thu thập năm 2023), mỗi dòng là một công ty với điểm đánh giá, quy mô và ngành."
+glassdoor_comany,company_name,Tên công ty.
+glassdoor_comany,company_rating,"Điểm đánh giá trung bình của công ty trên Glassdoor, thang 5 sao."
+glassdoor_comany,company_reviews,"Số lượt đánh giá của công ty, ghi dạng chữ (ví dụ 168.8K là 168,8 nghìn)."
+glassdoor_comany,company_salaries,"Số mức lương đã được báo cáo cho công ty, ghi dạng chữ (K là nghìn)."
+glassdoor_comany,company_jobs,"Số vị trí tuyển dụng của công ty, ghi dạng chữ (K là nghìn)."
+glassdoor_comany,location,Mô tả địa điểm của công ty (số văn phòng ở Mỹ).
+glassdoor_comany,number_of_employees,"Nhóm quy mô nhân sự của công ty, ghi dạng chữ (ví dụ 51 to 200 Employees)."
+glassdoor_comany,industry_type,Ngành của công ty.

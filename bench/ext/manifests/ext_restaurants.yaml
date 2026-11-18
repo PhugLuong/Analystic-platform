@@ -16,11 +16,11 @@ tables:
       restaurant: Tên nhà hàng hoặc chuỗi nhà hàng.
       location: Thành phố và bang đặt trụ sở.
       sales: Doanh số năm 2020, tính bằng triệu đô la.
-      yoy_sales: Tốc độ tăng doanh số so với năm trước, tính theo phần trăm (lưu dưới
-        dạng chữ, ví dụ "12.5%").
+      yoy_sales: Tốc độ tăng doanh số so với năm trước, tính theo phần trăm (đơn vị
+        %).
       units: Số cửa hàng (đơn vị kinh doanh).
-      yoy_units: Tốc độ tăng số cửa hàng so với năm trước, tính theo phần trăm (lưu
-        dưới dạng chữ).
+      yoy_units: Tốc độ tăng số cửa hàng so với năm trước, tính theo phần trăm (đơn
+        vị %).
       unit_volume: Doanh số trung bình của mỗi cửa hàng, tính bằng nghìn đô la.
       franchising: Có hoạt động nhượng quyền hay không.
   independence100:
@@ -43,10 +43,10 @@ tables:
       rank: Thứ hạng của chuỗi nhà hàng trong bảng.
       restaurant: Tên chuỗi nhà hàng.
       sales: Doanh số năm 2020, tính bằng triệu đô la.
-      yoy_sales: Tốc độ tăng doanh số so với năm trước, tính theo phần trăm (lưu dưới
-        dạng chữ).
+      yoy_sales: Tốc độ tăng doanh số so với năm trước, tính theo phần trăm (đơn vị
+        %).
       units: Số cửa hàng (đơn vị kinh doanh).
-      yoy_units: Tốc độ tăng số cửa hàng so với năm trước, tính theo phần trăm (lưu
-        dưới dạng chữ).
+      yoy_units: Tốc độ tăng số cửa hàng so với năm trước, tính theo phần trăm (đơn
+        vị %).
       segment_category: Phân khúc và nhóm ngành của chuỗi nhà hàng.
 foreign_keys: []
