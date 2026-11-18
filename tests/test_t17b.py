@@ -136,7 +136,7 @@ def test_write_insight_keeps_checked_text_and_falls_back_to_facts(catalog):
     assert failed.source == "facts" and failed.warning and failed.next_questions == []
     prompt = FakeLLM([good])
     write_insight(prompt, "Doanh thu theo danh mục", facts, schema)
-    assert "1. Kết quả có 2 dòng." in prompt.calls[0][0]["content"] and "products:" in prompt.calls[0][0]["content"]
+    assert "1. Kết quả có 2 dòng." in prompt.calls[0][0]["content"] and "- products" in prompt.calls[0][0]["content"]
 
 
 def test_pipeline_streams_facts_and_insight_and_sets_the_chart(catalog):

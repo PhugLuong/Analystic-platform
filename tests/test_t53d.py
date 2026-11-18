@@ -295,7 +295,8 @@ def test_metrics_numbers_check_uses_the_facts(cases):
     metrics = compute_metrics([ok, bad], {"in07": case}, "V0", "m")
     assert metrics["numbers_ok_rate"] == 0.5
     assert metrics["hypothesis_rate"] is None
-    assert metrics["comparison_rate"] == 0.0  # V0 counts every sentence
+    assert metrics["comparison_rate_v1"] == 0.0  # V0 counts every sentence
+    assert metrics["comparison_rate"] == 1.0  # T53g: "cao nhất" is a comparison
 
 
 def test_metrics_ignore_records_with_an_error(cases):
