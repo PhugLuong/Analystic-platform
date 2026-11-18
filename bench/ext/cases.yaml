@@ -1,0 +1,535 @@
+# T54b: 33 câu có đáp án chuyên gia trên 9 bộ dữ liệu ngoài (InsightBench, DACO).
+# gold_sql đã viết lại cho tên bảng/cột của DuckDB do importer tạo; kết quả trùng data/ext_bench/gold/<id>.json.
+# e02: câu gốc nói "per user" nhưng lời giải gốc và gold_sql là trung bình mỗi khoản chi; câu đã sửa cho khớp.
+# e25-e27: gold_sql lấy đúng số dòng câu hỏi nêu (5, 10, 5); không có hòa hạng ở ranh giới cắt.
+# e04: câu hỏi gốc hỏi "đã xử lý" mơ hồ; câu tiếng Việt nói rõ trạng thái "Processed" (question_en_original giữ câu gốc).
+cases:
+- id: e01
+  workspace: ext_flag43
+  shape: ranking
+  question: Tổng chi phí của từng phòng ban là bao nhiêu?
+  question_en: What are the total expenses by department?
+  reference_en: 'Insight: Total expenses vary significantly across departments.
+
+    Insight value: {"description": "The Product Management department has the highest total expenses, followed by Customer
+    Support, indicating that these departments might have more resource-intensive operations."}
+
+    Actionable insight: {"description": "Departments with higher expenses should be reviewed to ensure that spending aligns
+    with organizational goals. It''s crucial to investigate whether these expenditures are justified and contribute positively
+    to the organization''s operations."}'
+  goal_en: To analyze departmental spending patterns, uncover insights into expense allocation across categories, and assess
+    the efficiency of the expense processing workflow.
+  gold_sql: select department, sum(amount) as total_expense from flag_43 group by 1 order by 2 desc
+  reference_check: match
+  domain: other
+  source: InsightBench
+  dataset: Expense Trends and Departmental Analysis (Flag 43)
+- id: e02
+  workspace: ext_flag43
+  shape: ranking
+  question: Giá trị trung bình của mỗi khoản chi theo từng phòng ban là bao nhiêu?
+  question_en: What is the average expense claim amount by department?
+  question_en_original: What is the average expense per user by department?
+  reference_en: 'Insight: Customer Support has the highest average expense claims.
+
+    Insight value: {"description": "Customer Support''s average expense claim is approximately $76,380.74, which is significantly
+    higher than the other departments."}
+
+    Actionable insight: {"description": "It''s advisable to review the expense claims in Customer Support to ensure they align
+    with company policies and provide value. High average expenses should be justified by the department''s activities."}'
+  goal_en: To analyze departmental spending patterns, uncover insights into expense allocation across categories, and assess
+    the efficiency of the expense processing workflow.
+  gold_sql: select department, round(avg(amount),2) as avg_expense from flag_43 group by 1 order by 2 desc
+  reference_check: mismatch
+  domain: other
+  source: InsightBench
+  dataset: Expense Trends and Departmental Analysis (Flag 43)
+  reference_check_note: Customer Support is highest as stated, but its average claim is 76788.58 not 76380.74
+- id: e03
+  workspace: ext_flag43
+  shape: ranking
+  question: Tổng chi phí theo từng danh mục là bao nhiêu?
+  question_en: What are the total expenses by category?
+  reference_en: 'Insight: The ''Services'' category has the highest total expenses.
+
+    Insight value: {"description": "The company has spent a total of $11,400,891 on services, which is the highest among all
+    categories."}
+
+    Actionable insight: {"description": "The high spending on services should be regularly reviewed to ensure that these investments
+    are necessary and beneficial to the company. Potential cost-saving measures could be explored in categories with high
+    expenses."}'
+  goal_en: To analyze departmental spending patterns, uncover insights into expense allocation across categories, and assess
+    the efficiency of the expense processing workflow.
+  gold_sql: select category, sum(amount) as total_expense from flag_43 group by 1 order by 2 desc
+  reference_check: match
+  domain: other
+  source: InsightBench
+  dataset: Expense Trends and Departmental Analysis (Flag 43)
+- id: e04
+  workspace: ext_flag43
+  shape: comparison
+  question: Mỗi phòng ban có bao nhiêu khoản chi ở trạng thái "Processed"?
+  question_en: How many expenses with the state "Processed" are there in each department?
+  reference_en: 'Insight: Finance and HR departments have processed the highest number of expenses.
+
+    Insight value: {"description": "Both the Finance and HR departments have processed 24 expenses each, indicating a high
+    level of activity in these departments."}
+
+    Actionable insight: {"description": "Departments with a high number of processed expenses should ensure that their processing
+    workflows are efficient to handle the volume. Departments with fewer processed expenses might need to review their processes
+    to identify any potential delays or inefficiencies."}'
+  goal_en: To analyze departmental spending patterns, uncover insights into expense allocation across categories, and assess
+    the efficiency of the expense processing workflow.
+  gold_sql: select department, count(*) as processed from flag_43 where state='Processed' group by 1 order by 2 desc
+  reference_check: match
+  domain: other
+  source: InsightBench
+  dataset: Expense Trends and Departmental Analysis (Flag 43)
+  question_en_original: How many expenses have been processed by each department?
+- id: e05
+  workspace: ext_flag1
+  shape: ranking
+  question: Các sự cố phân bổ thế nào giữa các danh mục?
+  question_en: What is the distribution of incidents across all categories?
+  reference_en: 'Insight: hardware incidents is significantly higher than others
+
+    Insight value: {"x_val": "Hardware", "y_val": 335}
+
+    Actionable insight: With the Hardware category having the highest number of incidents, it could be beneficial to allocate
+    more resources or provide additional training to the team handling this category to effectively manage and resolve these
+    incidents.'
+  goal_en: Find the discrepancy and imbalance in distribution of incidents assigned across categories
+  gold_sql: select category, count(*) as incidents from flag_1 group by 1 order by 2 desc
+  reference_check: mismatch
+  domain: other
+  source: InsightBench
+  dataset: Hardware Incident Dataset (Flag 1)
+  reference_check_note: Hardware has 336 incidents, the insight_value says 335 (plot data says 336)
+- id: e06
+  workspace: ext_flag1
+  shape: ranking
+  question: Các sự cố phần cứng có tập trung ở một địa điểm cụ thể nào không?
+  question_en: Are the hardware incidents concentrated in a specific location?
+  reference_en: 'Insight: Most of the hardware incidents are occurring in the Australia location
+
+    Insight value: {"x_val": "Australia", "y_val": 241}
+
+    Actionable insight: Given that most hardware incidents are occurring in Australia, it may be beneficial to direct more
+    resources or support to this location. This could involve deploying technical teams to address the printer issues or providing
+    additional support to the local teams.'
+  goal_en: Find the discrepancy and imbalance in distribution of incidents assigned across categories
+  gold_sql: select location, count(*) as incidents from flag_1 where category='Hardware' group by 1 order by 2 desc
+  reference_check: match
+  domain: other
+  source: InsightBench
+  dataset: Hardware Incident Dataset (Flag 1)
+- id: e07
+  workspace: ext_flag28
+  shape: comparison
+  question: Tỷ lệ mục tiêu đạt được phân bố thế nào giữa các phòng ban?
+  question_en: What is the distribution of success rate of goals met across departments?
+  reference_en: 'Insight: Significantly higher success rates in the IT department compared to other departments
+
+    Insight value: {"x_val": "Departments", "y_val": "Percentage of Goals Met", "values": {"IT": "49%", "Finance": "16%",
+    "Marketing": "15%", "HR": "23%"}}
+
+    Actionable insight: The disparity in goal achievement rates could prompt a review of goal setting and resource allocation
+    across departments to ensure equitable opportunities for success and optimal utilization of organizational resources.'
+  goal_en: Examine and analyze elevated goal achievement rates in a certain department and to leverage these insights to improve
+    goal management across all departments.
+  gold_sql: select department, round(100.0*avg((percent_complete>=target_percentage)::int),1) as pct_goals_met from flag_28
+    group by 1 order by 2 desc
+  reference_check: match
+  domain: other
+  source: InsightBench
+  dataset: Goal Achievement Rate Analysis in IT Department (Flag 28)
+- id: e08
+  workspace: ext_flag4
+  shape: trend
+  question: Số lượng sự cố có xu hướng thay đổi theo thời gian không?
+  question_en: Do we observe any trend in the volume of incidents?
+  reference_en: 'Insight: The increase in volume of incidents is seen slightly, need to investigate further to understand
+    the trend.
+
+    Insight value: null
+
+    Actionable insight: The slight increase in volume across all categories suggests that the issue may be specific to one
+    or fewer particular category. This could indicate a systemic issue in the incident management process. It would be beneficial
+    to investigate the overall process and identify areas for improvement to reduce the trend.'
+  goal_en: Identify and analyze increasing trends in the number of incidents assigned to understand the implications of these
+    trends on workload and agent efficiency.
+  gold_sql: select strftime(opened_at,'%Y-%m') as month, count(*) as incidents from flag_4 group by 1 order by 1
+  reference_check: not_numeric
+  domain: other
+  source: InsightBench
+  dataset: Incident Category Trends Over Time (Flag 4)
+- id: e09
+  workspace: ext_dspp1
+  shape: comparison
+  question: Mỗi gói đăng ký chiếm bao nhiêu phần trăm số khách hàng đăng ký?
+  question_en: What share of customer signups is on each subscription product?
+  reference_en: 1. 63% of signups occurred for the annual plan, and 37% of signups occurred for the monthly plan.
+  goal_en: I have a database of Customer Subscription Data. As a product manager, I want to make decisions on product development
+    and pricing.
+  gold_sql: select product, count(*) as n, round(100.0*count(*)/sum(count(*)) over(),2) as pct from customer_product group
+    by 1 order by 2 desc
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__gsagar12__dspp1
+- id: e10
+  workspace: ext_dspp1
+  shape: comparison
+  question: Tổng doanh thu đăng ký của từng sản phẩm là bao nhiêu, nếu mỗi khách hàng chỉ tính một lần theo giá niêm yết của
+    sản phẩm?
+  question_en: What is the total subscription revenue per product, counting each customer once at the product's listed price?
+  reference_en: 2. The annual subscription has generated significantly more income ($7,800,000) than the monthly subscription
+    ($459,875).
+  goal_en: I have a database of Customer Subscription Data. As a business owner, I want to analyze customer subscription data
+    to identify trends and opportunities.
+  gold_sql: select pi.product_id, count(*) as customers, sum(pi.price) as revenue from customer_product cp join product_info
+    pi on cp.product=pi.product_id group by 1 order by 3 desc
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__gsagar12__dspp1
+- id: e11
+  workspace: ext_dspp1
+  shape: single_value
+  question: Độ tuổi trung bình của khách hàng là bao nhiêu?
+  question_en: What is the average age of the customers?
+  reference_en: 3. The average age of your customers is around 58 years old, with a fairly equal distribution between customers
+    aged 35-65 years and those aged 65+ years.
+  goal_en: I have a database of Customer Subscription Data. As a business owner, I want to analyze customer subscription data
+    to identify trends and opportunities.
+  gold_sql: select round(avg(age),2) as avg_age from customer_info
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__gsagar12__dspp1
+- id: e12
+  workspace: ext_dspp1
+  shape: comparison
+  question: Khách hàng phân bố theo giới tính như thế nào?
+  question_en: What is the gender distribution of the customers?
+  reference_en: 4. The gender distribution of your customers is 60% male and 40% female.
+  goal_en: I have a database of Customer Subscription Data. As a business owner, I want to analyze customer subscription data
+    to identify trends and opportunities.
+  gold_sql: select gender, count(*) as n, round(100.0*count(*)/sum(count(*)) over(),2) as pct from customer_info group by
+    1 order by 2 desc
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__gsagar12__dspp1
+- id: e13
+  workspace: ext_dspp1
+  shape: ranking
+  question: Khách hàng liên hệ với công ty qua những kênh nào, và mỗi kênh chiếm bao nhiêu phần trăm?
+  question_en: Through which channels do customers contact the company, and what share does each channel have?
+  reference_en: 6. The preferred channel for customers to contact support is predominantly phone (87%), with only 12% of customers
+    using email.
+  goal_en: I have a database of Customer Subscription Data. As a business owner, I want to analyze customer subscription data
+    to identify trends and opportunities.
+  gold_sql: select channel, count(*) as n, round(100.0*count(*)/sum(count(*)) over(),2) as pct from customer_cases group by
+    1 order by 2 desc
+  reference_check: mismatch
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__gsagar12__dspp1
+  reference_check_note: phone 87.14% as stated, email is 12.86% (stated 12%)
+- id: e14
+  workspace: ext_dspp1
+  shape: trend
+  question: Số yêu cầu của khách hàng thay đổi thế nào qua từng năm?
+  question_en: How does the number of customer cases change from year to year?
+  reference_en: 7. The number of customer support cases has been increasing over the years, especially from 2020 to 2021.
+  goal_en: I have a database of Customer Subscription Data. As a business owner, I want to analyze customer subscription data
+    to identify trends and opportunities.
+  gold_sql: select year(date_time) as yr, count(*) as cases from customer_cases group by 1 order by 1
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__gsagar12__dspp1
+- id: e15
+  workspace: ext_retention
+  shape: comparison
+  question: Tỷ lệ chuyển đổi của từng loại khu vực theo mã bưu chính (zip code) là bao nhiêu?
+  question_en: What is the conversion rate for each zip code type?
+  reference_en: 4. The conversion rates are highest in rural zip codes (19%), followed by urban (14%) and suburban (13%) areas.
+  goal_en: I have a database of Marketing Promotion Campaign Uplift Modelling. As the sales director, I want to allocate resources
+    and budget to the promotion campaigns that yield the highest conversion rates.
+  gold_sql: select zip_code, count(*) as n, round(100.0*avg(conversion),2) as conv_pct from data group by 1 order by 3 desc
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__davinwijaya__customer-retention
+- id: e16
+  workspace: ext_retention
+  shape: comparison
+  question: Tỷ lệ chuyển đổi khác nhau thế nào giữa khách hàng được giới thiệu và khách hàng không được giới thiệu?
+  question_en: How does the conversion rate differ between referred and non-referred customers?
+  reference_en: 5. Campaigns targeted at customers who were not referred (17%) show higher conversion rates than those targeted
+    at referred customers (12%).
+  goal_en: I have a database of Marketing Promotion Campaign Uplift Modelling. As the sales director, I want to allocate resources
+    and budget to the promotion campaigns that yield the highest conversion rates.
+  gold_sql: select is_referral, count(*) as n, round(100.0*avg(conversion),2) as conv_pct from data group by 1 order by 1
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__davinwijaya__customer-retention
+- id: e17
+  workspace: ext_retention
+  shape: ranking
+  question: Kênh liên hệ nào có tỷ lệ chuyển đổi cao nhất?
+  question_en: Which contact channels have the highest conversion rates?
+  reference_en: 6. Multichannel campaigns have the highest conversion rate (17%), followed by web (15%) and phone (13%) channels.
+  goal_en: I have a database of Marketing Promotion Campaign Uplift Modelling. As the sales director, I want to allocate resources
+    and budget to the promotion campaigns that yield the highest conversion rates.
+  gold_sql: select channel, count(*) as n, round(100.0*avg(conversion),2) as conv_pct from data group by 1 order by 3 desc
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__davinwijaya__customer-retention
+- id: e18
+  workspace: ext_retention
+  shape: ranking
+  question: Ba loại ưu đãi xếp hạng thế nào theo tỷ lệ chuyển đổi?
+  question_en: How do the three offer types rank by conversion rate?
+  reference_en: 3. The Discount offer has the highest customer conversion rate (18%), followed by the Buy One Get One offer
+    (15%), and No Offer has the lowest conversion rate (10%).
+  goal_en: I have a database of Marketing Promotion Campaign Uplift Modelling. As the product manager, I want to analyze the
+    impact of different promotional offers on customer conversions and optimize our future offer strategies.
+  gold_sql: select offer, count(*) as n, round(100.0*avg(conversion),2) as conv_pct from data group by 1 order by 3 desc
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__davinwijaya__customer-retention
+- id: e19
+  workspace: ext_retention
+  shape: comparison
+  question: Khách hàng sống ở từng loại khu vực theo mã bưu chính chiếm bao nhiêu phần trăm?
+  question_en: What share of customers lives in each zip code type?
+  reference_en: '1. The categorical data analysis indicates that most customers (45%) live in suburban areas, followed by
+    urban (40%) and rural (15%). The most preferred channels for customers are web and phone, while multichannel accounts
+    for nearly 12%. The offers are distributed almost equally among the types: Buy One Get One (33%), Discount (33%), and
+    No Offer (33%).'
+  goal_en: I have a database of Marketing Promotion Campaign Uplift Modelling. As the product manager, I want to analyze the
+    impact of different promotional offers on customer conversions and optimize our future offer strategies.
+  gold_sql: select zip_code, count(*) as n, round(100.0*count(*)/sum(count(*)) over(),2) as pct from data group by 1 order
+    by 2 desc
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__davinwijaya__customer-retention
+- id: e20
+  workspace: ext_retention
+  shape: single_value
+  question: Tỷ lệ chuyển đổi của những khách hàng có giá trị lịch sử mua hàng trên 400 là bao nhiêu?
+  question_en: What is the conversion rate of customers whose purchase history value is above 400?
+  reference_en: 5. Customers with a purchasing history of more than $400 have a higher conversion rate (19%) than the other
+    segments, and the conversion rate increases as the purchasing history value goes up.
+  goal_en: I have a database of Marketing Promotion Campaign Uplift Modelling. As the customer service manager, I want to
+    identify customers who are more likely to convert through promotions and tailor our service offerings to meet their needs.
+  gold_sql: select count(*) as n, round(100.0*avg(conversion),2) as conv_pct from data where history>400
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__davinwijaya__customer-retention
+- id: e21
+  workspace: ext_restaurants
+  shape: ranking
+  question: Nhóm nhà hàng nào có tổng doanh số cao nhất trong bảng xếp hạng Top 250?
+  question_en: Which restaurant category has the highest total sales in the Top 250 ranking?
+  reference_en: 1. The top restaurant category based on Total Sales is "Quick Service & Burger" with a total sales of 79,384.
+  goal_en: I have a database of Restaurant Business Rankings 2020. As a restaurant supply chain manager, I want to analyze
+    the sales figures for each restaurant category to make purchasing and production decisions.
+  gold_sql: select segment_category, sum(sales) as total_sales from top250 group by 1 order by 2 desc limit 5
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__michau96__restaurant-business-rankings-2020
+- id: e22
+  workspace: ext_restaurants
+  shape: ranking
+  question: Nhóm nhà hàng nào có doanh số trung bình mỗi nhà hàng cao nhất trong bảng xếp hạng Top 250?
+  question_en: Which restaurant category has the highest average sales per restaurant in the Top 250 ranking?
+  reference_en: 2. The category with the highest average sales is "Quick Service & Coffee Cafe" with a mean sales of 7,972.25.
+  goal_en: I have a database of Restaurant Business Rankings 2020. As a restaurant supply chain manager, I want to analyze
+    the sales figures for each restaurant category to make purchasing and production decisions.
+  gold_sql: select segment_category, round(avg(sales),2) as mean_sales from top250 group by 1 order by 2 desc limit 5
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__michau96__restaurant-business-rankings-2020
+- id: e23
+  workspace: ext_restaurants
+  shape: ranking
+  question: Năm nhà hàng nào trong bảng Future50 có tốc độ tăng doanh số so với năm trước cao nhất?
+  question_en: Which five restaurants in the Future50 table have the highest year-over-year sales growth?
+  reference_en: 1. In the Future50 table, Evergreens, Clean Juice, Slapfish, Clean Eatz, and Pokeworks are the top 5 restaurants
+    with the highest Year-over-Year sales growth.
+  goal_en: I have a database of Restaurant Business Rankings 2020. As a journalist, I want to write reports about the most
+    successful restaurants and new restaurant trends based on the Future50 and Independence100 tables.
+  gold_sql: select restaurant, yoy_sales from future50 order by try_cast(replace(yoy_sales,'%','') as double) desc limit 5
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__michau96__restaurant-business-rankings-2020
+- id: e24
+  workspace: ext_restaurants
+  shape: ranking
+  question: Năm nhà hàng nào trong bảng Independence100 có doanh số cao nhất?
+  question_en: Which five restaurants in the Independence100 table have the highest sales?
+  reference_en: 4. In the Independence100 table, the restaurants with the highest sales are Carmine's (Times Square), The
+    Boathouse Orlando, Old Ebbitt Grill, LAVO Italian Restaurant & Nightclub, and Bryant Park Grill & Cafe.
+  goal_en: I have a database of Restaurant Business Rankings 2020. As a journalist, I want to write reports about the most
+    successful restaurants and new restaurant trends based on the Future50 and Independence100 tables.
+  gold_sql: select restaurant, sales from independence100 order by sales desc limit 5
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__michau96__restaurant-business-rankings-2020
+- id: e25
+  workspace: ext_restaurants
+  shape: ranking
+  question: Năm nhà hàng nào trong bảng Independence100 có giá trị bình quân mỗi hóa đơn (average check) cao nhất?
+  question_en: Which five restaurants in the Independence100 table have the highest average check?
+  reference_en: 5. In the Independence100 table, Del Posto, Prime Steakhouse, SW Steakhouse, Prime 112, and Prime & Provisions
+    have the highest average check.
+  goal_en: I have a database of Restaurant Business Rankings 2020. As a journalist, I want to write reports about the most
+    successful restaurants and new restaurant trends based on the Future50 and Independence100 tables.
+  gold_sql: select restaurant, average_check as avg_check from independence100 order by 2 desc limit 5
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__michau96__restaurant-business-rankings-2020
+- id: e26
+  workspace: ext_smartphones
+  shape: ranking
+  question: Mười hãng nào có nhiều mẫu điện thoại nhất trong dữ liệu?
+  question_en: What are the ten brands with the most phone models in the data?
+  reference_en: 1. The top 10 most popular smartphone brands based on the number of models released are Samsung, BLU, LG,
+    Motorola, Xiaomi, Micromax, Huawei, ZTE, HTC, and Alcatel.
+  goal_en: I have a database of 📱Smartphones Historical Data. As a retail store owner, I want to determine the most popular
+    smartphone brands and models to inform inventory management and marketing strategies.
+  gold_sql: select brand, count(*) as models from smartphone_evolution group by 1 order by 2 desc limit 10
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__pranav941__evolution-of-smartphones
+- id: e27
+  workspace: ext_smartphones
+  shape: ranking
+  question: Năm hệ điều hành phổ biến nhất trong các mẫu điện thoại là gì, và mỗi hệ điều hành chiếm bao nhiêu phần trăm số
+    mẫu?
+  question_en: What are the five most common operating systems among the phone models, and what share of models does each
+    have?
+  reference_en: '2. Based on the historical data, the top 5 most popular smartphone operating systems are:
+
+    - Android 6.0 Marshmallow (10.74%)
+
+    - Android 5.1 Lollipop (8.88%)
+
+    - Android 10 (8.76%)
+
+    - Android 11 (7.90%)
+
+    - Android 9.0 Pie (6.89%)'
+  goal_en: I have a database of 📱Smartphones Historical Data. As a software developer, I want to identify the most popular
+    smartphone operating systems to prioritize platform support and feature development.
+  gold_sql: select os, count(*) as n, round(100.0*count(*)/(select count(*) from smartphone_evolution),2) as pct from smartphone_evolution
+    group by 1 order by 2 desc limit 5
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__pranav941__evolution-of-smartphones
+- id: e28
+  workspace: ext_smartphones
+  shape: ranking
+  question: Những độ phân giải màn hình nào phổ biến nhất trong các mẫu điện thoại?
+  question_en: What are the most common display resolutions among the phone models?
+  reference_en: 7. 1280 x 720 and 1920 x 1080 are the most common display resolutions among phone models.
+  goal_en: I have a database of 📱Smartphones Historical Data. As a smartphone manufacturer, I want to analyze trends in smartphone
+    features to inform product development and marketing strategies.
+  gold_sql: select trim(display_resolution) as res, count(*) as n from smartphone_evolution group by 1 order by 2 desc limit
+    5
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__pranav941__evolution-of-smartphones
+- id: e29
+  workspace: ext_smartphones
+  shape: single_value
+  question: Bao nhiêu phần trăm số mẫu điện thoại dùng bộ xử lý MediaTek?
+  question_en: What share of phone models use a MediaTek processor?
+  reference_en: 5. MediaTek and Qualcomm Snapdragon processors are the dominant choices for smartphone CPUs. MediaTek is the
+    most commonly used processor, accounting for 26% of the devices.
+  goal_en: I have a database of 📱Smartphones Historical Data. As a smartphone manufacturer, I want to analyze trends in smartphone
+    features to inform product development and marketing strategies.
+  gold_sql: select count(*) filter (where processor = 'MediaTek') as mediatek, count(*) as total, round(100.0*count(*) filter
+    (where processor = 'MediaTek')/count(*),2) as pct from smartphone_evolution
+  reference_check: match
+  domain: retail
+  source: DACO/test_h
+  dataset: kaggle__pranav941__evolution-of-smartphones
+- id: e30
+  workspace: ext_scms
+  shape: single_value
+  question: Tổng cước vận chuyển, tổng giá trị dòng hàng và tổng phí bảo hiểm dòng hàng của tất cả các chuyến giao là bao
+    nhiêu?
+  question_en: What are the total freight cost, total line item value and total line item insurance across all shipments?
+  reference_en: 1. The total freight cost is approximately 49.28 million USD, the total line item value is approximately 1.36
+    billion USD, and the total line item insurance is approximately 2.05 million USD.
+  goal_en: I have a database of Supply Chain Shipment Pricing Data. As a risk analyst, I want to use the shipment pricing
+    data to assess the financial impact of supply chain disruptions.
+  gold_sql: select round(sum(try_cast(freight_cost_usd as double)),2) as freight, round(sum(line_item_value),2) as item_value,
+    round(sum(line_item_insurance_usd),2) as insurance from scms_delivery_history_dataset
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__divyeshardeshana__supply-chain-shipment-pricing-data
+- id: e31
+  workspace: ext_scms
+  shape: comparison
+  question: Tổng giá trị dòng hàng khác nhau thế nào giữa hai phương thức thực hiện đơn hàng?
+  question_en: How does the total line item value compare between the two fulfillment methods?
+  reference_en: 5. Shipments fulfilled through the `From RDC` method are more profitable, with a total line item value of
+    approximately $1,031,874,000, than those fulfilled through the `Direct Drop` method, which has a total line item value
+    of around $330,705,400.
+  goal_en: I have a database of Supply Chain Shipment Pricing Data. As a sales manager, I want to analyze the shipment pricing
+    data to determine the profitability of specific products or customer segments.
+  gold_sql: select fulfill_via, round(sum(line_item_value),2) as total_value from scms_delivery_history_dataset group by 1
+    order by 2 desc
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__divyeshardeshana__supply-chain-shipment-pricing-data
+- id: e32
+  workspace: ext_scms
+  shape: comparison
+  question: Tổng giá trị dòng hàng khác nhau thế nào giữa các phương thức vận chuyển?
+  question_en: How does the total line item value compare across shipment modes?
+  reference_en: 6. Shipments sent via `Truck` have the highest overall profitability, with a total line item value of around
+    $582,343,600, whereas shipments sent via `Air`, `Air Charter`, and `Ocean` have comparatively lower profitability.
+  goal_en: I have a database of Supply Chain Shipment Pricing Data. As a sales manager, I want to analyze the shipment pricing
+    data to determine the profitability of specific products or customer segments.
+  gold_sql: select shipment_mode, round(sum(line_item_value),2) as total_value from scms_delivery_history_dataset group by
+    1 order by 2 desc
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__divyeshardeshana__supply-chain-shipment-pricing-data
+- id: e33
+  workspace: ext_scms
+  shape: ranking
+  question: Nhóm sản phẩm nào có giá trị dòng hàng trung bình cao nhất?
+  question_en: Which product groups have the highest average line item value?
+  reference_en: 5. The top products by average shipment value are ARV, ACT, and ANTM medicines.
+  goal_en: I have a database of Supply Chain Shipment Pricing Data. As a operations director, I want to evaluate the shipment
+    pricing data to make decisions on warehouse capacity and inventory management.
+  gold_sql: select product_group, round(avg(line_item_value),2) as avg_value from scms_delivery_history_dataset group by 1
+    order by 2 desc
+  reference_check: match
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__divyeshardeshana__supply-chain-shipment-pricing-data

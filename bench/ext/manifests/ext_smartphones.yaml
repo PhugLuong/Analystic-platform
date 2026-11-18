@@ -1,0 +1,28 @@
+dataset:
+  name: ext_smartphones
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_smartphones" gồm 1 bảng: smartphone_evolution'
+conventions_vi: []
+tables:
+  smartphone_evolution:
+    description_vi: Danh mục các mẫu điện thoại thông minh qua nhiều năm, mỗi dòng
+      là một mẫu với hãng, hệ điều hành và cấu hình.
+    primary_key: []
+    columns:
+      brand: Hãng sản xuất (thương hiệu) của mẫu điện thoại.
+      model: Tên mẫu điện thoại.
+      os: Hệ điều hành đi kèm mẫu điện thoại.
+      battery: Dung lượng pin, tính bằng mAh.
+      processor: Bộ xử lý (chip) của mẫu điện thoại.
+      memory: Dung lượng bộ nhớ RAM, tính bằng GB.
+      primary_storage: Dung lượng bộ nhớ trong, tính bằng GB.
+      external_storage: Loại thẻ nhớ ngoài hỗ trợ.
+      display_size: Kích thước màn hình, tính bằng inch.
+      display_resolution: Độ phân giải màn hình (chiều rộng x chiều cao, tính bằng
+        điểm ảnh).
+      primary_camera: Độ phân giải camera sau, tính bằng megapixel.
+      front_camera: Độ phân giải camera trước, tính bằng megapixel (lưu dưới dạng
+        chữ).
+foreign_keys: []

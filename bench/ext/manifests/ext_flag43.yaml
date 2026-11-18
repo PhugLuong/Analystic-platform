@@ -1,0 +1,31 @@
+dataset:
+  name: ext_flag43
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_flag43" gồm 1 bảng: flag_43'
+conventions_vi: []
+tables:
+  flag_43:
+    description_vi: Các khoản chi phí (expense) của công ty, mỗi dòng là một khoản
+      chi kèm phòng ban, danh mục, trạng thái xử lý và thời gian xử lý.
+    primary_key:
+    - state
+    - source_id
+    columns:
+      number: Mã định danh của khoản chi.
+      opened_at: Thời điểm khoản chi được tạo.
+      amount: Số tiền của khoản chi.
+      state: 'Trạng thái xử lý của khoản chi (Submitted: đã gửi, Pending: đang chờ,
+        Processed: đã xử lý, Declined: bị từ chối).'
+      short_description: Mô tả ngắn về khoản chi.
+      ci: Mục cấu hình (configuration item) gắn với khoản chi.
+      user: Tên đăng nhập của người nộp khoản chi.
+      department: Phòng ban của người nộp khoản chi.
+      category: Danh mục của khoản chi.
+      processed_date: Thời điểm khoản chi được xử lý.
+      source_id: Mã định danh nguồn của khoản chi.
+      type: 'Loại khoản chi: định kỳ (Recurring) hoặc một lần (One-time).'
+      location: Khu vực địa lý của khoản chi.
+      processing_time_hours: Thời gian xử lý, tính bằng giờ.
+foreign_keys: []
