@@ -1,0 +1,16 @@
+{
+ "columns": [
+  "so_khach_moi",
+  "so_khach_vip"
+ ],
+ "column_types": [
+  "BIGINT",
+  "BIGINT"
+ ],
+ "rows": [
+  [
+   224,
+   29
+  ]
+ ]
+}

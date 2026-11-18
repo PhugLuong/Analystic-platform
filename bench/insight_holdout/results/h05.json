@@ -1,0 +1,32 @@
+{
+ "columns": [
+  "ten_hang",
+  "so_luong_ban"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "HUGEINT"
+ ],
+ "rows": [
+  [
+   "Sữa bột người lớn 400g",
+   3
+  ],
+  [
+   "Tiêu đen xay 50g",
+   5
+  ],
+  [
+   "Kem chống nắng 50g",
+   10
+  ],
+  [
+   "Nước yến lon 190ml",
+   17
+  ],
+  [
+   "Mứt Tết hộp 500g",
+   21
+  ]
+ ]
+}

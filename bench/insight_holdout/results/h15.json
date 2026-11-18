@@ -1,0 +1,40 @@
+{
+ "columns": [
+  "thu",
+  "so_hoa_don"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "BIGINT"
+ ],
+ "rows": [
+  [
+   "Chủ nhật",
+   2033
+  ],
+  [
+   "Thứ bảy",
+   1848
+  ],
+  [
+   "Thứ năm",
+   1606
+  ],
+  [
+   "Thứ sáu",
+   1565
+  ],
+  [
+   "Thứ tư",
+   1547
+  ],
+  [
+   "Thứ ba",
+   1487
+  ],
+  [
+   "Thứ hai",
+   1467
+  ]
+ ]
+}

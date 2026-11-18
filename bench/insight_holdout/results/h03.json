@@ -1,0 +1,39 @@
+{
+ "columns": [
+  "bang_nguoi_ban",
+  "diem_tb",
+  "so_luot"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "DOUBLE",
+  "BIGINT"
+ ],
+ "rows": [
+  [
+   "DF",
+   4.06,
+   825
+  ],
+  [
+   "SP",
+   4.06,
+   70812
+  ],
+  [
+   "BA",
+   4.11,
+   569
+  ],
+  [
+   "PR",
+   4.12,
+   7722
+  ],
+  [
+   "SC",
+   4.13,
+   3661
+  ]
+ ]
+}

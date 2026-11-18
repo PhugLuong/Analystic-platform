@@ -25,7 +25,19 @@ import yaml
 from viqa.catalog import Catalog
 from viqa.config import Settings
 from viqa.contracts import AnalysisPlan, Answer, ExecutionResult
-from viqa.insight import compute_facts, fmt, numbers_supported, split_sentences
+from viqa.insight import (
+    HYPOTHESIS_COPY,
+    STOPWORDS,
+    compute_facts,
+    external_factors,
+    fmt,
+    hypothesis_overlap,
+    is_yes_no,
+    numbers_supported,
+    schema_vocabulary,
+    split_sentences,
+)
+from viqa.knowledge.styles import default_bank
 from viqa.llm import LLMClient
 
 DEFAULT_CASES = "bench/insight/cases.yaml"
@@ -37,7 +49,10 @@ BLIND_LABELS = ("A", "B", "C")
 CRITERIA = (("focus", "Đúng trọng tâm"), ("depth", "Sâu như chuyên gia"), ("clear", "Dễ đọc"))
 MAX_BLIND_ROWS = 10
 
-COMPARISON_WORDS = ("chiếm", "gấp", "chênh", "so với", "cao hơn", "thấp hơn", "tăng", "giảm")
+COMPARISON_WORDS_V1 = ("chiếm", "gấp", "chênh", "so với", "cao hơn", "thấp hơn", "tăng", "giảm")
+# T53g: the valid comparisons the first list missed.
+COMPARISON_WORDS = (*COMPARISON_WORDS_V1, "cao nhất", "thấp nhất", "hơn", "kém", "bằng", "trung bình", "trung vị",
+                    "đỉnh", "đáy", "nhiều nhất", "ít nhất")
 VAGUE_WORDS = ("khá", "đáng kể", "ấn tượng", "rất cao", "rất thấp")
 # T53e: wording mistakes the new fact pack is meant to prevent.
 _BAD_RATIO = re.compile(r"gấp\s+(?:0[,.]\d+|1[,.][01]\d*)\s+lần", re.IGNORECASE)
@@ -46,11 +61,6 @@ _RAW_PERIOD = re.compile(r"\b\d{4}-\d{2}\b|\b\d{4}-Q\d\b")
 _RELATIVE_RATE = re.compile(r"(?:tăng|giảm)\s+\d+(?:[.,]\d+)?\s*%", re.IGNORECASE)
 _RAW_COLUMN = re.compile(r"\b[a-z]+_[a-z_]+\b")
 _WORD = re.compile(r"\w+")
-# Words that do not make a question "about" a hypothesis (function words and hedges, Vietnamese syllables).
-STOPWORDS = frozenset(
-    "các của những một và là có thể nhiều khả năng được trong với cho này đó khi thì mà hay hoặc cũng vẫn đã sẽ đang "
-    "hơn nhất rất bởi vì do nên như theo từ đến tại ở không chưa còn lại ra vào lên xuống trên dưới giữa sau trước "
-    "bao nhiêu nào gì sao thế đâu ai mỗi từng mọi tất cả phải cần nếu vậy song nhưng tuy nên nhờ bị".split())
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -169,6 +179,11 @@ def has_comparison(text: str) -> bool:
     return _contains(text, COMPARISON_WORDS)
 
 
+def has_comparison_v1(text: str) -> bool:
+    """The comparison test of rounds 1 to 3, kept to compare with them."""
+    return _contains(text, COMPARISON_WORDS_V1)
+
+
 def has_vague_without_comparison(text: str) -> bool:
     """True when some sentence of `text` uses a vague word and has no comparison word."""
     return any(_contains(sentence, VAGUE_WORDS) and not has_comparison(sentence) for sentence in split_sentences(text))
@@ -239,6 +254,29 @@ def has_label_changed(text: str, names: list[str]) -> bool:
     return False
 
 
+def hypothesis_of(record: dict[str, Any]) -> str:
+    return ((record.get("insight_parts") or {}).get("gia_thuyet") or "").strip()
+
+
+def copies_any_card(hypothesis: str) -> bool:
+    """T53g: the hypothesis overlaps (Jaccard >= 0,6) the hypothesis of some card of the bank."""
+    return bool(hypothesis) and any(
+        card.gia_thuyet and hypothesis_overlap(hypothesis, card.gia_thuyet) >= HYPOTHESIS_COPY
+        for card in default_bank().items)
+
+
+def has_external_hypothesis(record: dict[str, Any], vocabulary: str) -> bool:
+    """T53g: the hypothesis or the first next question names a factor outside the data (insight.EXTERNAL_FACTORS)."""
+    hypothesis = hypothesis_of(record)
+    first = (record.get("next_questions") or [""])[0]
+    return bool(hypothesis) and bool(external_factors(f"{hypothesis} {first}", vocabulary))
+
+
+def fallback_vocabulary(case: InsightCase, record: dict[str, Any]) -> str:
+    """When the real schema is not at hand: the result columns, the metric name and the question."""
+    return " ".join([*case.result.columns, case.metric_vi, record.get("question", "")]).replace("_", " ").lower()
+
+
 def content_words(text: str) -> set[str]:
     return {word for word in _WORD.findall(text.lower()) if len(word) >= 3 and word not in STOPWORDS}
 
@@ -265,8 +303,11 @@ def _rate(hits: int, total: int) -> float | None:
 
 
 def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase], variant: str,
-                    model: str, previous: dict[str, Any] | None = None) -> dict[str, Any]:
-    """`previous`: an earlier metrics.json whose `numbers_ok_rate` is kept (the facts of that run are gone)."""
+                    model: str, previous: dict[str, Any] | None = None,
+                    vocabularies: dict[str, str] | None = None) -> dict[str, Any]:
+    """`previous`: an earlier metrics.json whose `numbers_ok_rate` is kept (the facts of that run are gone).
+    `vocabularies`: schema_vocabulary per workspace for `external_hypothesis_rate`; without it the vocabulary is the
+    result columns, the metric name and the question."""
     records = [record for record in records if record["id"] in cases]
     scored = [record for record in records if not record.get("error") and record.get("insight_source")]
     units = [unit for record in scored for unit in _units(record)]
@@ -288,6 +329,11 @@ def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase]
     label_hits = sum(
         has_label_changed(_full_text(record), item_names(cases[record["id"]].result, per_case[record["id"]]))
         for record in scored)
+    external_hits = sum(
+        has_external_hypothesis(record, (vocabularies or {}).get(record.get("workspace", ""))
+                                or fallback_vocabulary(cases[record["id"]], record))
+        for record in scored)
+    asked = [record for record in scored if record.get("next_questions")]
     metrics: dict[str, Any] = {
         "variant": variant, "model": model, "n": len(records), "n_scored": len(scored),
         "n_error": sum(1 for record in records if record.get("error")),
@@ -295,6 +341,7 @@ def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase]
         "retry_rate": _rate(sum(r["insight_source"] == "llm_retry" for r in scored), len(scored)),
         "llm_warning_rate": _rate(sum(bool(r.get("warnings")) for r in scored), len(scored)),
         "comparison_rate": _rate(sum(has_comparison(unit) for unit in units), len(units)),
+        "comparison_rate_v1": _rate(sum(has_comparison_v1(unit) for unit in units), len(units)),
         "n_comparison_units": len(units),
         "raw_column_rate": _rate(sum(has_raw_column(_full_text(r), r.get("columns", [])) for r in scored), len(scored)),
         "vague_rate": _rate(sum(has_vague_without_comparison(_full_text(r)) for r in scored), len(scored)),
@@ -309,6 +356,9 @@ def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase]
         "n_rate_cases": len(rate_scored),
         "pp_misuse_rate": _rate(pp_hits, len(scored)),
         "label_changed_rate": _rate(label_hits, len(scored)),
+        "card_copy_rate": _rate(sum(copies_any_card(hypothesis_of(record)) for record in scored), len(scored)),
+        "external_hypothesis_rate": _rate(external_hits, len(scored)),
+        "yes_no_verify_rate": _rate(sum(is_yes_no(record["next_questions"][0]) for record in asked), len(asked)),
         "dropped_mean": _rate_mean([r.get("insight_dropped", 0) for r in scored]),
         "mean_input_tokens": _rate_mean([r["usage"]["input_tokens"] for r in scored]),
         "mean_output_tokens": _rate_mean([r["usage"]["output_tokens"] for r in scored]),
@@ -320,7 +370,31 @@ def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase]
     return metrics
 
 
-def recompute_metrics(run_dir: str | Path, cases: list[InsightCase]) -> dict[str, Any]:
+def schema_vocabularies(cases: list[InsightCase], olist_db: str = "", vnstore_db: str = "",
+                        olist_manifest: str = "bench/retail/manifest.yaml",
+                        vnstore_manifest: str = "bench/vnstore/manifest.yaml") -> dict[str, str]:
+    """Schema vocabulary of each workspace whose database is given and opens; the others are left out."""
+    from viqa.manifest import load_manifest
+
+    paths = {"olist": (olist_db, olist_manifest), "vnstore": (vnstore_db, vnstore_manifest)}
+    found: dict[str, str] = {}
+    for workspace in sorted({case.workspace for case in cases}):
+        db, manifest = paths.get(workspace, ("", ""))
+        if not db or not Path(db).exists():
+            continue
+        try:
+            catalog = Catalog(db, manifest=load_manifest(manifest))
+        except Exception:  # noqa: BLE001 - the metric then falls back to the result columns
+            continue
+        try:
+            found[workspace] = schema_vocabulary(catalog.schema_context())
+        finally:
+            catalog.close()
+    return found
+
+
+def recompute_metrics(run_dir: str | Path, cases: list[InsightCase],
+                      vocabularies: dict[str, str] | None = None) -> dict[str, Any]:
     """T53e: reads `cases.jsonl` of a finished run (never changed) and rewrites its `metrics.json`; no LLM call."""
     run = Path(run_dir)
     records = list(_read_records(run / "cases.jsonl").values())
@@ -331,7 +405,7 @@ def recompute_metrics(run_dir: str | Path, cases: list[InsightCase]) -> dict[str
     previous = json.loads(metrics_path.read_text(encoding="utf-8")) if metrics_path.exists() else None
     variant = meta.get("variant") or records[0]["variant"]
     model = meta.get("model") or records[0]["model"]
-    metrics = compute_metrics(records, {case.id: case for case in cases}, variant, model, previous)
+    metrics = compute_metrics(records, {case.id: case for case in cases}, variant, model, previous, vocabularies)
     metrics_path.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
     return metrics
 
@@ -502,6 +576,10 @@ def register(commands: Any) -> None:
     again = commands.add_parser("insight-metrics")
     again.add_argument("--run", required=True, help="run directory with cases.jsonl (and meta.json)")
     again.add_argument("--cases", default=DEFAULT_CASES)
+    again.add_argument("--olist-db", default=os.environ.get("VIQA_OLIST_DB", ""))
+    again.add_argument("--vnstore-db", default=os.environ.get("VIQA_VNSTORE_DB", ""))
+    again.add_argument("--olist-manifest", default="bench/retail/manifest.yaml")
+    again.add_argument("--vnstore-manifest", default="bench/vnstore/manifest.yaml")
 
 
 def _select(cases: list[InsightCase], ids: str | None) -> list[InsightCase]:
@@ -518,7 +596,9 @@ def run_command(args: argparse.Namespace) -> int:
     """Handles `insight` and `insight-blind`; the caller prints errors."""
     cases = load_insight_cases(args.cases)
     if args.command == "insight-metrics":
-        metrics = recompute_metrics(args.run, cases)
+        vocabularies = schema_vocabularies(cases, args.olist_db, args.vnstore_db, args.olist_manifest,
+                                           args.vnstore_manifest)
+        metrics = recompute_metrics(args.run, cases, vocabularies)
         print(json.dumps(metrics, ensure_ascii=False, indent=2))
         return 0
     if args.command == "insight-blind":

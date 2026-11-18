@@ -14,11 +14,19 @@ from typing import Any
 from viqa import prompts
 from viqa.contracts import AnalysisPlan, ExecutionResult, InsightOutput, InsightOutputV2, SchemaContext, Usage
 from viqa.kinds import column_kind
+from viqa.knowledge.fields import GENERAL_MARK, has_meaning
 from viqa.knowledge.model import KnowledgeItem
+from viqa.knowledge.search import fold
 from viqa.knowledge.styles import StyleCard, style_cards_block
 from viqa.llm import LLMClient, LLMError
 
 MAX_FACTS = 14
+MAX_LAN_1_CUOI = 20  # T53g: a first-over-last multiple above this is a lopsided result, not a useful figure
+MIN_ITEMS_FOR_MEAN = 4  # T53g: "gấp … lần mức trung bình" needs at least this many items
+MAX_GAP_PERCENT = 95  # T53g: "kém … %" from here up is just "almost nothing"
+COLUMN_MEANING_CHARS = 50
+MAX_TABLE_COLUMNS = 15
+HYPOTHESIS_COPY = 0.6  # T53g: Jaccard overlap with a sample card's hypothesis from which it counts as a copy
 MAX_LISTED = 10  # results this small list every item's value, so the model copies instead of guessing
 MAX_SINGLE_VALUES = 4
 MAX_NEXT_QUESTIONS = 3
@@ -431,23 +439,24 @@ def _grouped_named(points: list[tuple[str, float]], additive: bool, total: float
             _multiple(named, "lan_1_2", _label(big_first[0]), big_first[1], _label(small_first[0]), small_first[1],
                       "hon_1_2_pt", show)
             mean_all = total / count
-            if not lowest_first and mean_all > 0 and top / mean_all >= MIN_MULTIPLE:
+            if not lowest_first and count >= MIN_ITEMS_FOR_MEAN and mean_all > 0 and top / mean_all >= MIN_MULTIPLE:
                 named.put("lan_1_tb", top / mean_all,
                           f"{top_label} gấp {fmt(round(top / mean_all, 2))} lần mức trung bình các mục.")
             big_end, small_end = (ranked[-1], ranked[0]) if lowest_first else (ranked[0], ranked[-1])
-            if small_end[1] > 0 and big_end[1] / small_end[1] >= MIN_MULTIPLE:
+            if small_end[1] > 0 and MIN_MULTIPLE <= big_end[1] / small_end[1] <= MAX_LAN_1_CUOI:
                 named.put("lan_1_cuoi", big_end[1] / small_end[1],
                           f"{_label(big_end[0])} gấp {fmt(round(big_end[1] / small_end[1], 2))} lần "
                           f"{_label(small_end[0])}.")
         highest, lowest = max(value for _, value in ranked), min(value for _, value in ranked)
         mean = sum(value for _, value in ranked) / count
-        named.put("chenh_1_2", abs(top - second),
-                  f"Chênh lệch giữa {top_label} và {second_label} là {fmt(abs(top - second))}.")
+        if "lan_1_2" not in named:  # T53g: the multiple already says it
+            named.put("chenh_1_2", abs(top - second),
+                      f"Chênh lệch giữa {top_label} và {second_label} là {fmt(abs(top - second))}.")
         named.put("chenh_lech", highest - lowest, f"Chênh lệch giữa cao nhất và thấp nhất là {fmt(highest - lowest)}.")
         named.put("tb_muc", mean, f"Trung bình các mục: {show(round(mean, 2))}.")
         median = statistics.median(value for _, value in ranked)
         named.put("trung_vi", median, f"Trung vị các mục: {show(round(median, 2))}.")
-        if highest and not rate:
+        if highest and not rate and (highest - lowest) / highest * 100 < MAX_GAP_PERCENT:
             named.put("ty_le_chenh", (highest - lowest) / highest * 100,
                       f"Mục thấp nhất kém mục cao nhất {pct((highest - lowest) / highest * 100)}%.")
         label = _gap_label(max(top, second), min(top, second))
@@ -623,9 +632,31 @@ def numbers_supported(text: str, facts: Facts, question: str) -> bool:
     return True
 
 
+def _meaning(description: str) -> str:
+    """The Vietnamese meaning of a column without the "(tri thức chung)" mark, cut to COLUMN_MEANING_CHARS."""
+    text = description.strip()
+    if text.endswith(GENERAL_MARK):
+        text = text[: -len(GENERAL_MARK)].strip()
+    if not has_meaning(text):
+        return ""
+    return text if len(text) <= COLUMN_MEANING_CHARS else text[: COLUMN_MEANING_CHARS - 1].rstrip() + "…"
+
+
+def _column_text(column: Any) -> str:
+    meaning = _meaning(column.description_vi)
+    return f"{column.name} ({meaning})" if meaning else column.name
+
+
 def _tables(schema: SchemaContext) -> str:
-    return "\n".join(f"- {table.name}: {', '.join(column.name for column in table.columns[:15])}"
-                     for table in schema.tables)
+    """One line per table: its name and meaning, then `column (meaning)` for up to MAX_TABLE_COLUMNS columns."""
+    lines = []
+    for table in schema.tables:
+        title = table.name
+        about = _meaning(table.description_vi)
+        if about:
+            title += f" — {about}"
+        lines.append(f"- {title}: {', '.join(_column_text(column) for column in table.columns[:MAX_TABLE_COLUMNS])}")
+    return "\n".join(lines)
 
 
 @dataclass
@@ -731,6 +762,84 @@ def _check_parts(output: InsightOutputV2, facts: Facts, question: str) -> tuple[
             "gia_thuyet": hypothesis}, dropped
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# T53g: a hypothesis must be checkable with the data, and must not be copied from a sample card.
+
+# Words for things the tables cannot show; a hypothesis that names one is dropped unless the schema has such a column.
+_EXTERNAL_BASE = ("khuyến mãi", "chính sách", "chiến lược", "marketing", "quảng cáo", "đối thủ", "cạnh tranh",
+                  "thời tiết", "kinh tế", "dịch bệnh", "tâm lý")
+EXTERNAL_FACTORS = tuple(dict.fromkeys((*_EXTERNAL_BASE, *(fold(word) for word in _EXTERNAL_BASE))))
+STOPWORDS = frozenset(
+    "các của những một và là có thể nhiều khả năng được trong với cho này đó khi thì mà hay hoặc cũng vẫn đã sẽ đang "
+    "hơn nhất rất bởi vì do nên như theo từ đến tại ở không chưa còn lại ra vào lên xuống trên dưới giữa sau trước "
+    "bao nhiêu nào gì sao thế đâu ai mỗi từng mọi tất cả phải cần nếu vậy song nhưng tuy nên nhờ bị".split())
+_WORD = re.compile(r"\w+")
+_BLANK = re.compile(r"\{[^{}]*\}")
+_YES_NO = re.compile(r"(?<!\w)có\b[^?]*\bkhông\s*\??\s*$|(?<!\w)có thể nào(?!\w)", re.IGNORECASE)
+
+
+def _plain(text: str) -> str:
+    """Folded text with underscores as spaces, so `khuyen_mai` and "khuyến mãi" read the same."""
+    return re.sub(r"[_\s]+", " ", fold(text))
+
+
+def schema_vocabulary(schema: SchemaContext) -> str:
+    """Names and Vietnamese meanings of the tables and columns, folded: what a hypothesis may talk about."""
+    words: list[str] = []
+    for table in schema.tables:
+        words += [table.name, table.description_vi]
+        for column in table.columns:
+            words += [column.name, column.description_vi]
+    return _plain(" ".join(words))
+
+
+def external_factors(text: str, vocabulary: str) -> list[str]:
+    """The EXTERNAL_FACTORS words (folded) in `text` that the schema vocabulary does not have."""
+    plain = _plain(text)
+    found: list[str] = []
+    for word in EXTERNAL_FACTORS:
+        key = _plain(word)
+        if (key not in found and key not in vocabulary
+                and re.search(rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])", plain)):
+            found.append(key)
+    return found
+
+
+def hypothesis_words(text: str) -> set[str]:
+    """Content words (3 letters or more, no stop word) of a sentence, blanks `{key}` left out."""
+    return {word for word in _WORD.findall(_BLANK.sub(" ", text).lower()) if len(word) >= 3 and word not in STOPWORDS}
+
+
+def hypothesis_overlap(first: str, second: str) -> float:
+    """Jaccard overlap of the content words of two hypotheses."""
+    one, two = hypothesis_words(first), hypothesis_words(second)
+    return len(one & two) / len(one | two) if one and two else 0.0
+
+
+def copies_a_card(hypothesis: str, cards: list[StyleCard]) -> bool:
+    return any(card.gia_thuyet and hypothesis_overlap(hypothesis, card.gia_thuyet) >= HYPOTHESIS_COPY
+               for card in cards)
+
+
+def is_yes_no(question: str) -> bool:
+    """'… có … không?' and 'có thể nào …': a question that can be answered with yes or no."""
+    return bool(_YES_NO.search(question.strip()))
+
+
+def _settle(parts: dict[str, Any], written: str, questions: list[str], vocabulary: str, cards: list[StyleCard],
+            dropped: int) -> tuple[dict[str, Any], list[str], int]:
+    """Drops a hypothesis that names a factor outside the data or copies a sample card (the questions stay);
+    when the model's hypothesis (`written`) is gone for any reason, a yes/no first question moves to the end."""
+    hypothesis = parts["gia_thuyet"]
+    if hypothesis:
+        outside = external_factors(" ".join([hypothesis, *questions[:1]]), vocabulary)
+        if outside or copies_a_card(hypothesis, cards):
+            parts, dropped = {**parts, "gia_thuyet": ""}, dropped + 1
+    if written.strip() and not parts["gia_thuyet"] and questions and is_yes_no(questions[0]):
+        questions = [*questions[1:], questions[0]]
+    return parts, questions, dropped
+
+
 def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: SchemaContext, names: str = "",
                      methods: list[KnowledgeItem] | None = None, cards: list[StyleCard] | None = None) -> Insight:
     """One call for the analyst's parts, a number check per sentence, and at most one rewrite of a bad conclusion."""
@@ -739,6 +848,7 @@ def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: Schema
     fallback_parts = fallback_text(facts, facts.shape)
     fallback = compose_text(fallback_parts) or " ".join(facts.lines[:FALLBACK_FACTS])
     guide = "\n".join(f"- {item.prompt_line()}" for item in methods or []) or "- (không có)"
+    vocabulary = schema_vocabulary(schema)
     system = prompts.render("insight_v2", facts=keyed_facts(facts, names), tables=_tables(schema), methods=guide,
                             cards=style_cards_block(cards or []))
     messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
@@ -748,6 +858,7 @@ def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: Schema
         return Insight(fallback, "facts", [], error.usage, f"Không viết được nhận xét: {error}", fallback_parts)
     questions = [item.strip() for item in output.next_questions if item.strip()][:MAX_NEXT_QUESTIONS]
     parts, dropped = _check_parts(output, facts, question)
+    parts, questions, dropped = _settle(parts, output.gia_thuyet, questions, vocabulary, cards or [], dropped)
     source = "llm"
     if not parts["ket_luan"] or not numbers_supported(parts["ket_luan"], facts, question):
         bad = unsupported_numbers(parts["ket_luan"], facts, question) or ["(một số gắn sai mục)"]
@@ -764,6 +875,7 @@ def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: Schema
         usage.add(extra)
         questions = [item.strip() for item in second.next_questions if item.strip()][:MAX_NEXT_QUESTIONS] or questions
         parts, dropped = _check_parts(second, facts, question)
+        parts, questions, dropped = _settle(parts, second.gia_thuyet, questions, vocabulary, cards or [], dropped)
         source = "llm_retry"
         if not parts["ket_luan"] or not numbers_supported(parts["ket_luan"], facts, question):
             return Insight(fallback, "facts", questions, usage, None, fallback_parts)

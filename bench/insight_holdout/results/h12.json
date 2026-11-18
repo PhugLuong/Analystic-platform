@@ -1,0 +1,20 @@
+{
+ "columns": [
+  "ky",
+  "so_hoa_don"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "BIGINT"
+ ],
+ "rows": [
+  [
+   "2024-H1",
+   2873
+  ],
+  [
+   "2025-H1",
+   3317
+  ]
+ ]
+}

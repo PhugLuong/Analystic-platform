@@ -1,0 +1,54 @@
+{
+ "columns": [
+  "nhom_hang",
+  "so_mat_hang",
+  "gia_ban_tb"
+ ],
+ "column_types": [
+  "VARCHAR",
+  "BIGINT",
+  "DOUBLE"
+ ],
+ "rows": [
+  [
+   "Đồ uống",
+   16,
+   19938.0
+  ],
+  [
+   "Bánh kẹo và snack",
+   15,
+   37067.0
+  ],
+  [
+   "Chăm sóc cá nhân",
+   15,
+   57000.0
+  ],
+  [
+   "Gia vị và dầu ăn",
+   15,
+   49200.0
+  ],
+  [
+   "Lương thực",
+   15,
+   43980.0
+  ],
+  [
+   "Sữa và chế phẩm",
+   15,
+   76267.0
+  ],
+  [
+   "Thực phẩm tươi",
+   15,
+   48200.0
+  ],
+  [
+   "Đồ gia dụng",
+   15,
+   45133.0
+  ]
+ ]
+}
