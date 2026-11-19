@@ -4,6 +4,7 @@ import type { ResultRecord } from "../api/types";
 export function insightStepDetail(source: unknown): string {
   if (source === "llm") return "đã kiểm số liệu";
   if (source === "llm_retry") return "đã sửa một lần để khớp số liệu";
+  if (source === "llm_list") return "LLM viết, bổ sung danh sách đủ mục";
   return "dùng số liệu chính";
 }
 

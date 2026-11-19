@@ -1,0 +1,9 @@
+bang,truong,y_nghia
+top_subscribed,,"Danh sách 1.000 kênh YouTube có nhiều người đăng ký nhất, mỗi dòng là một kênh."
+top_subscribed,rank,Thứ hạng của kênh theo số người đăng ký trong tệp gốc.
+top_subscribed,youtube_channel,Tên kênh YouTube.
+top_subscribed,subscribers,Số người đăng ký kênh.
+top_subscribed,video_views,Tổng lượt xem video của kênh.
+top_subscribed,video_count,Số video đã đăng của kênh.
+top_subscribed,category,Danh mục (thể loại) của kênh.
+top_subscribed,started,Năm kênh được lập.

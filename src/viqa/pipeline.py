@@ -6,12 +6,14 @@ from collections.abc import Iterator
 
 from viqa.catalog import Catalog
 from viqa.chart import is_ordered, recommend_chart
+from viqa.chart_vocab import PLAIN_KINDS, chart_vocab
 from viqa.config import Settings
 from viqa.contracts import Answer, Attempt, Event, ExecutionResult, FollowUp, SchemaContext
 from viqa.describe import describe_data, document_result
 from viqa.executor import execute
 from viqa.followup import FollowUpCompositionError, compose_followup
 from viqa.insight import column_meanings, compute_facts, display_names, write_insight, write_insight_v2
+from viqa.insight_v3 import write_insight_v3
 from viqa.knowledge import KnowledgeStore, domain_context, method_context
 from viqa.knowledge.exemplars import insight_examples, sql_examples
 from viqa.knowledge.fields import FieldDictionary, fill_general
@@ -219,7 +221,17 @@ class Pipeline:
         answer.facts = facts.lines
         yield Event(type="stats", payload={"facts": facts.lines})
         methods = method_context(self.knowledge, "analyze", answer.question) if self.knowledge is not None else []
-        if self.settings.insight_style:  # T53b: the analyst's parts, with style cards when they are on
+        if self.settings.insight_style >= 3:  # T56b: the note follows the chart that is drawn
+            styles = self.knowledge.styles if self.knowledge is not None else default_bank()
+            vocab = chart_vocab(answer.chart_spec, answer.result, facts, column_meanings(schema),
+                                styles.chart_vocabulary)
+            cards = (styles.search_chart(answer.question, vocab.kind, facts.shape)
+                     if self.settings.insight_cards and vocab.kind not in PLAIN_KINDS else [])  # T56i: no layout cards
+            names = display_names(list(answer.result.columns), answer.plan)
+            insight = write_insight_v3(self.llm, answer.question, facts, schema, names, methods, cards, vocab)
+            answer.insight_chart_kind, answer.insight_anchor = insight.chart_kind, insight.anchor
+            answer.insight_warnings = insight.notes
+        elif self.settings.insight_style:  # T53b: the analyst's parts, with style cards when they are on
             cards = []
             if self.settings.insight_cards:
                 styles = self.knowledge.styles if self.knowledge is not None else default_bank()
@@ -234,6 +246,7 @@ class Pipeline:
         answer.insight, answer.insight_source = insight.text, insight.source
         answer.insight_parts, answer.insight_dropped = insight.parts, insight.dropped
         answer.next_questions = insight.next_questions
+        answer.insight_fallback_reason = insight.fallback_reason
         if insight.warning:
             answer.warnings.append(insight.warning)
         yield Event(type="insight", payload={

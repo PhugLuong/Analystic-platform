@@ -1,0 +1,17 @@
+bang,truong,y_nghia
+owid_monkeypox_data,,"Số ca đậu mùa khỉ theo ngày của từng quốc gia và các nhóm tổng hợp (châu lục, toàn thế giới), nguồn Our World in Data. Các dòng tổng hợp có iso_code bắt đầu bằng OWID."
+owid_monkeypox_data,location,"Tên quốc gia hoặc nhóm tổng hợp (châu lục, toàn thế giới)."
+owid_monkeypox_data,iso_code,Mã quốc gia ISO; các nhóm tổng hợp dùng mã bắt đầu bằng OWID.
+owid_monkeypox_data,date,Ngày báo cáo.
+owid_monkeypox_data,total_cases,Tổng số ca xác nhận tích lũy đến ngày đó.
+owid_monkeypox_data,total_deaths,Tổng số ca tử vong tích lũy đến ngày đó.
+owid_monkeypox_data,new_cases,Số ca mới trong ngày.
+owid_monkeypox_data,new_deaths,Số ca tử vong mới trong ngày.
+owid_monkeypox_data,new_cases_smoothed,"Số ca mới trong ngày, trung bình trượt bảy ngày."
+owid_monkeypox_data,new_deaths_smoothed,"Số ca tử vong mới trong ngày, trung bình trượt bảy ngày."
+owid_monkeypox_data,new_cases_per_million,Số ca mới trong ngày trên một triệu dân.
+owid_monkeypox_data,total_cases_per_million,Tổng số ca tích lũy trên một triệu dân.
+owid_monkeypox_data,new_cases_smoothed_per_million,Số ca mới trung bình trượt bảy ngày trên một triệu dân.
+owid_monkeypox_data,new_deaths_per_million,Số ca tử vong mới trong ngày trên một triệu dân.
+owid_monkeypox_data,total_deaths_per_million,Tổng số ca tử vong tích lũy trên một triệu dân.
+owid_monkeypox_data,new_deaths_smoothed_per_million,Số ca tử vong mới trung bình trượt bảy ngày trên một triệu dân.

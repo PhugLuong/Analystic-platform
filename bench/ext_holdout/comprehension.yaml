@@ -1,0 +1,123 @@
+# T56c: phép thử đọc hiểu cho 30 câu của bench/ext_holdout. Cùng định dạng với bench/ext/comprehension.yaml;
+# đáp án lấy từ gold/<id>.json (theo dữ liệu, không theo reference_en khi hai bên lệch nhau).
+items:
+- id: h01
+  q_main: {q: "Số hành khách nào phổ biến nhất trên mỗi chuyến?", a: "Chuyến chỉ có 1 hành khách."}
+  q_detail: {q: "Chuyến một hành khách chiếm bao nhiêu phần trăm?", a: "Khoảng 69,6%.", number: 69.62, tolerance: 0.01}
+  q_compare: {q: "Chuyến một hành khách nhiều gấp khoảng mấy lần chuyến hai hành khách?", a: "Khoảng 4,8 lần (6.962 so với 1.457 chuyến)."}
+- id: h02
+  q_main: {q: "Giá cước trung bình tăng hay giảm qua các năm?", a: "Nhìn chung tăng từ 2009 đến 2015, chỉ giảm nhẹ ở năm 2010."}
+  q_detail: {q: "Năm nào có giá cước trung bình cao nhất và là bao nhiêu?", a: "Năm 2015, khoảng 13,14.", number: 13.14, tolerance: 0.01}
+  q_compare: {q: "Giá cước năm 2015 cao hơn năm 2009 khoảng bao nhiêu?", a: "Khoảng 2,9 (13,14 so với 10,23)."}
+- id: h03
+  q_main: {q: "Giá cước trung bình cao nhất vào giờ nào trong ngày?", a: "5 giờ sáng."}
+  q_detail: {q: "Giá cước trung bình cao nhất là bao nhiêu?", a: "Khoảng 15,76 (lúc 5 giờ).", number: 15.76, tolerance: 0.01}
+  q_compare: {q: "Giờ cao nhất hơn giờ thấp nhất khoảng bao nhiêu?", a: "Khoảng 5,2 (15,76 so với 10,60 lúc 19 giờ)."}
+- id: h04
+  q_main: {q: "Ngày nào trong tuần có giá cước trung bình cao nhất?", a: "Chủ nhật."}
+  q_detail: {q: "Giá cước trung bình cao nhất là bao nhiêu?", a: "Khoảng 11,87 (Chủ nhật).", number: 11.87, tolerance: 0.01}
+  q_compare: {q: "Chủ nhật cao hơn ngày thấp nhất khoảng bao nhiêu?", a: "Khoảng 1,0 (11,87 so với 10,85 của thứ Hai)."}
+- id: h05
+  q_main: {q: "Giá cước trung bình của một chuyến là bao nhiêu?", a: "Khoảng 11,35."}
+  q_detail: {q: "Cho biết giá cước trung bình của một chuyến.", a: "Khoảng 11,35.", number: 11.35, tolerance: 0.01}
+  q_compare: {q: "Giá cước trung bình cao hơn hay thấp hơn trung vị và chênh khoảng bao nhiêu?", a: "Cao hơn trung vị khoảng 2,85 (11,35 so với 8,5)."}
+- id: h06
+  q_main: {q: "Loại cơ sở (theo mã) nào có lượng điện trung bình mỗi phiên sạc cao nhất?", a: "Loại 4."}
+  q_detail: {q: "Lượng điện trung bình cao nhất là bao nhiêu kWh?", a: "Khoảng 6,88 kWh (loại 4).", number: 6.88, tolerance: 0.01}
+  q_compare: {q: "Loại cao nhất hơn loại thấp nhất khoảng bao nhiêu kWh?", a: "Khoảng 1,5 kWh (6,88 so với 5,42 của loại 1)."}
+- id: h07
+  q_main: {q: "Các phiên sạc tập trung vào những ngày nào trong tuần?", a: "Các ngày từ thứ Hai đến thứ Sáu, nhiều nhất thứ Năm; cuối tuần rất ít."}
+  q_detail: {q: "Ngày nhiều phiên sạc nhất có bao nhiêu phiên?", a: "Thứ Năm, 501 phiên.", number: 501, tolerance: 0}
+  q_compare: {q: "Thứ Năm nhiều gấp khoảng mấy lần thứ Bảy?", a: "Khoảng 9,5 lần (501 so với 53 phiên)."}
+- id: h08
+  q_main: {q: "Loại cơ sở nào chiếm nhiều phiên sạc nhất?", a: "Loại 3."}
+  q_detail: {q: "Loại 3 chiếm bao nhiêu phần trăm tổng doanh thu?", a: "Khoảng 74,0%.", number: 74.02, tolerance: 0.01}
+  q_compare: {q: "Phần doanh thu của loại 3 cao hơn phần phiên sạc của nó khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 18 điểm phần trăm (74,0% so với 56,0%)."}
+- id: h09
+  q_main: {q: "Thời gian sạc trung bình thay đổi thế nào trong ngày?", a: "Quanh mức 2 đến 3 giờ, cao nhất lúc 11 giờ, giảm dần về buổi tối và thấp nhất lúc 23 giờ."}
+  q_detail: {q: "Thời gian sạc trung bình cao nhất là bao nhiêu giờ?", a: "Khoảng 3,23 giờ (phiên bắt đầu lúc 11 giờ).", number: 3.23, tolerance: 0.01}
+  q_compare: {q: "Thời gian sạc lúc 11 giờ gấp khoảng mấy lần lúc 23 giờ?", a: "Khoảng 5,1 lần (3,23 giờ so với 0,63 giờ)."}
+- id: h10
+  q_main: {q: "Tổng điện năng của tất cả các phiên sạc là bao nhiêu kWh?", a: "Khoảng 13.101 kWh."}
+  q_detail: {q: "Cho biết tổng điện năng chính xác đến hàng đơn vị.", a: "13.101 kWh.", number: 13101.42, tolerance: 0.001}
+  q_compare: {q: "Tổng điện năng cao hơn hay thấp hơn 10.000 kWh, chênh khoảng bao nhiêu?", a: "Cao hơn khoảng 3.100 kWh."}
+- id: h11
+  q_main: {q: "Yếu tố nào tương quan mạnh nhất với tổng giá trị mua hàng?", a: "Giá trị mua một lần."}
+  q_detail: {q: "Hệ số tương quan mạnh nhất là bao nhiêu?", a: "Khoảng 0,92 (giá trị mua một lần).", number: 0.917, tolerance: 0.01}
+  q_compare: {q: "Giá trị mua một lần tương quan mạnh hơn giá trị mua trả góp khoảng bao nhiêu?", a: "Khoảng 0,24 (0,917 so với 0,679)."}
+- id: h12
+  q_main: {q: "Yếu tố nào tương quan mạnh nhất với tổng giá trị mua hàng trong nhóm được xét?", a: "Số tiền thanh toán."}
+  q_detail: {q: "Hệ số tương quan mạnh nhất là bao nhiêu?", a: "Khoảng 0,61 (số tiền thanh toán).", number: 0.607, tolerance: 0.01}
+  q_compare: {q: "Số tiền thanh toán tương quan mạnh hơn tần suất mua trả góp khoảng bao nhiêu?", a: "Khoảng 0,29 (0,607 so với 0,316)."}
+- id: h13
+  q_main: {q: "Tần suất ứng tiền mặt và tần suất mua hàng liên quan với nhau thế nào?", a: "Ngược chiều và yếu, hệ số khoảng -0,32."}
+  q_detail: {q: "Hệ số tương quan giữa hai tần suất là bao nhiêu?", a: "Khoảng -0,32.", number: -0.317, tolerance: 0.02}
+  q_compare: {q: "Hai tần suất cùng chiều hay ngược chiều?", a: "Ngược chiều: tần suất ứng tiền mặt cao thì tần suất mua hàng có xu hướng thấp."}
+- id: h14
+  q_main: {q: "Dữ liệu có bao nhiêu kênh YouTube?", a: "973 kênh, thuộc 18 danh mục."}
+  q_detail: {q: "Số kênh trong dữ liệu là bao nhiêu?", a: "973 kênh.", number: 973, tolerance: 0}
+  q_compare: {q: "Trung bình mỗi danh mục có khoảng bao nhiêu kênh?", a: "Khoảng 54 kênh (973 chia 18)."}
+- id: h15
+  q_main: {q: "Danh mục nào có nhiều kênh nhất?", a: "Entertainment."}
+  q_detail: {q: "Danh mục đứng đầu có bao nhiêu kênh?", a: "Entertainment, 241 kênh.", number: 241, tolerance: 0}
+  q_compare: {q: "Entertainment hơn danh mục đứng thứ hai bao nhiêu kênh?", a: "Hơn 19 kênh (241 so với 222 của Music)."}
+- id: h16
+  q_main: {q: "Danh mục nào có số người đăng ký trung bình mỗi kênh cao nhất?", a: "Trailers."}
+  q_detail: {q: "Số người đăng ký trung bình cao nhất là bao nhiêu?", a: "Khoảng 35,6 triệu (Trailers).", number: 35600000, tolerance: 0.01}
+  q_compare: {q: "Trailers gấp khoảng mấy lần danh mục đứng thứ ba?", a: "Khoảng 1,4 lần (35,6 triệu so với 25,9 triệu của Sports)."}
+- id: h17
+  q_main: {q: "Danh mục nào có tỷ lệ kênh trên 50 triệu người đăng ký cao nhất?", a: "Shows, kế đến là Sports."}
+  q_detail: {q: "Tỷ lệ cao nhất là bao nhiêu phần trăm?", a: "Khoảng 21,4% (Shows).", number: 21.43, tolerance: 0.01}
+  q_compare: {q: "Shows gấp khoảng mấy lần Music về tỷ lệ này?", a: "Khoảng 3,2 lần (21,4% so với 6,8%)."}
+- id: h18
+  q_main: {q: "Kênh nào có nhiều người đăng ký nhất?", a: "T-Series."}
+  q_detail: {q: "Kênh đứng đầu có bao nhiêu người đăng ký?", a: "T-Series, khoảng 222 triệu.", number: 222000000, tolerance: 0.01}
+  q_compare: {q: "Kênh đứng đầu hơn kênh thứ hai khoảng bao nhiêu người đăng ký?", a: "Khoảng 68 triệu (222 triệu so với 154 triệu của YouTube Movies)."}
+- id: h19
+  q_main: {q: "Ngành nào có nhiều công ty nhất trong dữ liệu?", a: "Health Care Services & Hospitals."}
+  q_detail: {q: "Ngành đứng đầu có bao nhiêu công ty?", a: "685 công ty.", number: 685, tolerance: 0}
+  q_compare: {q: "Ngành đứng đầu hơn ngành thứ hai bao nhiêu công ty?", a: "Hơn 154 công ty (685 so với 531 của Colleges & Universities)."}
+- id: h20
+  q_main: {q: "Điểm đánh giá trung bình của các công ty là bao nhiêu?", a: "Khoảng 3,89."}
+  q_detail: {q: "Cho biết điểm đánh giá trung bình.", a: "Khoảng 3,89.", number: 3.89, tolerance: 0.01}
+  q_compare: {q: "Điểm trung bình cao hơn hay thấp hơn mốc 4, kém khoảng bao nhiêu?", a: "Thấp hơn mốc 4 khoảng 0,11."}
+- id: h21
+  q_main: {q: "Nhóm quy mô nhân sự nào có điểm đánh giá trung bình cao nhất?", a: "Nhóm 51 đến 200 nhân viên."}
+  q_detail: {q: "Điểm đánh giá trung bình cao nhất là bao nhiêu?", a: "Khoảng 3,99.", number: 3.99, tolerance: 0.01}
+  q_compare: {q: "Nhóm cao nhất hơn nhóm thấp nhất khoảng bao nhiêu điểm?", a: "Khoảng 0,15 điểm (3,99 so với 3,84 của nhóm 5001 đến 10000 nhân viên); các nhóm khác nhau rất ít."}
+- id: h22
+  q_main: {q: "Lý do liên hệ nào chiếm nhiều yêu cầu hơn?", a: "Hỗ trợ (support)."}
+  q_detail: {q: "Yêu cầu hỗ trợ chiếm bao nhiêu phần trăm?", a: "Khoảng 60,5%.", number: 60.47, tolerance: 0.01}
+  q_compare: {q: "Hỗ trợ nhiều hơn đăng ký mới khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 21 điểm phần trăm (60,5% so với 39,5%)."}
+- id: h23
+  q_main: {q: "Nam hay nữ có tỷ lệ chọn gói đăng ký năm cao hơn?", a: "Nam, nhưng chênh rất nhỏ."}
+  q_detail: {q: "Bao nhiêu phần trăm khách nam chọn gói năm?", a: "Khoảng 64,3%.", number: 64.29, tolerance: 0.01}
+  q_compare: {q: "Tỷ lệ chọn gói năm của nam hơn nữ khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 1,1 điểm phần trăm (64,3% so với 63,2%)."}
+- id: h24
+  q_main: {q: "Khách của gói nào mở nhiều yêu cầu hỗ trợ hơn?", a: "Gói tháng (prd_2)."}
+  q_detail: {q: "Gói đó có bao nhiêu yêu cầu hỗ trợ?", a: "79 yêu cầu.", number: 79, tolerance: 0}
+  q_compare: {q: "Gói tháng nhiều hơn gói năm bao nhiêu yêu cầu hỗ trợ?", a: "Hơn 17 yêu cầu (79 so với 62)."}
+- id: h25
+  q_main: {q: "Điện thoại Android 12 hay Android 2.3 có thông số cao hơn?", a: "Android 12 cao hơn ở cả pin, bộ nhớ và camera chính."}
+  q_detail: {q: "Dung lượng pin trung bình của máy Android 12 là bao nhiêu?", a: "Khoảng 4.554.", number: 4554, tolerance: 0.01}
+  q_compare: {q: "Bộ nhớ của máy Android 12 gấp khoảng mấy lần máy Android 2.3?", a: "Khoảng 9,3 lần (7,01 so với 0,75)."}
+- id: h26
+  q_main: {q: "Tổ hợp hệ điều hành và bộ xử lý nào phổ biến nhất?", a: "Android 6.0 Marshmallow với MediaTek."}
+  q_detail: {q: "Tổ hợp đứng đầu có bao nhiêu mẫu?", a: "102 mẫu.", number: 102, tolerance: 0}
+  q_compare: {q: "Tổ hợp đứng đầu hơn tổ hợp thứ ba bao nhiêu mẫu?", a: "Hơn 12 mẫu (102 so với 90 của Android 4.4.2 với MediaTek)."}
+- id: h27
+  q_main: {q: "Máy Android 12 hay Android 2.3 có màn hình lớn hơn?", a: "Android 12."}
+  q_detail: {q: "Kích thước màn hình trung bình của máy Android 12 là bao nhiêu?", a: "Khoảng 6,53 inch.", number: 6.53, tolerance: 0.01}
+  q_compare: {q: "Số điểm ảnh trung bình của máy Android 12 gấp khoảng mấy lần máy Android 2.3?", a: "Khoảng 5,6 lần (2,79 triệu so với 0,50 triệu)."}
+- id: h28
+  q_main: {q: "Tốc độ tăng doanh số và tốc độ tăng số cửa hàng của các nhà hàng Future50 liên hệ với nhau thế nào?", a: "Cùng chiều và rất mạnh, hệ số khoảng 0,9."}
+  q_detail: {q: "Hệ số tương quan là bao nhiêu?", a: "Khoảng 0,9.", number: 0.9, tolerance: 0.02}
+  q_compare: {q: "Nhà hàng mở thêm cửa hàng nhanh thường có doanh số tăng nhanh hay chậm?", a: "Nhanh, vì hai chỉ số tương quan dương mạnh."}
+- id: h29
+  q_main: {q: "Nhóm nào có tốc độ tăng doanh số trung bình cao nhất trong Top 250?", a: "Fast Casual & Pizza."}
+  q_detail: {q: "Tốc độ tăng cao nhất là bao nhiêu phần trăm?", a: "Khoảng 23,8%.", number: 23.8, tolerance: 0.01}
+  q_compare: {q: "Nhóm đứng đầu hơn nhóm thứ hai khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 7,0 điểm phần trăm (23,8% so với 16,8% của Healthy)."}
+- id: h30
+  q_main: {q: "Nhóm nào có tốc độ tăng số cửa hàng trung bình cao nhất trong Top 250?", a: "Fast Casual & Pizza."}
+  q_detail: {q: "Tốc độ tăng cao nhất là bao nhiêu phần trăm?", a: "Khoảng 18,2%.", number: 18.2, tolerance: 0.01}
+  q_compare: {q: "Nhóm đứng đầu hơn nhóm thứ hai khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 5,6 điểm phần trăm (18,2% so với 12,65% của Fast Casual & Burger)."}

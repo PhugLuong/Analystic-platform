@@ -13,7 +13,6 @@ import yaml
 from viqa.bench.__main__ import _parser, main
 from viqa.bench.insight_eval import (
     BLIND_LABELS,
-    VARIANTS,
     build_blind,
     compute_metrics,
     content_words,
@@ -317,7 +316,7 @@ def test_metrics_ignore_records_with_an_error(cases):
 @needs_data
 def test_blind_sheet_has_75_unlabelled_insights_and_a_matching_key(cases, catalogs, tmp_path):
     runs = {}
-    for variant in VARIANTS:
+    for variant in ("V0", "V1", "V2"):  # T56b: V3 exists now; the sheet takes any three
         runs[variant] = tmp_path / variant
         run_insight(cases, variant, TextLLM(), Settings(), catalogs, runs[variant], model="fake-model")
     out = tmp_path / "blind"
@@ -351,7 +350,7 @@ def test_blind_sheet_has_75_unlabelled_insights_and_a_matching_key(cases, catalo
 
 @needs_data
 def test_blind_sheet_needs_all_cases_and_one_model(cases, catalogs, tmp_path):
-    runs = {variant: tmp_path / variant for variant in VARIANTS}
+    runs = {variant: tmp_path / variant for variant in ("V0", "V1", "V2")}
     run_insight(cases, "V0", TextLLM(), Settings(), catalogs, runs["V0"], model="a")
     run_insight(cases, "V1", TextLLM(), Settings(), catalogs, runs["V1"], model="b")
     run_insight(cases[:5], "V2", TextLLM(), Settings(), catalogs, runs["V2"], model="a")

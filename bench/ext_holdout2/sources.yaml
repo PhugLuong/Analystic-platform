@@ -1,0 +1,17 @@
+# T56c: tệp nguồn của từng workspace trong bộ giữ kín thứ hai (đường dẫn tính từ thư mục raw của data/ext_bench3).
+ext_migrants:
+- daco_csv/kaggle__jmataya__missingmigrants/MissingMigrantsProject.csv
+ext_youtube1000:
+- daco_csv/kaggle__themrityunjaypathak__most-subscribed-1000-youtube-channels/topSubscribed.csv
+ext_nasdaq:
+- daco_csv/kaggle__kalilurrahman__nasdaq100-stock-price-data/NASDAQ_100_Data_From_2010.csv
+ext_mpox:
+- daco_csv/kaggle__utkarshx27__mpox-monkeypox-data/owid-monkeypox-data.csv
+ext_airquality:
+- daco_csv/kaggle__epa__air-quality/epa_air_quality_annual_summary.csv
+ext_pokemon:
+- daco_csv/kaggle__igorcoelho24__pokemon-all-generations/Pokemon_full.csv
+ext_nba:
+- daco_csv/kaggle__tanatmetmaolee__nba-player-statistics-2023/2023_nba_player_stats.csv
+ext_ibm:
+- daco_csv/kaggle__bhanuprasanna527__stock-market-prediction/2 Year IBM Stock Data.csv

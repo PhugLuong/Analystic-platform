@@ -1,0 +1,136 @@
+# T56c: phép thử đọc hiểu cho 33 câu của bench/ext. Mỗi câu có 3 câu hỏi kiểm tra, đáp án lấy từ gold/<id>.json.
+# q_main: kết luận chính; q_detail: một mục nổi bật cùng con số (number là giá trị ở gold, tolerance là sai số tương đối);
+# q_compare: một phép so sánh hoặc xu hướng. Người trả lời chỉ được đọc đoạn nhận xét, không xem bảng số.
+items:
+- id: e01
+  q_main: {q: "Phòng ban nào có tổng chi phí cao nhất?", a: "Product Management."}
+  q_detail: {q: "Phòng ban chi nhiều nhất chi tổng cộng khoảng bao nhiêu?", a: "Product Management, khoảng 7,76 triệu.", number: 7764542, tolerance: 0.02}
+  q_compare: {q: "Phòng ban chi nhiều nhất hơn phòng đứng thứ hai khoảng bao nhiêu?", a: "Hơn Customer Support khoảng 1,0 triệu (7,76 triệu so với 6,76 triệu)."}
+- id: e02
+  q_main: {q: "Phòng ban nào có giá trị trung bình mỗi khoản chi cao nhất?", a: "Customer Support."}
+  q_detail: {q: "Giá trị trung bình mỗi khoản chi cao nhất là bao nhiêu và ở phòng nào?", a: "Customer Support, khoảng 76,8 nghìn.", number: 76788.58, tolerance: 0.02}
+  q_compare: {q: "Phòng cao nhất gấp khoảng mấy lần phòng thấp nhất về giá trị trung bình mỗi khoản chi?", a: "Khoảng 4 lần (76,8 nghìn so với 19,1 nghìn của Development)."}
+- id: e03
+  q_main: {q: "Danh mục nào có tổng chi phí cao nhất?", a: "Services."}
+  q_detail: {q: "Danh mục chi nhiều nhất chi tổng cộng khoảng bao nhiêu?", a: "Services, khoảng 11,4 triệu.", number: 11400891, tolerance: 0.02}
+  q_compare: {q: "Danh mục cao nhất hơn danh mục đứng thứ hai khoảng bao nhiêu?", a: "Hơn Assets khoảng 2,9 triệu (11,4 triệu so với 8,5 triệu)."}
+- id: e04
+  q_main: {q: "Phòng ban nào có nhiều khoản chi ở trạng thái Processed nhất?", a: "HR và Finance, mỗi phòng 24 khoản."}
+  q_detail: {q: "Số khoản chi Processed cao nhất của một phòng ban là bao nhiêu?", a: "24 khoản (HR và Finance).", number: 24, tolerance: 0}
+  q_compare: {q: "Phòng nhiều nhất hơn phòng ít nhất bao nhiêu khoản Processed?", a: "Hơn 10 khoản (24 so với 14 của Sales)."}
+- id: e05
+  q_main: {q: "Danh mục sự cố nào chiếm đa số?", a: "Hardware (phần cứng)."}
+  q_detail: {q: "Danh mục có nhiều sự cố nhất có bao nhiêu sự cố?", a: "Hardware, 336 sự cố.", number: 336, tolerance: 0}
+  q_compare: {q: "Hardware nhiều gấp khoảng mấy lần danh mục đứng thứ hai?", a: "Khoảng 6,6 lần (336 so với 51 của Network)."}
+- id: e06
+  q_main: {q: "Các sự cố phần cứng tập trung ở địa điểm nào?", a: "Australia."}
+  q_detail: {q: "Địa điểm có nhiều sự cố phần cứng nhất có bao nhiêu sự cố?", a: "Australia, 241 sự cố.", number: 241, tolerance: 0}
+  q_compare: {q: "Australia nhiều gấp khoảng mấy lần địa điểm đứng thứ hai?", a: "Khoảng 9,6 lần (241 so với 25 sự cố của UK, United States và India)."}
+- id: e07
+  q_main: {q: "Phòng ban nào đạt tỷ lệ mục tiêu cao nhất?", a: "IT."}
+  q_detail: {q: "Tỷ lệ mục tiêu đạt được cao nhất là bao nhiêu phần trăm?", a: "IT, 48,8%.", number: 48.8, tolerance: 0.01}
+  q_compare: {q: "IT cao gấp khoảng mấy lần phòng đứng thứ hai?", a: "Khoảng 2,1 lần (48,8% so với 23,4% của HR)."}
+- id: e08
+  q_main: {q: "Số sự cố hằng tháng có xu hướng tăng hay giảm rõ rệt không?", a: "Không, dao động quanh 26 đến 46 sự cố mỗi tháng, không có xu hướng rõ."}
+  q_detail: {q: "Tháng nào có nhiều sự cố nhất và bao nhiêu?", a: "Tháng 4 năm 2023, 46 sự cố.", number: 46, tolerance: 0}
+  q_compare: {q: "Tháng cao nhất hơn tháng thấp nhất bao nhiêu sự cố?", a: "Hơn 20 sự cố (46 so với 26 vào tháng 11 năm 2023)."}
+- id: e09
+  q_main: {q: "Gói đăng ký nào có nhiều khách hơn?", a: "prd_1."}
+  q_detail: {q: "Gói nhiều khách nhất chiếm bao nhiêu phần trăm?", a: "prd_1, khoảng 63,9%.", number: 63.86, tolerance: 0.01}
+  q_compare: {q: "prd_1 nhiều gấp khoảng mấy lần prd_2 về số khách?", a: "Khoảng 1,8 lần (6.500 so với 3.679 khách)."}
+- id: e10
+  q_main: {q: "Sản phẩm nào có doanh thu đăng ký cao hơn?", a: "prd_1."}
+  q_detail: {q: "Doanh thu đăng ký của sản phẩm cao hơn là bao nhiêu?", a: "prd_1, khoảng 7,8 triệu.", number: 7800000, tolerance: 0.01}
+  q_compare: {q: "Doanh thu của prd_1 gấp khoảng mấy lần prd_2?", a: "Khoảng 17 lần (7,8 triệu so với 0,46 triệu)."}
+- id: e11
+  q_main: {q: "Độ tuổi trung bình của khách hàng là bao nhiêu?", a: "Khoảng 58,4 tuổi."}
+  q_detail: {q: "Cho biết độ tuổi trung bình chính xác đến một chữ số thập phân.", a: "58,4 tuổi.", number: 58.39, tolerance: 0.01}
+  q_compare: {q: "Độ tuổi trung bình cao hơn hay thấp hơn 50 tuổi, và hơn khoảng bao nhiêu?", a: "Cao hơn 50 tuổi khoảng 8,4 tuổi."}
+- id: e12
+  q_main: {q: "Giới tính nào chiếm nhiều khách hơn?", a: "Nam."}
+  q_detail: {q: "Nam chiếm bao nhiêu phần trăm số khách?", a: "Khoảng 60,0% (6.111 khách).", number: 60.04, tolerance: 0.01}
+  q_compare: {q: "Nam hơn nữ khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 20 điểm phần trăm (60,0% so với 40,0%)."}
+- id: e13
+  q_main: {q: "Khách hàng chủ yếu liên hệ qua kênh nào?", a: "Điện thoại (phone)."}
+  q_detail: {q: "Kênh điện thoại chiếm bao nhiêu phần trăm?", a: "Khoảng 87,1% (8.728 lượt).", number: 87.14, tolerance: 0.01}
+  q_compare: {q: "Kênh điện thoại nhiều gấp khoảng mấy lần email?", a: "Khoảng 6,8 lần (8.728 so với 1.288)."}
+- id: e14
+  q_main: {q: "Số yêu cầu của khách hàng tăng hay giảm qua các năm?", a: "Tăng liên tục từ 2017 đến 2021."}
+  q_detail: {q: "Năm nào có nhiều yêu cầu nhất và bao nhiêu?", a: "Năm 2021, 4.107 yêu cầu.", number: 4107, tolerance: 0}
+  q_compare: {q: "Số yêu cầu năm 2021 gấp khoảng mấy lần năm 2017?", a: "Khoảng 7,6 lần (4.107 so với 541)."}
+- id: e15
+  q_main: {q: "Loại khu vực nào có tỷ lệ chuyển đổi cao nhất?", a: "Rural (nông thôn)."}
+  q_detail: {q: "Tỷ lệ chuyển đổi cao nhất là bao nhiêu phần trăm?", a: "Rural, khoảng 19,2%.", number: 19.15, tolerance: 0.01}
+  q_compare: {q: "Rural cao hơn Urban khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 5,5 điểm phần trăm (19,15% so với 13,68%)."}
+- id: e16
+  q_main: {q: "Nhóm khách nào có tỷ lệ chuyển đổi cao hơn, được giới thiệu hay không?", a: "Khách không được giới thiệu."}
+  q_detail: {q: "Tỷ lệ chuyển đổi của khách không được giới thiệu là bao nhiêu?", a: "Khoảng 16,8%.", number: 16.84, tolerance: 0.01}
+  q_compare: {q: "Khách không được giới thiệu cao hơn khách được giới thiệu khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 4,9 điểm phần trăm (16,84% so với 11,95%)."}
+- id: e17
+  q_main: {q: "Kênh liên hệ nào có tỷ lệ chuyển đổi cao nhất?", a: "Multichannel."}
+  q_detail: {q: "Tỷ lệ chuyển đổi cao nhất là bao nhiêu phần trăm?", a: "Multichannel, khoảng 16,8%.", number: 16.78, tolerance: 0.01}
+  q_compare: {q: "Kênh cao nhất hơn kênh thấp nhất khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 4,0 điểm phần trăm (16,78% so với 12,75% của Phone)."}
+- id: e18
+  q_main: {q: "Loại ưu đãi nào có tỷ lệ chuyển đổi cao nhất?", a: "Discount (giảm giá)."}
+  q_detail: {q: "Tỷ lệ chuyển đổi của ưu đãi tốt nhất là bao nhiêu?", a: "Discount, khoảng 17,8%.", number: 17.84, tolerance: 0.01}
+  q_compare: {q: "Discount cao hơn trường hợp không có ưu đãi khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 7,4 điểm phần trăm (17,84% so với 10,40%)."}
+- id: e19
+  q_main: {q: "Khách hàng sống chủ yếu ở loại khu vực nào?", a: "Surburban (ngoại ô), kế đến là Urban."}
+  q_detail: {q: "Loại khu vực đông nhất chiếm bao nhiêu phần trăm khách?", a: "Surburban, khoảng 45,0%.", number: 45.02, tolerance: 0.01}
+  q_compare: {q: "Khu vực đông nhất gấp khoảng mấy lần khu vực ít nhất?", a: "Khoảng 3,1 lần (45,0% so với 14,6% của Rural)."}
+- id: e20
+  q_main: {q: "Tỷ lệ chuyển đổi của nhóm khách có giá trị lịch sử mua hàng trên 400 là bao nhiêu?", a: "Khoảng 18,7%."}
+  q_detail: {q: "Nhóm này có bao nhiêu khách?", a: "1.973 khách.", number: 1973, tolerance: 0}
+  q_compare: {q: "Tỷ lệ chuyển đổi này cao hay thấp hơn mốc 20%?", a: "Thấp hơn, kém khoảng 1,4 điểm phần trăm (18,65% so với 20%)."}
+- id: e21
+  q_main: {q: "Nhóm nhà hàng nào có tổng doanh số cao nhất trong Top 250?", a: "Quick Service & Burger."}
+  q_detail: {q: "Tổng doanh số cao nhất là bao nhiêu?", a: "Quick Service & Burger, khoảng 79,4 nghìn.", number: 79384, tolerance: 0.01}
+  q_compare: {q: "Nhóm cao nhất gấp khoảng mấy lần nhóm đứng thứ hai?", a: "Khoảng 2,5 lần (79.384 so với 31.889 của Coffee Cafe)."}
+- id: e22
+  q_main: {q: "Nhóm nhà hàng nào có doanh số trung bình mỗi nhà hàng cao nhất?", a: "Quick Service & Coffee Cafe."}
+  q_detail: {q: "Doanh số trung bình cao nhất là bao nhiêu?", a: "Quick Service & Coffee Cafe, khoảng 7.972.", number: 7972.25, tolerance: 0.01}
+  q_compare: {q: "Nhóm cao nhất hơn nhóm đứng thứ hai khoảng bao nhiêu?", a: "Hơn khoảng 1,9 nghìn (7.972 so với 6.106 của Burger)."}
+- id: e23
+  q_main: {q: "Nhà hàng nào trong Future50 có tốc độ tăng doanh số cao nhất?", a: "Evergreens."}
+  q_detail: {q: "Tốc độ tăng doanh số cao nhất là bao nhiêu phần trăm?", a: "Evergreens, 130,5%.", number: 130.5, tolerance: 0.01}
+  q_compare: {q: "Nhà hàng đứng đầu hơn nhà hàng thứ năm khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 53 điểm phần trăm (130,5% so với 77,1% của Pokeworks)."}
+- id: e24
+  q_main: {q: "Nhà hàng nào trong Independence100 có doanh số cao nhất?", a: "Carmine's (Times Square)."}
+  q_detail: {q: "Doanh số cao nhất là bao nhiêu?", a: "Carmine's (Times Square), khoảng 39,1 triệu.", number: 39080335, tolerance: 0.01}
+  q_compare: {q: "Nhà hàng đứng đầu hơn nhà hàng thứ hai khoảng bao nhiêu?", a: "Hơn khoảng 3,9 triệu (39,1 triệu so với 35,2 triệu của The Boathouse Orlando)."}
+- id: e25
+  q_main: {q: "Nhà hàng nào trong Independence100 có giá trị bình quân mỗi hóa đơn cao nhất?", a: "Del Posto."}
+  q_detail: {q: "Giá trị bình quân mỗi hóa đơn cao nhất là bao nhiêu?", a: "Del Posto, 194.", number: 194, tolerance: 0}
+  q_compare: {q: "Nhà hàng đứng đầu hơn nhà hàng thứ hai bao nhiêu?", a: "Hơn 21 (194 so với 173 của Prime Steakhouse)."}
+- id: e26
+  q_main: {q: "Hãng nào có nhiều mẫu điện thoại nhất?", a: "Samsung."}
+  q_detail: {q: "Hãng đứng đầu có bao nhiêu mẫu?", a: "Samsung, 270 mẫu.", number: 270, tolerance: 0}
+  q_compare: {q: "Samsung nhiều gấp khoảng mấy lần hãng đứng thứ hai?", a: "Khoảng 1,5 lần (270 so với 179 của BLU)."}
+- id: e27
+  q_main: {q: "Hệ điều hành nào phổ biến nhất trong các mẫu điện thoại?", a: "Android 6.0 Marshmallow."}
+  q_detail: {q: "Hệ điều hành phổ biến nhất chiếm bao nhiêu phần trăm số mẫu?", a: "Android 6.0 Marshmallow, khoảng 10,7%.", number: 10.74, tolerance: 0.01}
+  q_compare: {q: "Hệ điều hành đứng đầu hơn hệ đứng thứ hai khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 1,9 điểm phần trăm (10,74% so với 8,88% của Android 5.1 Lollipop)."}
+- id: e28
+  q_main: {q: "Độ phân giải màn hình nào phổ biến nhất?", a: "1280 x 720."}
+  q_detail: {q: "Độ phân giải phổ biến nhất có bao nhiêu mẫu?", a: "1280 x 720, 600 mẫu.", number: 600, tolerance: 0}
+  q_compare: {q: "Độ phân giải đứng đầu nhiều gấp khoảng mấy lần độ phân giải đứng thứ hai?", a: "Khoảng 1,7 lần (600 so với 356 mẫu của 1920 x 1080)."}
+- id: e29
+  q_main: {q: "Bao nhiêu phần trăm số mẫu điện thoại dùng bộ xử lý MediaTek?", a: "Khoảng 26%."}
+  q_detail: {q: "Có bao nhiêu mẫu dùng MediaTek trên tổng số mẫu?", a: "641 mẫu trên 2.467 mẫu.", number: 641, tolerance: 0}
+  q_compare: {q: "MediaTek chiếm hơn hay kém một phần tư số mẫu?", a: "Hơn một chút (25,98% so với 25%)."}
+- id: e30
+  q_main: {q: "Tổng giá trị dòng hàng của tất cả các chuyến giao khoảng bao nhiêu?", a: "Khoảng 1,36 tỷ."}
+  q_detail: {q: "Tổng cước vận chuyển là bao nhiêu?", a: "Khoảng 49,3 triệu.", number: 49284195.15, tolerance: 0.01}
+  q_compare: {q: "Giá trị dòng hàng gấp khoảng mấy lần cước vận chuyển?", a: "Khoảng 28 lần (1,36 tỷ so với 49,3 triệu)."}
+- id: e31
+  q_main: {q: "Phương thức thực hiện đơn hàng nào có tổng giá trị dòng hàng cao hơn?", a: "From RDC."}
+  q_detail: {q: "Tổng giá trị dòng hàng của From RDC là bao nhiêu?", a: "Khoảng 1,03 tỷ.", number: 1031874082.38, tolerance: 0.01}
+  q_compare: {q: "From RDC gấp khoảng mấy lần Direct Drop?", a: "Khoảng 3,1 lần (1,03 tỷ so với 0,33 tỷ)."}
+- id: e32
+  q_main: {q: "Phương thức vận chuyển nào có tổng giá trị dòng hàng cao nhất?", a: "Truck (xe tải)."}
+  q_detail: {q: "Tổng giá trị dòng hàng cao nhất là bao nhiêu?", a: "Truck, khoảng 582 triệu.", number: 582343563.66, tolerance: 0.01}
+  q_compare: {q: "Truck gấp khoảng mấy lần Ocean?", a: "Khoảng 4,7 lần (582 triệu so với 125 triệu)."}
+- id: e33
+  q_main: {q: "Nhóm sản phẩm nào có giá trị dòng hàng trung bình cao nhất?", a: "ARV."}
+  q_detail: {q: "Giá trị dòng hàng trung bình cao nhất là bao nhiêu?", a: "ARV, khoảng 167,7 nghìn.", number: 167689.77, tolerance: 0.01}
+  q_compare: {q: "ARV gấp khoảng mấy lần nhóm đứng thứ hai?", a: "Khoảng 4,0 lần (167,7 nghìn so với 41,5 nghìn của ACT)."}

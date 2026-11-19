@@ -1,0 +1,64 @@
+dataset:
+  name: ext_airquality
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_airquality" gồm 1 bảng: epa_air_quality_annual_summary'
+conventions_vi: []
+tables:
+  epa_air_quality_annual_summary:
+    description_vi: Tóm tắt chất lượng không khí theo năm của Cơ quan Bảo vệ Môi trường
+      Hoa Kỳ (EPA), mỗi dòng là một thông số đo tại một trạm trong một năm.
+    primary_key: []
+    columns:
+      state_code: Mã bang (chuỗi chữ số).
+      county_code: Mã hạt trong bang.
+      site_num: Mã số trạm đo trong hạt.
+      parameter_code: Mã số của thông số đo.
+      poc: Mã thiết bị đo tại trạm (parameter occurrence code).
+      latitude: Vĩ độ của trạm đo.
+      longitude: Kinh độ của trạm đo.
+      datum: Hệ quy chiếu tọa độ của trạm.
+      parameter_name: Tên thông số đo (ví dụ Ozone, PM2.5, nhiệt độ môi trường).
+      sample_duration: Khoảng thời gian lấy mẫu (ví dụ 24 giờ, 1 giờ).
+      metric_used: Cách tính giá trị được dùng (giá trị quan sát hay giá trị đã điều
+        chỉnh).
+      method_name: Tên phương pháp đo.
+      year: Năm của số liệu tóm tắt.
+      units_of_measure: Đơn vị đo của thông số; các thông số có đơn vị khác nhau.
+      event_type: Loại sự kiện đặc biệt có trong dữ liệu (ví dụ không có sự kiện).
+      observation_count: Số lần quan sát trong năm.
+      observation_percent: Phần trăm số lần quan sát so với số cần có.
+      completeness_indicator: Cờ cho biết dữ liệu năm đó đủ (Y) hay chưa đủ (N).
+      valid_day_count: Số ngày có dữ liệu hợp lệ.
+      required_day_count: Số ngày dữ liệu cần có để coi là đủ.
+      exceptional_data_count: Số quan sát được ghi là sự kiện ngoại lệ.
+      null_data_count: Số quan sát bị thiếu.
+      certification_indicator: Tình trạng chứng nhận số liệu.
+      num_obs_below_mdl: Số quan sát thấp hơn giới hạn phát hiện của phương pháp.
+      arithmetic_mean: Trung bình cộng các quan sát của thông số trong năm, theo đơn
+        vị của thông số.
+      arithmetic_standard_dev: Độ lệch chuẩn của các quan sát trong năm.
+      first_max_value: Giá trị cao nhất trong năm.
+      first_max_datetime: Thời điểm xảy ra giá trị cao nhất.
+      second_max_value: Giá trị cao thứ hai trong năm.
+      second_max_datetime: Thời điểm xảy ra giá trị cao thứ hai.
+      third_max_value: Giá trị cao thứ ba trong năm.
+      third_max_datetime: Thời điểm xảy ra giá trị cao thứ ba.
+      fourth_max_value: Giá trị cao thứ tư trong năm.
+      fourth_max_datetime: Thời điểm xảy ra giá trị cao thứ tư.
+      ninety_nine_percentile: Phân vị thứ 99 của các quan sát.
+      ninety_eight_percentile: Phân vị thứ 98 của các quan sát.
+      ninety_five_percentile: Phân vị thứ 95 của các quan sát.
+      ninety_percentile: Phân vị thứ 90 của các quan sát.
+      seventy_five_percentile: Phân vị thứ 75 của các quan sát.
+      fifty_percentile: Phân vị thứ 50 (trung vị) của các quan sát.
+      ten_percentile: Phân vị thứ 10 của các quan sát.
+      local_site_name: Tên trạm đo.
+      address: Địa chỉ của trạm đo.
+      state_name: Tên bang.
+      county_name: Tên hạt.
+      city_name: Tên thành phố.
+      cbsa_name: Tên khu vực thống kê đô thị (CBSA).
+      date_of_last_change: Ngày bản ghi được cập nhật lần cuối.
+foreign_keys: []

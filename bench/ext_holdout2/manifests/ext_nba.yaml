@@ -1,0 +1,44 @@
+dataset:
+  name: ext_nba
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_nba" gồm 1 bảng: t_2023_nba_player_stats'
+conventions_vi: []
+tables:
+  t_2023_nba_player_stats:
+    description_vi: Thống kê của các cầu thủ NBA mùa giải 2022-2023, mỗi dòng là một
+      cầu thủ với các số tổng cả mùa và các tỷ lệ ném.
+    primary_key: []
+    columns:
+      player: Tên cầu thủ.
+      pos: Vị trí thi đấu (PG, SG, SF, PF, C, G, F).
+      team: Mã đội bóng.
+      age: Tuổi của cầu thủ.
+      gp: Số trận đã chơi.
+      w: Số trận thắng khi cầu thủ ra sân.
+      l: Số trận thua khi cầu thủ ra sân.
+      min: Tổng số phút thi đấu cả mùa.
+      pts: Tổng số điểm ghi được cả mùa.
+      fgm: Số cú ném trúng.
+      fga: Số cú ném.
+      fg: Tỷ lệ ném trúng (phần trăm).
+      c_3_pm: Số cú ném ba điểm trúng.
+      c_3_pa: Số cú ném ba điểm.
+      c_3_p: Tỷ lệ ném ba điểm trúng (phần trăm).
+      ftm: Số quả ném phạt trúng.
+      fta: Số quả ném phạt.
+      ft: Tỷ lệ ném phạt trúng (phần trăm).
+      oreb: Số rebound tấn công.
+      dreb: Số rebound phòng thủ.
+      reb: Tổng số rebound cả mùa.
+      ast: Tổng số đường kiến tạo cả mùa.
+      tov: Số lần mất bóng.
+      stl: Tổng số lần cướp bóng cả mùa.
+      blk: Tổng số lần chắn bóng cả mùa.
+      pf: Số lỗi cá nhân.
+      fp: Tổng điểm fantasy cả mùa.
+      dd2: Số trận đạt double-double.
+      td3: Số trận đạt triple-double.
+      cot_30: Hiệu số điểm (+/-) của đội khi cầu thủ có mặt trên sân, cộng cả mùa.
+foreign_keys: []

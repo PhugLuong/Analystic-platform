@@ -84,6 +84,9 @@ class Facts:
     count_like: bool = False  # T55f: the display name said rate but the values are counts
     count_cells: list[float] = field(default_factory=list)  # T55f: whole numbers above 100 of the result (counts)
     ask_list: bool = False  # T55b2: the question asks for the items ("những … nào", or a count): list them all
+    label_prefix: str = ""  # T56h: numeric item labels read "giờ 5": the dimension's name put before the number
+    label_numbers: list[float] = field(default_factory=list)  # T56h: the numeric labels (allowed in the text)
+    sql: str = ""  # T56i: the SQL of the result (an alias is traced to its source column for the reader's wording)
 
 
 def fmt(value: float) -> str:
@@ -135,6 +138,45 @@ def _compact(value: Any) -> str:
 def _label(value: Any) -> str:
     text = _compact(value)
     return text if len(text) <= LABEL_CHARS else text[: LABEL_CHARS - 1] + "…"
+
+
+_FOUR_DIGITS = re.compile(r"^\d{4}$")
+
+
+def label_prefix(rows: list[list[Any]], index: int, column: str, meanings: dict[str, str],
+                 plan: AnalysisPlan | None) -> str:
+    """T56h: the words put before a numeric item label ("giờ" in "giờ 5"): the plan's only dimension, else the
+    catalog meaning of the column (each cut to 3 words, no bracket). Empty (the label stays a bare number) for
+    years, which read as "năm 2015" already, and when the dimension has no name to put there."""
+    if all(_FOUR_DIGITS.match(_compact(row[index])) for row in rows):
+        return ""
+    candidates = [plan.dimensions[0] if plan is not None and len(plan.dimensions) == 1 else "",
+                  meanings.get(column, "")]
+    for candidate in candidates:
+        words = clean_metric_name(re.sub(r"\([^)]*\)", " ", candidate)).split()
+        if words and "_" not in "".join(words):
+            return " ".join(words[:3]).lower()
+    return ""
+
+
+_TIME_NAME = re.compile(r"year|month|quarter|date|period|week|năm|tháng|quý|ngày|kỳ|tuần", re.IGNORECASE)
+
+
+def _time_axis(rows: list[list[Any]], nums: list[int], names: list[str], meanings: dict[str, str],
+               shape: str) -> int | None:
+    """T56i: the numeric column that is the time axis of a series: whole, distinct years (1900-2100) or months (1-12)
+    in a trend, or when the column's name or catalog meaning says time. None when no column is one."""
+    for index in nums:
+        values = [row[index] for row in rows]
+        if any(not isinstance(value, int | float) or isinstance(value, bool) or not float(value).is_integer()
+               for value in values) or len(set(values)) != len(values):
+            continue
+        years = all(1900 <= value <= 2100 for value in values)
+        months = all(1 <= value <= 12 for value in values)
+        named = bool(_TIME_NAME.search(f"{names[index]} {meanings.get(names[index], '')}"))
+        if (years or months) and (shape == "trend" or named):
+            return index
+    return None
 
 
 def _numeric_category(rows: list[list[Any]], index: int) -> bool:
@@ -352,8 +394,13 @@ def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None, question: 
         facts.count_cells = _count_cells(rows, shown)
         return facts
     labels = [i for i, kind in enumerate(kinds) if kind in {"str", "bool", "time"}]
-    if not labels and len(nums) >= 2 and _numeric_category(rows, nums[0]):
+    numeric_label: tuple[int, str] | None = None
+    if not labels and len(nums) >= 2 and (_numeric_category(rows, nums[0]) or (
+            axis := _time_axis(rows, nums, names, meanings or {}, shape)) is not None):
+        if not _numeric_category(rows, nums[0]):  # T56i: a long run of years or months is the time axis
+            nums = [axis, *[i for i in nums if i != axis]]
         labels, nums = [nums[0]], nums[1:]  # T18a: "review_score, so_luong" reads as a category list
+        numeric_label = (labels[0], label_prefix(rows, labels[0], names[labels[0]], meanings or {}, plan))
     if not labels and nums and shape in {"ranking", "list"}:
         return _without_names(rows, names, nums[0], plan)
     if not labels or not nums:
@@ -371,6 +418,8 @@ def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None, question: 
         if decoded[i]:
             return decoded[i][row[i]]
         text = _compact(row[i])
+        if numeric_label is not None and i == numeric_label[0] and numeric_label[1]:
+            return f"{numeric_label[1]} {text}"
         return text[:7] if monthly[i] else text
 
     points = [(", ".join(name(row, i) for i in labels), float(row[value])) for row in rows if row[value] is not None]
@@ -465,6 +514,10 @@ def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None, question: 
                   raw_by_label, names, _cells(rows, [label for label, _ in points]),
                   listed if need_list else [], asked, truncated)
     facts.count_like = count_like
+    facts.sql = sql
+    if numeric_label is not None:
+        facts.label_prefix = numeric_label[1]
+        facts.label_numbers = [float(row[numeric_label[0]]) for row in rows if row[numeric_label[0]] is not None]
     facts.count_cells = _count_cells(rows, nums)
     if count_like:
         facts.metric_vi = count_name(clean_metric_name(metric_vi))
@@ -824,7 +877,7 @@ def _close(number: float, other: float) -> bool:
 
 
 def _allowed_numbers(facts: Facts, question: str) -> list[float]:
-    allowed = parse_numbers(" ".join(facts.lines)) + parse_numbers(question) + facts.raw_numbers
+    allowed = parse_numbers(" ".join(facts.lines)) + parse_numbers(question) + facts.raw_numbers + facts.label_numbers
     allowed += list(facts.raw_values.values())  # T55b: a 0-1 rate may still be written as it was in the data
     for fact in facts.named.values():
         if isinstance(fact.value, int | float):
@@ -895,13 +948,31 @@ class Insight:
     warning: str | None = None
     parts: dict[str, Any] | None = None  # T53a: the written-out fallback (ket_luan, phat_hien, luu_y, gia_thuyet)
     dropped: int = 0  # T53b: sentences removed by the per-sentence number check
+    chart_kind: str = ""  # T56b: the kind of chart the insight was written for (V3 only)
+    notes: list[str] = field(default_factory=list)  # T56b: findings that name no visible element (V3 only)
+    anchor: dict[str, int] = field(default_factory=dict)  # T56b: written / kept / anchored / wrong findings (V3 only)
+    fallback_reason: str = ""  # T56h: why the facts-only text was used (a short code); empty otherwise
+
+
+_REASONS = (  # (words of the retry message, code); the first that matches wins
+    ("đang trống", "empty"), ("không có trong dữ kiện", "number_mismatch"), ("chỗ trống chưa điền", "placeholder"),
+    ("biểu thức SQL", "raw_sql"), ("tên cột thô", "raw_name"), ("nhãn tiếng Anh", "raw_name"),
+    ("sai cơ sở", "wrong_basis"), ("Danh sách bị cắt", "false_total"), ("số đếm như phần trăm", "pct_on_count"),
+    ("mục này cho mục khác", "number_other_item"), ("tả sai biểu đồ", "wrong_anchor"),
+    ("chép lại câu của thẻ", "card_copy"), ("nêu thiếu", "list_incomplete"),
+)
+
+
+def fallback_reason(problem: str) -> str:
+    """T56h: a short code for the problem message that sent the answer to the facts-only text."""
+    return next((code for words, code in _REASONS if words in problem), "other")
 
 
 def write_insight(llm: LLMClient, question: str, facts: Facts, schema: SchemaContext,
                   methods: list[KnowledgeItem] | None = None, examples: str = "") -> Insight:
     from viqa.insight_fallback import fallback_text  # late import: that module needs this one's formatters
 
-    parts = fallback_text(facts, facts.shape)
+    parts = fallback_text(facts, facts.shape, column_meanings(schema))
     written = " ".join([parts["ket_luan"], *parts["phat_hien"]]).strip()
     fallback = written or " ".join(facts.lines[:FALLBACK_FACTS])
     numbered = "\n".join(f"{index}. {line}" for index, line in enumerate(facts.lines, start=1))
@@ -912,11 +983,13 @@ def write_insight(llm: LLMClient, question: str, facts: Facts, schema: SchemaCon
             [{"role": "system", "content": system}, {"role": "user", "content": question}], InsightOutput,
         )
     except LLMError as error:
-        return Insight(fallback, "facts", [], error.usage, f"Không viết được nhận xét: {error}", parts)
+        return Insight(fallback, "facts", [], error.usage, f"Không viết được nhận xét: {error}", parts,
+                       fallback_reason="llm_error")
     questions = [item.strip() for item in output.next_questions if item.strip()][:MAX_NEXT_QUESTIONS]
     text = output.insight.strip()
     if not text or not numbers_supported(text, facts, question):
-        return Insight(fallback, "facts", questions, usage, None, parts)
+        return Insight(fallback, "facts", questions, usage, None, parts,
+                       fallback_reason="empty" if not text else "number_mismatch")
     return Insight(text, "llm", questions, usage)
 
 
@@ -1256,30 +1329,38 @@ def _clean_questions(questions: list[str], context: LeakContext) -> list[str]:
     return [item for item in questions if not leak_reason(item, context)]
 
 
-def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: SchemaContext, names: str = "",
-                     methods: list[KnowledgeItem] | None = None, cards: list[StyleCard] | None = None) -> Insight:
-    """One call for the analyst's parts, a check per sentence (numbers, blanks, raw names, basis of a comparison,
-    a total on a cut list), and at most one rewrite of a bad conclusion."""
-    from viqa.insight_fallback import fallback_text  # late import: that module needs this one's formatters
-
-    fallback_parts = fallback_text(facts, facts.shape)
-    fallback = compose_text(fallback_parts) or " ".join(facts.lines[:FALLBACK_FACTS])
-    guide = "\n".join(f"- {item.prompt_line()}" for item in methods or []) or "- (không có)"
-    vocabulary = schema_vocabulary(schema)
-    context = leak_context(facts, schema, question)
+def resolve_names(facts: Facts, schema: SchemaContext, names: str) -> str:
+    """The display names of the result columns for the prompt: when there is none that reads well, the meaning of the
+    column in the catalog (T55f); a count the planner called a rate loses its rate words."""
     if is_sql_expression(facts.metric) and names.strip() in {"", "giá trị"}:
         names = _expression_meaning(facts, schema)
     elif names.strip() in {"", "giá trị"} and facts.metric in (meanings := column_meanings(schema)):
         names = meanings[facts.metric]  # T55f: no usable display name: the meaning of the column in the catalog
     if facts.count_like:  # T55f: a count the planner called a rate must not read as one
         names = ", ".join(count_name(part) if _RATE_WORDS.search(part) else part for part in names.split(", "))
+    return names
+
+
+def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: SchemaContext, names: str = "",
+                     methods: list[KnowledgeItem] | None = None, cards: list[StyleCard] | None = None) -> Insight:
+    """One call for the analyst's parts, a check per sentence (numbers, blanks, raw names, basis of a comparison,
+    a total on a cut list), and at most one rewrite of a bad conclusion."""
+    from viqa.insight_fallback import fallback_text  # late import: that module needs this one's formatters
+
+    fallback_parts = fallback_text(facts, facts.shape, column_meanings(schema))
+    fallback = compose_text(fallback_parts) or " ".join(facts.lines[:FALLBACK_FACTS])
+    guide = "\n".join(f"- {item.prompt_line()}" for item in methods or []) or "- (không có)"
+    vocabulary = schema_vocabulary(schema)
+    context = leak_context(facts, schema, question)
+    names = resolve_names(facts, schema, names)
     system = prompts.render("insight_v2", facts=keyed_facts(facts, names), tables=_tables(schema), methods=guide,
                             cards=style_cards_block(cards or []))
     messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
     try:
         output, usage = llm.complete(messages, InsightOutputV2)
     except LLMError as error:
-        return Insight(fallback, "facts", [], error.usage, f"Không viết được nhận xét: {error}", fallback_parts)
+        return Insight(fallback, "facts", [], error.usage, f"Không viết được nhận xét: {error}", fallback_parts,
+                       fallback_reason="llm_error")
     questions = _clean_questions(
         [item.strip() for item in output.next_questions if item.strip()][:MAX_NEXT_QUESTIONS], context)
     parts, dropped = _check_parts(output, facts, question, context)
@@ -1294,13 +1375,14 @@ def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: Schema
         except LLMError as error:
             usage.add(error.usage)
             return Insight(fallback, "facts", questions, usage, f"Không viết lại được nhận xét: {error}",
-                           fallback_parts)
+                           fallback_parts, fallback_reason="llm_error")
         usage.add(extra)
         questions = _clean_questions(
             [item.strip() for item in second.next_questions if item.strip()][:MAX_NEXT_QUESTIONS], context) or questions
         parts, dropped = _check_parts(second, facts, question, context)
         parts, questions, dropped = _settle(parts, second.gia_thuyet, questions, vocabulary, cards or [], dropped)
         source = "llm_retry"
-        if conclusion_problem(parts["ket_luan"], facts, question, context):
-            return Insight(fallback, "facts", questions, usage, None, fallback_parts)
+        if last := conclusion_problem(parts["ket_luan"], facts, question, context):
+            return Insight(fallback, "facts", questions, usage, None, fallback_parts,
+                           fallback_reason=fallback_reason(last))
     return Insight(compose_text(parts), source, questions, usage, None, parts, dropped)

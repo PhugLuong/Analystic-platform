@@ -4,9 +4,12 @@ Each sentence is a template over the keyed facts of `Facts.named`; a sentence wh
 """
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
-from viqa.insight import FALLBACK_FACTS, Facts, fmt, is_pct_key, pct, period_label
+from viqa.chart_vocab import _EXTREME_WORDS, _TIME_KINDS, NO_CHART, ChartVocab, trend_extremes
+from viqa.insight import FALLBACK_FACTS, Facts, fmt, is_pct_key, leak_context, leak_reason, pct, period_label
+from viqa.metricname import alias_words, is_identifier
 
 MAX_FINDINGS = 2
 MAX_SINGLE_SHOWN = 3
@@ -46,7 +49,7 @@ def _fill(template: str, facts: Facts, absolute: tuple[str, ...] = (), **extra: 
 
 
 def _metric(facts: Facts) -> str:
-    return (facts.metric_vi or facts.metric.replace("_", " ") or "giá trị").replace("{", "(").replace("}", ")")
+    return (facts.metric_vi or "giá trị").replace("{", "(").replace("}", ")")
 
 
 def _capital(text: str) -> str:
@@ -55,7 +58,10 @@ def _capital(text: str) -> str:
 
 def _opening(sentence: str, facts: Facts) -> str:
     """Opens a sentence with a capital; one that starts with an item name (T53f) gets "Mục " before the name instead,
-    so the name keeps its spelling ("Mục office_furniture có ..."). A period label still reads "Tháng 8/2018 ..."."""
+    so the name keeps its spelling ("Mục office_furniture có ..."). A period label still reads "Tháng 8/2018 ...";
+    so does a numeric label with its dimension name ("Giờ 5 có ...", T56h)."""
+    if facts.label_prefix and sentence.startswith(facts.label_prefix + " "):
+        return _capital(sentence)
     names = sorted({fact.value for key, fact in facts.named.items()
                     if key.startswith("muc_") and isinstance(fact.value, str) and fact.value}, key=len, reverse=True)
     for name in names:
@@ -151,13 +157,30 @@ def _comparison(facts: Facts) -> tuple[str, list[str]]:
     return conclusion, [_fill("Chênh lệch tuyệt đối là {chenh_lech}.", facts, ("chenh_lech",))]
 
 
-def _single(facts: Facts) -> tuple[str, list[str]]:
+def _column_label(facts: Facts, column: str, number: int, meanings: dict[str, str], alone: bool) -> str:
+    """T56i: the reader's name of a result column: the aggregate over its source column (traced through the SQL),
+    the catalog meaning, the display name of the only metric, else "giá trị n". Never an identifier."""
+    if column.startswith(_PLAIN_VALUE):
+        return column
+    if words := alias_words(facts.sql, column, meanings):
+        return words
+    meaning = meanings.get(column, "").strip()
+    if meaning and not is_identifier(meaning, facts.columns):
+        return meaning
+    if alone and facts.metric_vi and not is_identifier(facts.metric_vi, facts.columns):
+        return facts.metric_vi
+    ordinal = _ORDINALS[min(number, len(_ORDINALS)) - 1]  # words: a digit would not pass the number check
+    return f"{_PLAIN_VALUE} {ordinal}"
+
+
+def _single(facts: Facts, meanings: dict[str, str] | None = None) -> tuple[str, list[str]]:
     keys = [key for key in facts.named if key.startswith(_SINGLE_PREFIX)][:MAX_SINGLE_SHOWN]
     if not keys:
         return "", []
     if len(keys) == 1 and facts.metric_vi:
         return f"{_capital(facts.metric_vi)}: {_show(facts, keys[0])}.", []
-    parts = [f"{key[len(_SINGLE_PREFIX):].replace('_', ' ')}: {_show(facts, key)}" for key in keys]
+    parts = [f"{_column_label(facts, key[len(_SINGLE_PREFIX):], number, meanings or {}, len(keys) == 1)}: "
+             f"{_show(facts, key)}" for number, key in enumerate(keys, start=1)]
     return "; ".join(parts) + ".", []
 
 
@@ -173,8 +196,11 @@ def _caution(facts: Facts, shape: str) -> str:
     return " ".join(_capital(note) for note in notes if note)
 
 
-def fallback_text(facts: Facts, shape: str) -> dict[str, Any]:
-    """{ket_luan, phat_hien, luu_y, gia_thuyet}: the facts as a short analyst's answer, no model involved."""
+def fallback_text(facts: Facts, shape: str, meanings: dict[str, str] | None = None) -> dict[str, Any]:
+    """{ket_luan, phat_hien, luu_y, gia_thuyet}: the facts as a short analyst's answer, no model involved. A metric
+    name that is an identifier is replaced (T56i), a missing one stays missing as before."""
+    if facts.metric_vi and is_identifier(facts.metric_vi, facts.columns):
+        facts = dataclasses.replace(facts, metric_vi=metric_words(facts, meanings or {}))
     named = facts.named
     if "khong_ten_muc" in named:
         conclusion, findings = _without_names(facts)
@@ -185,7 +211,7 @@ def fallback_text(facts: Facts, shape: str) -> dict[str, Any]:
     elif "muc_1" in named:
         conclusion, findings = _grouped(facts)
     elif any(key.startswith(_SINGLE_PREFIX) for key in named):
-        conclusion, findings = _single(facts)
+        conclusion, findings = _single(facts, meanings)
     else:
         conclusion, findings = "", []
     if not conclusion:
@@ -195,4 +221,98 @@ def fallback_text(facts: Facts, shape: str) -> dict[str, Any]:
     # Each sentence opens with a capital, or with "Mục" before an item name; names keep their spelling.
     return {"ket_luan": _opening(conclusion, facts),
             "phat_hien": [_opening(item, facts) for item in findings if item][:MAX_FINDINGS],
+            "luu_y": _caution(facts, shape), "gia_thuyet": ""}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# T56b: the fallback of V3: the same facts, with a sentence that points at the chart, and never a raw column name.
+
+MAX_FINDINGS_V3 = 3
+_PLAIN_VALUE = "giá trị"
+_ORDINALS = ("thứ nhất", "thứ hai", "thứ ba", "thứ tư", "thứ năm")
+
+
+def metric_words(facts: Facts, meanings: dict[str, str]) -> str:
+    """What the value column is called: the display name (unless it is an identifier such as `total_cases`), then
+    the SQL alias traced to its source column's catalog meaning ("tổng số ca"), then the meaning of the column,
+    then "giá trị". Never an identifier."""
+    shown = facts.metric_vi.strip()
+    if shown and not is_identifier(shown, facts.columns):
+        return shown
+    if words := alias_words(facts.sql, facts.metric, meanings):
+        return words
+    own = meanings.get(facts.metric, "").strip()
+    return own if own and not is_identifier(own, facts.columns) else _PLAIN_VALUE
+
+
+def _unit(facts: Facts) -> str:
+    return "%" if facts.rate else (f" {facts.don_vi}" if facts.don_vi else "")
+
+
+def _value(facts: Facts, label: str) -> str:
+    return fmt(facts.values[label]) + _unit(facts)
+
+
+def _anchor_sentence(facts: Facts, vocab: ChartVocab) -> str:
+    """"Cột A cao nhất với …; cột B thấp nhất với …" (the words follow the kind of chart); empty when there is nothing
+    to set apart."""
+    top, low = trend_extremes(facts)
+    if not top or not low or len(top) == len(facts.values) or top[0] == low[0]:
+        return ""
+    high, lowest = top[0], low[0]
+    element = vocab.element
+    if vocab.kind in _TIME_KINDS:
+        return (f"{_capital(element)} đạt đỉnh ở {_period(high)} với {_value(facts, high)} và chạm đáy ở "
+                f"{_period(lowest)} với {_value(facts, lowest)}.")
+    high_word, low_word = _EXTREME_WORDS.get(vocab.kind, ("cao nhất", "thấp nhất"))
+    if vocab.kind == NO_CHART:
+        return (f"Trong bảng kết quả, dòng {_period(high)} cao nhất với {_value(facts, high)}; dòng {_period(lowest)} "
+                f"thấp nhất với "
+                f"{_value(facts, lowest)}.")
+    return (f"{_capital(element)} {_period(high)} {high_word} với {_value(facts, high)}; {element} {_period(lowest)} "
+            f"{low_word} với "
+            f"{_value(facts, lowest)}.")
+
+
+def _single_v3(facts: Facts, vocab: ChartVocab, meanings: dict[str, str]) -> tuple[str, list[str]]:
+    keys = [key for key in facts.named if key.startswith(_SINGLE_PREFIX)][:MAX_SINGLE_SHOWN]
+    if not keys:
+        return "", []
+    parts = [(_column_label(facts, key[len(_SINGLE_PREFIX):], number, meanings, len(keys) == 1), _show(facts, key))
+             for number, key in enumerate(keys, start=1)]
+    if len(parts) == 1:  # the reader sees only the number: state it, no word about the layout (T56i)
+        label, shown = parts[0]
+        return f"{_capital(label)}: {shown}.", []
+    return "; ".join(f"{_capital(label)}: {shown}" for label, shown in parts) + ".", []
+
+
+def fallback_text_v3(facts: Facts, shape: str, vocab: ChartVocab,
+                     meanings: dict[str, str] | None = None) -> dict[str, Any]:
+    """{ket_luan, phat_hien, luu_y, gia_thuyet} for V3: V2's facts-only sentences, a sentence that names the visible
+    element of the chart, every item listed as in T55, and no raw column name."""
+    meanings = meanings or {}
+    facts = dataclasses.replace(facts, metric_vi=metric_words(facts, meanings))
+    named = facts.named
+    if "khong_ten_muc" in named:
+        conclusion, findings = _without_names(facts)
+    elif "ky_dau" in named:
+        conclusion, findings = _trend(facts)
+    elif "tang_giam" in named:
+        conclusion, findings = _comparison(facts)
+    elif "muc_1" in named:
+        conclusion, findings = _grouped(facts)
+    elif any(key.startswith(_SINGLE_PREFIX) for key in named):
+        conclusion, findings = _single_v3(facts, vocab, meanings)
+    else:
+        conclusion, findings = "", []
+    if not conclusion:
+        context = leak_context(facts, None)
+        head = [line for line in facts.lines[:FALLBACK_FACTS - 1] if not leak_reason(line, context)]
+        return {"ket_luan": head[0] if head else "", "phat_hien": head[1:], "luu_y": "", "gia_thuyet": ""}
+    anchor = _anchor_sentence(facts, vocab) if "khong_ten_muc" not in named else ""
+    if anchor:  # the sentence about the extremes says what "Cao nhất ở …, thấp nhất ở …" said
+        findings = [item for item in findings if not item.startswith("Cao nhất ở")]
+    findings = ([anchor] if anchor else []) + [item for item in findings if item]
+    return {"ket_luan": _opening(conclusion, facts),
+            "phat_hien": [_opening(item, facts) for item in findings][:MAX_FINDINGS_V3],
             "luu_y": _caution(facts, shape), "gia_thuyet": ""}

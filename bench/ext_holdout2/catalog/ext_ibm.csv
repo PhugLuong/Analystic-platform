@@ -1,0 +1,8 @@
+bang,truong,y_nghia
+t_2_year_ibm_stock_data,,"Giá cổ phiếu IBM trong khoảng hai năm, mỗi dòng là một phiên ghi nhận theo phút hoặc theo nhóm phút."
+t_2_year_ibm_stock_data,time,"Thời điểm ghi nhận, viết dạng chữ tháng/ngày/năm giờ:phút (ví dụ 3/25/2022 19:19)."
+t_2_year_ibm_stock_data,open,Giá mở cửa của phiên ghi nhận (USD).
+t_2_year_ibm_stock_data,high,Giá cao nhất của phiên ghi nhận (USD).
+t_2_year_ibm_stock_data,low,Giá thấp nhất của phiên ghi nhận (USD).
+t_2_year_ibm_stock_data,close,Giá đóng cửa của phiên ghi nhận (USD).
+t_2_year_ibm_stock_data,volume,Khối lượng giao dịch của phiên ghi nhận (số cổ phiếu).
