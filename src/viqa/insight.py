@@ -960,6 +960,7 @@ _REASONS = (  # (words of the retry message, code); the first that matches wins
     ("sai cơ sở", "wrong_basis"), ("Danh sách bị cắt", "false_total"), ("số đếm như phần trăm", "pct_on_count"),
     ("mục này cho mục khác", "number_other_item"), ("tả sai biểu đồ", "wrong_anchor"),
     ("chép lại câu của thẻ", "card_copy"), ("nêu thiếu", "list_incomplete"),
+    ("không có trong kết quả", "foreign_label"),
 )
 
 
@@ -1052,6 +1053,8 @@ class LeakContext:
     """Names a sentence must not show raw: the columns of the result and the schema; `allowed` are data values."""
     columns: frozenset[str] = frozenset()
     allowed: frozenset[str] = frozenset()
+    known: frozenset[str] = frozenset()  # T57c: sample values of the text columns of the tables the SQL uses
+    haystack: str = ""  # T57c: what the reader was shown (items, question, facts, names), lowercased
 
 
 def leak_context(facts: Facts, schema: SchemaContext | None, question: str = "") -> LeakContext:
@@ -1059,7 +1062,77 @@ def leak_context(facts: Facts, schema: SchemaContext | None, question: str = "")
     if schema is not None:
         columns |= {column.name for table in schema.tables for column in table.columns}
     words = {token.lower() for token in _NAME_TOKEN.findall(question)}
-    return LeakContext(frozenset(name.lower() for name in columns if name), frozenset(facts.items | words))
+    return LeakContext(frozenset(name.lower() for name in columns if name), frozenset(facts.items | words),
+                       known_values(facts, schema), _shown_text(facts, question))
+
+
+_MIN_KNOWN = 3  # a known value shorter than this ("No", "A") is too likely to be an ordinary word
+_CODE_MIN = 4  # a letters-and-digits word shorter than this ("km2", "m3") is a unit, not a code
+
+
+def _shown_text(facts: Facts, question: str) -> str:
+    """T57c: everything the reader has seen of the result (items, question, facts, display names), lowercased."""
+    named = " ".join(fact.text + " " + (fact.value if isinstance(fact.value, str) else "")
+                     for fact in facts.named.values())
+    return "\n".join([*facts.items, question, *facts.lines, named, facts.metric, facts.metric_vi,
+                      *facts.columns]).lower()
+
+
+def known_values(facts: Facts, schema: SchemaContext | None) -> frozenset[str]:
+    """T57c: the sample values of the text columns of the tables the SQL uses (all tables when the SQL is unknown),
+    lowercased; a value that is a number or too short is left out. Taken from the catalog, no new query."""
+    if schema is None:
+        return frozenset()
+    sql = facts.sql.lower()
+    used = [table for table in schema.tables if re.search(r"(?<!\w)" + re.escape(table.name.lower()) + r"(?!\w)", sql)]
+    found: set[str] = set()
+    for table in used or schema.tables:
+        for column in table.columns:
+            for sample in column.samples:
+                text = str(sample).strip().lower() if isinstance(sample, str) else ""
+                if len(text) >= _MIN_KNOWN and not parse_numbers(text) and not _NUMBER.fullmatch(text):
+                    found.add(text)
+    return frozenset(found)
+
+
+def _is_code(token: str) -> bool:
+    """A word that reads as a code: it has an underscore, or letters mixed with digits ("prd_1", "SKU123")."""
+    if "_" in token:
+        return True
+    letters = sum(char.isalpha() for char in token)
+    return len(token) >= _CODE_MIN and letters >= 2 and any(char.isdigit() for char in token)
+
+
+def _present(word: str, haystack: str) -> bool:
+    return re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", haystack) is not None
+
+
+def _result_numbers(facts: Facts) -> list[float]:
+    found = [*facts.values.values(), *facts.raw_values.values(), *facts.count_cells]
+    found += [float(fact.value) for fact in facts.named.values() if isinstance(fact.value, int | float)]
+    return found
+
+
+def foreign_label(text: str, facts: Facts, context: LeakContext) -> str:
+    """T57c: the first item name of `text` that the result does not have, or ''. The name is a known value of a
+    label column (catalog samples) or a code-like word, it is not in the result rows, the question or the facts,
+    and the sentence carries a number of the result: the number is real, the item is invented."""
+    shown = context.haystack
+    foreign = [value for value in context.known if _present(value, text.lower()) and not _present(value, shown)]
+    for token in _NAME_TOKEN.findall(text):
+        low = token.lower()
+        if (_is_code(token) and low not in context.columns and low not in context.allowed
+                and not _present(low, shown) and low not in foreign):
+            foreign.append(low)
+    if not foreign:
+        return ""
+    rest = text.lower()
+    for value in foreign:
+        rest = re.sub(r"(?<!\w)" + re.escape(value) + r"(?!\w)", " ", rest)
+    results = _result_numbers(facts)
+    if any(_close(number, other) for number in parse_numbers(rest) for other in results):
+        return foreign[0]
+    return ""
 
 
 def leak_reason(text: str, context: LeakContext) -> str:
@@ -1165,6 +1238,8 @@ def sentence_problem(text: str, facts: Facts, question: str, context: LeakContex
         return "số đếm viết như phần trăm"
     if number_of_another_item(text, facts):
         return "số của mục khác"
+    if context is not None and (label := foreign_label(text, facts, context)):
+        return f"tên mục không có trong kết quả {label}"
     return ""
 
 
@@ -1206,11 +1281,48 @@ def conclusion_problem(text: str, facts: Facts, question: str, context: LeakCont
         return "Kết luận viết một số đếm như phần trăm. Viết lại toàn bộ JSON, số đếm không kèm %."
     if number_of_another_item(text, facts):
         return "Kết luận gắn số của mục này cho mục khác. Viết lại toàn bộ JSON, mỗi số đi với đúng mục của nó."
+    if context is not None and (label := foreign_label(text, facts, context)):
+        return (f"Kết luận nêu tên mục {label} không có trong kết quả. Viết lại toàn bộ JSON, "
+                "chỉ nêu tên mục có trong dữ kiện.")
     expected = min(facts.asked_n, len(facts.danh_sach)) if 0 < facts.asked_n <= MAX_LISTED else 0
     if expected and items_named(text, facts.danh_sach) < expected:
         return (f"Câu hỏi cần {expected} mục nhưng kết luận nêu thiếu. Viết lại toàn bộ JSON, kể đủ tên theo "
                 f"danh_sach: {', '.join(facts.danh_sach)}.")
     return ""
+
+
+REPEAT_OVERLAP = 0.6  # T57c: Jaccard overlap from which a finding with the same numbers repeats the conclusion
+
+
+def _number_set(text: str) -> list[float]:
+    return parse_numbers(text)
+
+
+def _within(numbers: list[float], others: list[float]) -> bool:
+    return all(any(_close(number, other) for other in others) for number in numbers)
+
+
+def drop_repeated_findings(parts: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """T57c: a finding sentence whose numbers all stand in the conclusion (or an earlier finding) and whose words
+    overlap it (Jaccard >= REPEAT_OVERLAP) says the same thing again: it goes, with a note. Not a fallback cause."""
+    seen = [parts["ket_luan"]] if parts.get("ket_luan") else []
+    notes: list[str] = []
+    findings = []
+    for item in parts["phat_hien"]:
+        kept = []
+        for sentence in split_sentences(item):
+            numbers = _number_set(sentence)
+            repeat = bool(numbers) and any(
+                _within(numbers, _number_set(earlier)) and hypothesis_overlap(sentence, earlier) >= REPEAT_OVERLAP
+                for earlier in seen)
+            if repeat:
+                notes.append(f"trùng kết luận: {sentence}")
+            else:
+                kept.append(sentence)
+                seen.append(sentence)
+        if kept:
+            findings.append(" ".join(kept))
+    return {**parts, "phat_hien": findings}, notes
 
 
 def _check_parts(output: InsightOutputV2, facts: Facts, question: str,
@@ -1385,4 +1497,5 @@ def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: Schema
         if last := conclusion_problem(parts["ket_luan"], facts, question, context):
             return Insight(fallback, "facts", questions, usage, None, fallback_parts,
                            fallback_reason=fallback_reason(last))
-    return Insight(compose_text(parts), source, questions, usage, None, parts, dropped)
+    parts, notes = drop_repeated_findings(parts)
+    return Insight(compose_text(parts), source, questions, usage, None, parts, dropped, notes=notes)

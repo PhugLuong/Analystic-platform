@@ -21,7 +21,17 @@ from viqa.knowledge.styles import default_bank
 from viqa.llm import LLMClient, LLMError
 from viqa.planner import plan_question
 from viqa.repair import repair_sql
-from viqa.resultshape import limit_value, missing_label_column, requested_count
+from viqa.resultshape import (
+    grouping_cue,
+    is_numeric_type,
+    limit_value,
+    missing_label_column,
+    month_number_dates,
+    ranking_metric_missing,
+    requested_count,
+    spans_over_a_year,
+    weekday_number_group,
+)
 from viqa.safety import check_read_only
 from viqa.sqlgen import generate_sql
 from viqa.sqllint import LintFinding, lint
@@ -261,13 +271,21 @@ class Pipeline:
         shape = answer.plan.answer_shape
         if shape == "single_value":
             if row_count == 1:
+                cue = grouping_cue(answer.question, strong=True)  # T57b: "theo từng X" answered by one row of numbers
+                if (cue and result is not None and result.column_types
+                        and all(is_numeric_type(dtype) for dtype in result.column_types)):
+                    return self._grouping_message(cue)
                 return None
             return (
                 f"Câu hỏi cần đúng một dòng kết quả nhưng truy vấn trả về {row_count} dòng. "
                 "Gộp thành một dòng (ví dụ bọc truy vấn con rồi COUNT/SUM ở ngoài, hoặc bỏ GROUP BY thừa)."
             )
+        cue = grouping_cue(answer.question)  # T57b: a grouped question answered by one row of numbers
+        if (cue and row_count == 1 and result is not None and result.column_types
+                and all(is_numeric_type(dtype) for dtype in result.column_types)):
+            return self._grouping_message(cue)
         if shape not in ("ranking", "list", "comparison"):
-            return None
+            return self._time_label_error(answer.question, sql)
         dims = answer.plan.dimensions
         one_row_comparison = shape == "comparison" and row_count == 1  # T55f: one row has no items to name
         if dims and row_count > 0 and not one_row_comparison and result is not None and result.columns and (
@@ -285,4 +303,59 @@ class Pipeline:
             limit = limit_value(sql)
             if limit is not None and limit != wanted:
                 return f"Câu hỏi hỏi đúng {wanted} mục; dùng LIMIT {wanted}."
+            if limit is None and row_count > wanted:
+                return f"Câu hỏi hỏi đúng {wanted} mục nhưng truy vấn trả về {row_count} dòng; dùng LIMIT {wanted}."
+        if shape in ("ranking", "list") and sql and result is not None and result.column_types:
+            hidden = ranking_metric_missing(sql, result.column_types, self._table_columns(), shape)
+            if hidden:
+                return (
+                    "Bảng xếp hạng chỉ có cột tên, không thấy chỉ số dùng để xếp. "
+                    f"SELECT thêm cột dùng để xếp hạng (biểu thức ở ORDER BY: {hidden}) và giữ ORDER BY."
+                )
+        return self._time_label_error(answer.question, sql)
+
+    @staticmethod
+    def _grouping_message(cue: str) -> str:
+        return (
+            f"Câu hỏi hỏi theo từng {cue} nhưng kết quả chỉ có một dòng toàn số. "
+            f"GROUP BY {cue} và SELECT cột {cue}; giữ nguyên chỉ số."
+        )
+
+    def _table_columns(self) -> dict[str, str] | None:
+        catalog = getattr(self, "catalog", None)
+        if catalog is None:
+            return None
+        found: dict[str, str] = {}
+        for table in catalog.schema_context().tables:
+            for column in table.columns:
+                found.setdefault(column.name.lower(), column.dtype)
+        return found
+
+    def _time_label_error(self, question: str, sql: str) -> str | None:
+        """T57b: weekday numbers need dayname(); a numeric month without the year merges the years of a long range."""
+        if not sql:
+            return None
+        if weekday_number_group(sql):
+            return (
+                "Thứ trong tuần đang là số (0–6) nên khó đọc. "
+                "Dùng dayname(cột_ngày) làm nhãn: "
+                "`SELECT dayname(cột_ngày) AS thu, … GROUP BY dayname(cột_ngày), isodow(cột_ngày) "
+                "ORDER BY isodow(cột_ngày)`. Mọi biểu thức dùng trong ORDER BY phải có trong GROUP BY."
+            )
+        pairs = month_number_dates(sql, question)
+        if not pairs:
+            return None
+        try:
+            cursor = self.catalog.cursor()
+            known = self.catalog.schema_context()
+        except Exception:  # noqa: BLE001 - the date-range probe is best effort
+            return None
+        for alias, column in pairs:
+            tables = [t.name for t in known.tables if any(c.name.lower() == column.lower() for c in t.columns)
+                      and (not alias or alias == t.name.lower() or alias not in {x.name.lower() for x in known.tables})]
+            if spans_over_a_year(cursor, tables, column):
+                return (
+                    "Dữ liệu trải trên nhiều năm nhưng truy vấn nhóm theo số tháng nên gộp tháng của các năm. "
+                    "Dùng date_trunc('month', cột_ngày) để nhóm và làm nhãn."
+                )
         return None

@@ -1,0 +1,16 @@
+bang,truong,y_nghia
+flag_11,,"Các sự cố (incident) của hệ thống hỗ trợ CNTT, mỗi dòng là một sự cố với danh mục, địa điểm, mức ưu tiên, người xử lý và thời điểm mở, đóng."
+flag_11,sys_updated_by,Tài khoản cập nhật bản ghi lần cuối.
+flag_11,opened_at,Thời điểm sự cố được mở.
+flag_11,location,Địa điểm (quốc gia) xảy ra sự cố.
+flag_11,category,"Danh mục của sự cố (Hardware: phần cứng, Software: phần mềm, Network: mạng, Database: cơ sở dữ liệu, Inquiry / Help: hỏi đáp hỗ trợ)."
+flag_11,closed_at,Thời điểm sự cố được đóng.
+flag_11,caller_id,Người báo sự cố.
+flag_11,state,"Trạng thái của sự cố (Closed: đã đóng, Resolved: đã giải quyết)."
+flag_11,number,Mã của sự cố.
+flag_11,assigned_to,Người được giao xử lý sự cố.
+flag_11,sys_updated_on,Thời điểm bản ghi được cập nhật lần cuối.
+flag_11,closed_by,Người đóng sự cố.
+flag_11,short_description,Mô tả ngắn của sự cố.
+flag_11,assignment_group,Nhóm được giao xử lý sự cố.
+flag_11,priority,"Mức ưu tiên của sự cố, từ 1 - Critical (nghiêm trọng) đến 3 - Moderate (vừa)."

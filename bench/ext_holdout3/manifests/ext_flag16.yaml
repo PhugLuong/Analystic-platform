@@ -1,0 +1,25 @@
+dataset:
+  name: ext_flag16
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_flag16" gồm 1 bảng: flag_16'
+conventions_vi: []
+tables:
+  flag_16:
+    description_vi: Các tài sản phần cứng của công ty, mỗi dòng là một tài sản với
+      chi phí, ngày mua, hạn bảo hành, loại và phòng ban.
+    primary_key: []
+    columns:
+      assigned_to: Người được giao tài sản.
+      purchased_on: Thời điểm mua tài sản.
+      cost: Chi phí mua tài sản (USD).
+      serial_number: Số sê-ri của tài sản.
+      sys_updated_on: Thời điểm bản ghi được cập nhật lần cuối.
+      warranty_expiration: Thời điểm hết hạn bảo hành của tài sản.
+      model_category: Loại (nhóm model) của tài sản, ví dụ Computer, Server, Printer.
+      department: Phòng ban sử dụng tài sản.
+      asset_tag: Mã nhãn tài sản.
+      display_name: Tên hiển thị của tài sản.
+      ci: Mã cấu hình (configuration item) của tài sản.
+foreign_keys: []

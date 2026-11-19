@@ -1,0 +1,32 @@
+dataset:
+  name: ext_flag36
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_flag36" gồm 1 bảng: flag_36'
+conventions_vi: []
+tables:
+  flag_36:
+    description_vi: Các mục tiêu của tổ chức, mỗi dòng là một mục tiêu với phòng ban,
+      người sở hữu, ngày bắt đầu và kết thúc, mức ưu tiên, danh mục và phần trăm hoàn
+      thành.
+    primary_key:
+    - goal_id
+    columns:
+      goal_id: Mã của mục tiêu.
+      state: 'Trạng thái của mục tiêu (Open: mới mở, In Progress: đang thực hiện,
+        Closed: đã đóng).'
+      owner: Người sở hữu mục tiêu.
+      department: Phòng ban phụ trách mục tiêu.
+      start_date: Ngày bắt đầu mục tiêu.
+      end_date: Ngày kết thúc dự kiến của mục tiêu.
+      description: Mô tả mục tiêu, có nêu mức ưu tiên của mục tiêu.
+      priority: 'Mức ưu tiên của mục tiêu (Critical: nghiêm trọng, High: cao, Medium:
+        trung bình, Low: thấp).'
+      percent_complete: Phần trăm hoàn thành đã đạt được của mục tiêu, từ 0 đến 100.
+      target_percentage: Phần trăm hoàn thành cần đạt của mục tiêu, từ 0 đến 100.
+      category: 'Danh mục của mục tiêu (ví dụ Cost Reduction: giảm chi phí, Revenue
+        Growth: tăng doanh thu).'
+      quarter: Quý (1 đến 4) của ngày bắt đầu mục tiêu.
+      goal_met: 'Mục tiêu có đạt hay không (true: đạt, false: chưa đạt).'
+foreign_keys: []

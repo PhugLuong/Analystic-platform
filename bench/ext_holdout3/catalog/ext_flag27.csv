@@ -1,0 +1,13 @@
+bang,truong,y_nghia
+flag_27,,"Danh sách người dùng của hệ thống, mỗi dòng là một người dùng với phòng ban, người quản lý, địa điểm và chức danh."
+flag_27,name,Họ tên của người dùng.
+flag_27,email,Địa chỉ email của người dùng.
+flag_27,phone,Số điện thoại của người dùng.
+flag_27,department,Phòng ban của người dùng.
+flag_27,manager,Tên người quản lý trực tiếp của người dùng; để trống khi người dùng không có người quản lý.
+flag_27,location,Địa điểm làm việc của người dùng; để trống khi không có thông tin.
+flag_27,user_name,Tên đăng nhập của người dùng.
+flag_27,title,Chức danh của người dùng; để trống ở phần lớn người dùng.
+flag_27,sys_id,Mã hệ thống của người dùng.
+flag_27,schedule,Ngày của lịch làm việc gắn với người dùng.
+flag_27,employee_title,Chức danh công việc của nhân viên.

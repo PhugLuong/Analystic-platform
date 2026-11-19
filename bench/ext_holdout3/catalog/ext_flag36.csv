@@ -1,0 +1,15 @@
+bang,truong,y_nghia
+flag_36,,"Các mục tiêu của tổ chức, mỗi dòng là một mục tiêu với phòng ban, người sở hữu, ngày bắt đầu và kết thúc, mức ưu tiên, danh mục và phần trăm hoàn thành."
+flag_36,goal_id,Mã của mục tiêu.
+flag_36,state,"Trạng thái của mục tiêu (Open: mới mở, In Progress: đang thực hiện, Closed: đã đóng)."
+flag_36,owner,Người sở hữu mục tiêu.
+flag_36,department,Phòng ban phụ trách mục tiêu.
+flag_36,start_date,Ngày bắt đầu mục tiêu.
+flag_36,end_date,Ngày kết thúc dự kiến của mục tiêu.
+flag_36,description,"Mô tả mục tiêu, có nêu mức ưu tiên của mục tiêu."
+flag_36,priority,"Mức ưu tiên của mục tiêu (Critical: nghiêm trọng, High: cao, Medium: trung bình, Low: thấp)."
+flag_36,percent_complete,"Phần trăm hoàn thành đã đạt được của mục tiêu, từ 0 đến 100."
+flag_36,target_percentage,"Phần trăm hoàn thành cần đạt của mục tiêu, từ 0 đến 100."
+flag_36,category,"Danh mục của mục tiêu (ví dụ Cost Reduction: giảm chi phí, Revenue Growth: tăng doanh thu)."
+flag_36,quarter,Quý (1 đến 4) của ngày bắt đầu mục tiêu.
+flag_36,goal_met,"Mục tiêu có đạt hay không (true: đạt, false: chưa đạt)."

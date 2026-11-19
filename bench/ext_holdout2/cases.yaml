@@ -12,6 +12,9 @@ cases:
   goal_en: I have a database of Missing Migrants Dataset. As a humanitarian aid organization, I want to allocate resources
     and support to regions with high incidents of missing migrants.
   gold_sql: select incident_region, count(*) as incidents from missing_migrants_project group by 1 order by 2 desc limit 4
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   reference_check_note: Đáp án xếp theo số người chết (Mediterranean, North Africa, U.S./Mexico Border, Southeast Asia); đếm
     số vụ thì U.S./Mexico Border 414, Mediterranean 281, North Africa 269, Central America incl. Mexico 150.
@@ -29,6 +32,9 @@ cases:
     evidence-based recommendations for safer migration routes.
   gold_sql: select incident_region, sum(dead) as dead, round(100.0 * sum(dead) / sum(sum(dead)) over (), 2) as pct from missing_migrants_project
     group by 1 order by 2 desc
+  answer:
+    context_columns: [dead]
+    rows: exact
   reference_check: match
   reference_check_note: ''
   domain: other
@@ -46,6 +52,9 @@ cases:
   gold_sql: with top as (select incident_region from missing_migrants_project group by 1 order by sum(dead) desc limit 5)
     select m.incident_region, count(*) as incidents, sum(m.dead) as dead, round(avg(m.dead), 2) as avg_dead from missing_migrants_project
     m join top using (incident_region) group by 1 order by 4 desc
+  answer:
+    context_columns: [incidents, dead]
+    rows: exact
   reference_check: match
   reference_check_note: ''
   domain: other
@@ -60,6 +69,9 @@ cases:
   goal_en: I have a database of Missing Migrants Dataset. As a NGO working on search and rescue operations, I want to use
     the data to inform and prioritize search efforts.
   gold_sql: select strftime(date, '%Y-%m') as month, sum(dead) as dead from missing_migrants_project group by 1 order by 1
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   reference_check_note: Đáp án nói tháng cao nhất là 12/2015 với 680 người; dữ liệu cho 732 người (tháng 12/2015 vẫn cao nhất).
   domain: other
@@ -76,6 +88,9 @@ cases:
     to address the causes of death among missing migrants.
   gold_sql: select cause_of_death, count(*) as incidents, sum(dead) as dead from missing_migrants_project group by 1 order
     by 2 desc limit 3
+  answer:
+    context_columns: [dead]
+    rows: exact
   reference_check: match
   reference_check_note: ''
   domain: other
@@ -92,6 +107,9 @@ cases:
     for potential collaborations and sponsorships.
   gold_sql: select category, count(*) as channels, round(100.0 * count(*) / sum(count(*)) over (), 1) as pct from top_subscribed
     group by 1 order by 2 desc
+  answer:
+    context_columns: [channels]
+    rows: exact
   reference_check: match
   reference_check_note: ''
   domain: other
@@ -108,6 +126,9 @@ cases:
     channels for targeted ad placements.
   gold_sql: select started, count(*) as channels, round(avg(subscribers)) as avg_subscribers from top_subscribed group by
     1 order by 1
+  answer:
+    context_columns: [channels]
+    rows: exact
   reference_check: match
   reference_check_note: 'Trung bình các kênh lập 2005 đến 2013: 23,2 triệu người đăng ký, 11,4 tỷ lượt xem, 12.624 video;
     từ 2014 trở đi: 19,6 triệu, 8,4 tỷ, 5.662.'
@@ -125,6 +146,9 @@ cases:
     insights from the top subscribed channels to inform business strategies.
   gold_sql: select round(avg(subscribers)) as avg_subscribers, max(subscribers) as max_subscribers, min(subscribers) as min_subscribers
     from top_subscribed
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   reference_check_note: ''
   domain: other
@@ -140,6 +164,9 @@ cases:
   goal_en: I have a database of Most Subscribed 1000 Youtube Channels🔴. As a platform developer, I want to analyze user behavior
     and preferences to optimize the user experience.
   gold_sql: select category, round(avg(video_count)) as avg_videos from top_subscribed group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: ends
   reference_check: mismatch
   reference_check_note: 'News & Politics cao nhất là đúng (113.649). Trailers không thấp nhất: Trailers 7.003, thấp nhất là
     Travel & Events 697 (và một dòng danh mục là đường dẫn web, 445).'
@@ -156,6 +183,9 @@ cases:
   goal_en: I have a database of Most Subscribed 1000 Youtube Channels🔴. As a content aggregator, I want to curate and recommend
     popular channels for my platform or streaming service.
   gold_sql: select youtube_channel, video_count from top_subscribed order by video_count desc limit 3
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   reference_check_note: ''
   domain: other
@@ -173,6 +203,9 @@ cases:
     my shares in NASDAQ-100 companies.
   gold_sql: with f as (select name, arg_min(close, date) as first_close, arg_max(close, date) as last_close from nasdaq_100_data_from_2010
     group by 1) select name, round((last_close / first_close - 1) * 100, 2) as growth_pct from f order by 2 desc limit 3
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   reference_check_note: 'Cùng ba mã (TSLA, NFLX, NVDA) nhưng số khác: 17.472,99%, 6.715,81%, 5.392,49% so với 16.790%, 6.641,46%,
     5.431,68% trong đáp án.'
@@ -189,6 +222,9 @@ cases:
     make informed investment decisions.
   gold_sql: select name, round(avg(volume)) as avg_volume from nasdaq_100_data_from_2010 group by 1 order by 2 desc limit
     5
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   reference_check_note: ''
   domain: other
@@ -204,6 +240,9 @@ cases:
     my shares in NASDAQ-100 companies.
   gold_sql: with f as (select name, arg_min(close, date) as first_close, arg_max(close, date) as last_close from nasdaq_100_data_from_2010
     group by 1) select round(avg((last_close / first_close - 1) * 100), 2) as avg_growth_pct from f
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   reference_check_note: 1.225,24% so với 1.222,93% (lệch 0,19%, trong ngưỡng làm tròn).
   domain: other
@@ -219,8 +258,11 @@ cases:
     121,000 and 414,000 shares, indicating varying levels of investor interest and trading activity.
   goal_en: I have a database of IBM - Real Time Stock Analysis. As a shareholder, I want to monitor and make informed decisions
     about my IBM stock investments based on the stock's performance in the past two years.
-  gold_sql: select strftime(strptime(time, '%m/%d/%Y %H:%M'), '%Y-%m') as month, round(avg(close), 2) as avg_close from t_2_year_ibm_stock_data
+  gold_sql: select strftime(time, '%Y-%m') as month, round(avg(close), 2) as avg_close from t_2_year_ibm_stock_data
     group by 1 order by 1
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   reference_check_note: Đáp án dùng trung bình trượt 30 ngày (104 đến 134); trung bình theo tháng đi từ 104,02 (4/2020) lên
     đỉnh 135,43 (6/2021) rồi còn 126,35 (3/2022).
@@ -237,6 +279,9 @@ cases:
     make informed decisions about the future direction and strategy of the company.
   gold_sql: select round(avg(close), 2) as avg_close, round(min(close), 2) as min_close, round(max(close), 2) as max_close
     from t_2_year_ibm_stock_data
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   reference_check_note: Trung bình 118,57 đúng. Đáp án 94,08 và 140,21 là giá mở cửa thấp nhất và cao nhất; giá đóng cửa thấp
     nhất 94,15 và cao nhất 140,28.
@@ -253,6 +298,9 @@ cases:
     of monkeypox in different countries.
   gold_sql: select location, max(total_cases) as total_cases from owid_monkeypox_data where iso_code not like 'OWID%' group
     by 1 order by 2 desc limit 5
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   reference_check_note: 'Đáp án: Mỹ, Brazil, Tây Ban Nha, Colombia, Peru. Dữ liệu: Mỹ 30.154, Brazil 10.920, Tây Ban Nha 7.551,
     Pháp 4.146, Colombia 4.090 (Peru 3.800 không vào năm đầu).'
@@ -271,6 +319,9 @@ cases:
     of monkeypox in different countries.
   gold_sql: select location, max(total_deaths) as total_deaths from owid_monkeypox_data where iso_code not like 'OWID%' group
     by 1 order by 2 desc limit 3
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   reference_check_note: 'Đáp án có Mỹ, Mexico, Brazil và cả các dòng châu lục. Dữ liệu (không tính dòng tổng hợp): Mỹ 42,
     Mexico 26, Peru 20; Brazil chỉ có 16.'
@@ -288,6 +339,9 @@ cases:
     policies.
   gold_sql: select state_name, round(avg(arithmetic_mean), 2) as avg_value from epa_air_quality_annual_summary group by 1
     order by 2 desc limit 5
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   reference_check_note: ''
   domain: other
@@ -304,6 +358,9 @@ cases:
     policies.
   gold_sql: select year, round(avg(arithmetic_mean), 2) as avg_value from epa_air_quality_annual_summary group by 1 order
     by 1
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   reference_check_note: ''
   domain: other
@@ -320,6 +377,9 @@ cases:
     policies.
   gold_sql: select parameter_name, count(*) as measurements from epa_air_quality_annual_summary group by 1 order by 2 desc
     limit 5
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   reference_check_note: 'Đúng năm thông số nhưng khác thứ tự: PM2.5 398, Ozone 148, PM10 140, SO2 117, nhiệt độ môi trường
     trung bình 108 (đáp án đặt nhiệt độ lên đầu).'
@@ -336,6 +396,9 @@ cases:
   goal_en: I have a database of Pokemon All Generations. As a game developer, I want to balance the stats of different Pokemon
     to ensure fair gameplay.
   gold_sql: select count(*) as pokemon, count(distinct type) as types from pokemon_full
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   reference_check_note: ''
   domain: other
@@ -352,6 +415,9 @@ cases:
     for promotional campaigns.
   gold_sql: select type, round(avg(hp + attack + defense + sp_atk + sp_def + speed), 2) as avg_total from pokemon_full group
     by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: ends
   reference_check: match
   reference_check_note: ''
   domain: other
@@ -367,6 +433,9 @@ cases:
     gameplay experience.
   gold_sql: select type, count(*) as pokemon, round(100.0 * count(*) / sum(count(*)) over (), 2) as pct from pokemon_full
     group by 1 order by 2 desc
+  answer:
+    context_columns: [pokemon]
+    rows: exact
   reference_check: match
   reference_check_note: ''
   domain: other
@@ -382,6 +451,9 @@ cases:
   goal_en: I have a database of NBA Player Statistics 2023. As a fantasy league player, I want to select players for my team
     based on their performance.
   gold_sql: select player, fp from t_2023_nba_player_stats order by fp desc limit 6
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   reference_check_note: ''
   domain: other
@@ -398,6 +470,9 @@ cases:
     on their career prospects in basketball.
   gold_sql: select pos, round(avg(reb), 1) as avg_reb, round(avg(ast), 1) as avg_ast, round(avg(stl), 1) as avg_stl, round(avg(blk),
     1) as avg_blk from t_2023_nba_player_stats group by 1 order by 1
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   reference_check_note: C cao nhất về rebound (314,9) và chắn bóng (43,6) là đúng; PG cao nhất về kiến tạo (251,9) đúng, nhưng
     cướp bóng SG 47,58 nhỉnh hơn PG 47,56.

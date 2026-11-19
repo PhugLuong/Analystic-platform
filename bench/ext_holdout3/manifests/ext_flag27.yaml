@@ -1,0 +1,28 @@
+dataset:
+  name: ext_flag27
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_flag27" gồm 1 bảng: flag_27'
+conventions_vi: []
+tables:
+  flag_27:
+    description_vi: Danh sách người dùng của hệ thống, mỗi dòng là một người dùng
+      với phòng ban, người quản lý, địa điểm và chức danh.
+    primary_key:
+    - department
+    - sys_id
+    columns:
+      name: Họ tên của người dùng.
+      email: Địa chỉ email của người dùng.
+      phone: Số điện thoại của người dùng.
+      department: Phòng ban của người dùng.
+      manager: Tên người quản lý trực tiếp của người dùng; để trống khi người dùng
+        không có người quản lý.
+      location: Địa điểm làm việc của người dùng; để trống khi không có thông tin.
+      user_name: Tên đăng nhập của người dùng.
+      title: Chức danh của người dùng; để trống ở phần lớn người dùng.
+      sys_id: Mã hệ thống của người dùng.
+      schedule: Ngày của lịch làm việc gắn với người dùng.
+      employee_title: Chức danh công việc của nhân viên.
+foreign_keys: []

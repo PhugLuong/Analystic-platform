@@ -1,0 +1,33 @@
+dataset:
+  name: ext_flag40
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_flag40" gồm 1 bảng: flag_40'
+conventions_vi: []
+tables:
+  flag_40:
+    description_vi: Các khoản chi phí của công ty, mỗi dòng là một khoản với số tiền,
+      trạng thái, phòng ban, danh mục, khu vực và thời gian xử lý.
+    primary_key:
+    - state
+    - source_id
+    columns:
+      number: Mã của khoản chi phí.
+      opened_at: Thời điểm khoản chi phí được mở.
+      amount: Số tiền của khoản chi phí (USD).
+      state: 'Trạng thái của khoản chi phí (Submitted: đã nộp, Pending: đang chờ,
+        Processed: đã xử lý, Declined: bị từ chối).'
+      short_description: Mô tả ngắn của khoản chi phí.
+      ci: Mã cấu hình liên quan đến khoản chi phí.
+      user: Tài khoản người nộp khoản chi phí.
+      department: Phòng ban nộp khoản chi phí.
+      category: 'Danh mục của khoản chi phí (Assets: tài sản, Services: dịch vụ, Travel:
+        đi lại, Miscellaneous: khác).'
+      processed_date: Thời điểm khoản chi phí được xử lý.
+      source_id: Mã nguồn của khoản chi phí.
+      type: 'Loại khoản chi phí (One-time: một lần, Recurring: định kỳ).'
+      location: Khu vực phát sinh khoản chi phí (châu lục).
+      processing_period: Số ngày xử lý của khoản chi phí, tính từ ngày mở đến ngày
+        xử lý; có thể là số âm khi ngày xử lý sớm hơn ngày mở.
+foreign_keys: []

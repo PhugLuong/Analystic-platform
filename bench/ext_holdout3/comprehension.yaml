@@ -1,0 +1,303 @@
+# T57e: phép thử đọc hiểu cho 25 câu của bench/ext_holdout3. Cùng định dạng với bench/ext/comprehension.yaml;
+# đáp án lấy từ gold/<id>.json (theo dữ liệu, không theo reference_en khi hai bên lệch nhau).
+items:
+- id: k01
+  q_main:
+    q: Phòng ban nào có chi phí tài sản trung bình cao nhất?
+    a: HR.
+  q_detail:
+    q: Chi phí tài sản trung bình cao nhất là bao nhiêu?
+    a: Khoảng 4.874,25 USD (HR).
+    number: 4874.25
+    tolerance: 0.01
+  q_compare:
+    q: HR cao gấp khoảng mấy lần phòng ban thứ năm?
+    a: Khoảng 2,5 lần (4.874,25 so với 1.936,37 của Customer Support).
+- id: k02
+  q_main:
+    q: Loại tài sản nào có chi phí trung bình cao nhất?
+    a: Server.
+  q_detail:
+    q: Chi phí trung bình cao nhất là bao nhiêu?
+    a: Khoảng 8.775,90 USD (Server).
+    number: 8775.9
+    tolerance: 0.01
+  q_compare:
+    q: Server đắt gấp khoảng mấy lần loại rẻ nhất?
+    a: Khoảng 29 lần (8.775,90 so với 299,90 của Storage Device).
+- id: k03
+  q_main:
+    q: Thời hạn bảo hành trung bình tăng hay giảm qua các quý mua?
+    a: Tăng đều qua từng quý.
+  q_detail:
+    q: Thời hạn bảo hành trung bình dài nhất là bao nhiêu ngày?
+    a: Khoảng 1.159,2 ngày (quý bắt đầu 2024-04-01).
+    number: 1159.2
+    tolerance: 0.01
+  q_compare:
+    q: Quý cuối dài hơn quý đầu khoảng bao nhiêu ngày?
+    a: Khoảng 757 ngày (1.159,2 so với 401,8).
+- id: k04
+  q_main:
+    q: Loại tài sản nào có thời hạn bảo hành trung bình dài nhất?
+    a: Computer.
+  q_detail:
+    q: Thời hạn bảo hành trung bình dài nhất là bao nhiêu ngày?
+    a: Khoảng 1.228,1 ngày (Computer).
+    number: 1228.1
+    tolerance: 0.01
+  q_compare:
+    q: Computer dài hơn loại ngắn nhất khoảng bao nhiêu ngày?
+    a: Khoảng 563,5 ngày (1.228,1 so với 664,6 của Rack).
+- id: k05
+  q_main:
+    q: Chi phí trung bình của một tài sản là bao nhiêu?
+    a: Khoảng 3.039,85 USD.
+  q_detail:
+    q: Tài sản đắt nhất có chi phí bao nhiêu?
+    a: 11.770 USD.
+    number: 11770
+    tolerance: 0.0
+  q_compare:
+    q: Tài sản đắt nhất gấp khoảng mấy lần chi phí trung bình?
+    a: Khoảng 3,9 lần (11.770 so với 3.039,85).
+- id: k06
+  q_main:
+    q: Quý nào có phần trăm hoàn thành trung bình cao nhất?
+    a: Quý 4.
+  q_detail:
+    q: Phần trăm hoàn thành trung bình cao nhất là bao nhiêu?
+    a: Khoảng 70,23% (quý 4).
+    number: 70.23
+    tolerance: 0.01
+  q_compare:
+    q: Quý cao nhất hơn quý thấp nhất khoảng bao nhiêu điểm phần trăm?
+    a: Khoảng 7,8 điểm (70,23 so với 62,48 của quý 3).
+- id: k07
+  q_main:
+    q: Ở danh mục Cost Reduction, mức ưu tiên nào có phần trăm hoàn thành trung bình cao nhất?
+    a: High.
+  q_detail:
+    q: Phần trăm hoàn thành trung bình cao nhất là bao nhiêu?
+    a: Khoảng 70,60% (High).
+    number: 70.6
+    tolerance: 0.01
+  q_compare:
+    q: Mức cao nhất hơn mức thấp nhất khoảng bao nhiêu điểm phần trăm?
+    a: Khoảng 9,0 điểm (70,60 so với 61,57 của Low).
+- id: k08
+  q_main:
+    q: Mức ưu tiên nào có phần trăm hoàn thành trung bình cao nhất?
+    a: High.
+  q_detail:
+    q: Phần trăm hoàn thành trung bình cao nhất là bao nhiêu?
+    a: Khoảng 72,56% (High).
+    number: 72.56
+    tolerance: 0.01
+  q_compare:
+    q: Mức cao nhất hơn mức thấp nhất khoảng bao nhiêu điểm phần trăm?
+    a: Khoảng 13,2 điểm (72,56 so với 59,37 của Critical).
+- id: k09
+  q_main:
+    q: Mục tiêu Critical nào có phần trăm hoàn thành thấp nhất và thuộc phòng ban nào?
+    a: Mục tiêu mã 03cd063a-fa56-4242-8034-3dbb87abecdf, phòng Sales.
+  q_detail:
+    q: Phần trăm hoàn thành thấp nhất là bao nhiêu?
+    a: Khoảng 22,59%.
+    number: 22.59
+    tolerance: 0.01
+  q_compare:
+    q: Mục thấp nhất và mục thứ năm chênh nhau khoảng bao nhiêu điểm phần trăm?
+    a: Khoảng 5,5 điểm (22,59 so với 28,09).
+- id: k10
+  q_main:
+    q: Tháng nào có nhiều mục tiêu bắt đầu nhất?
+    a: Tháng 7/2024.
+  q_detail:
+    q: Tháng đó có bao nhiêu mục tiêu?
+    a: 101 mục tiêu.
+    number: 101
+    tolerance: 0.0
+  q_compare:
+    q: Tháng đầu tiên (2023-10) có bao nhiêu mục tiêu so với tháng thứ hai?
+    a: Chỉ 5 mục tiêu, ít hơn hẳn 87 mục của 2023-11.
+- id: k11
+  q_main:
+    q: Phòng ban nào có thời gian xử lý trung bình dài nhất?
+    a: Finance.
+  q_detail:
+    q: Thời gian xử lý trung bình dài nhất là bao nhiêu ngày?
+    a: Khoảng 33,9 ngày (Finance).
+    number: 33.9
+    tolerance: 0.01
+  q_compare:
+    q: Finance dài hơn phòng ban thứ năm khoảng bao nhiêu ngày?
+    a: Khoảng 23,1 ngày (33,9 so với 10,8 của Customer Support).
+- id: k12
+  q_main:
+    q: Khu vực nào có tổng số tiền chi phí cao nhất?
+    a: Africa.
+  q_detail:
+    q: Tổng số tiền cao nhất là bao nhiêu?
+    a: Khoảng 6.084.058,76 USD (Africa).
+    number: 6084058.76
+    tolerance: 0.01
+  q_compare:
+    q: Khu vực cao nhất hơn khu vực thấp nhất khoảng bao nhiêu?
+    a: Khoảng 2,39 triệu USD (6,08 triệu so với 3,70 triệu của South America).
+- id: k13
+  q_main:
+    q: Loại chi phí nào có số tiền trung bình mỗi khoản cao hơn?
+    a: Chi phí một lần (One-time).
+  q_detail:
+    q: Số tiền trung bình mỗi khoản của loại cao hơn là bao nhiêu?
+    a: Khoảng 52.467,22 USD (One-time).
+    number: 52467.22
+    tolerance: 0.01
+  q_compare:
+    q: Hai loại chênh nhau khoảng bao nhiêu?
+    a: Khoảng 3.149,69 USD (52.467,22 so với 49.317,53 của Recurring).
+- id: k14
+  q_main:
+    q: Tháng nào có tổng số tiền chi phí cao nhất?
+    a: Tháng 4/2024.
+  q_detail:
+    q: Tổng số tiền cao nhất là bao nhiêu?
+    a: Khoảng 3.140.641,97 USD.
+    number: 3140641.97
+    tolerance: 0.01
+  q_compare:
+    q: Xu hướng chung của tổng chi phí qua các tháng là gì?
+    a: Tăng từ tháng 1 lên đỉnh tháng 4, sau đó dao động quanh 2,3 đến 2,9 triệu USD.
+- id: k15
+  q_main:
+    q: Thứ nào trong tuần có nhiều khoản chi phí được mở nhất?
+    a: Thứ Hai.
+  q_detail:
+    q: Thứ đó có bao nhiêu khoản?
+    a: 77 khoản.
+    number: 77
+    tolerance: 0.0
+  q_compare:
+    q: Thứ cao nhất hơn thứ thấp nhất bao nhiêu khoản?
+    a: 11 khoản (77 so với 66 của thứ Năm).
+- id: k16
+  q_main:
+    q: Tổng chi phí tháng cuối tăng hay giảm so với tháng đầu?
+    a: Tăng.
+  q_detail:
+    q: Tăng bao nhiêu?
+    a: Khoảng 588.096,34 USD.
+    number: 588096.34
+    tolerance: 0.01
+  q_compare:
+    q: Mức tăng tương ứng khoảng bao nhiêu phần trăm của tháng đầu?
+    a: Khoảng 33,3% (588.096,34 trên 1.766.077).
+- id: k17
+  q_main:
+    q: Ai quản lý nhiều nhân viên nhất?
+    a: Ed Gompf.
+  q_detail:
+    q: Người đó có bao nhiêu nhân viên báo cáo?
+    a: 76 nhân viên.
+    number: 76
+    tolerance: 0.0
+  q_compare:
+    q: Người đứng đầu gấp khoảng mấy lần người thứ hai?
+    a: Khoảng 3 lần (76 so với 25 của Mariano Maury).
+- id: k18
+  q_main:
+    q: Phòng ban nào có ít quản lý nhất?
+    a: IT.
+  q_detail:
+    q: Phòng ban đó có bao nhiêu quản lý?
+    a: 2 quản lý.
+    number: 2
+    tolerance: 0.0
+  q_compare:
+    q: Phòng ban nhiều quản lý nhất hơn IT bao nhiêu người?
+    a: 8 người (10 quản lý ở HR, Customer Support và Finance).
+- id: k19
+  q_main:
+    q: Phòng ban nào có số nhân viên báo cáo trung bình mỗi quản lý cao nhất?
+    a: IT.
+  q_detail:
+    q: Số nhân viên báo cáo trung bình mỗi quản lý cao nhất là bao nhiêu?
+    a: Khoảng 50,5 (IT).
+    number: 50.5
+    tolerance: 0.01
+  q_compare:
+    q: IT cao gấp khoảng mấy lần phòng ban thấp nhất?
+    a: Khoảng 5,7 lần (50,5 so với 8,8 của Customer Support).
+- id: k20
+  q_main:
+    q: Dữ liệu có bao nhiêu người dùng?
+    a: 591 người dùng.
+  q_detail:
+    q: Có bao nhiêu quản lý khác nhau?
+    a: 41 quản lý.
+    number: 41
+    tolerance: 0.0
+  q_compare:
+    q: Số người dùng gấp khoảng mấy lần số quản lý?
+    a: Khoảng 14,4 lần (591 so với 41).
+- id: k21
+  q_main:
+    q: Tháng nào có nhiều sự cố phần cứng nhất?
+    a: Tháng 7/2023.
+  q_detail:
+    q: Tháng đó có bao nhiêu sự cố phần cứng?
+    a: 47 sự cố.
+    number: 47
+    tolerance: 0.0
+  q_compare:
+    q: Tháng 7 và tháng 8/2023 so với các tháng còn lại thế nào?
+    a: Cao đột biến (47 và 43 sự cố) so với 3 đến 14 sự cố của các tháng còn lại.
+- id: k22
+  q_main:
+    q: Danh mục nào có thời gian xử lý trung bình dài nhất?
+    a: Hardware (phần cứng).
+  q_detail:
+    q: Thời gian xử lý trung bình dài nhất là bao nhiêu giờ?
+    a: Khoảng 1.237,4 giờ (Hardware).
+    number: 1237.4
+    tolerance: 0.01
+  q_compare:
+    q: Hardware dài gấp khoảng mấy lần danh mục dài thứ hai?
+    a: Khoảng 6,5 lần (1.237,4 so với 189,0 của Network).
+- id: k23
+  q_main:
+    q: Địa điểm nào có nhiều sự cố nhất?
+    a: Australia.
+  q_detail:
+    q: Địa điểm đó có bao nhiêu sự cố?
+    a: 155 sự cố.
+    number: 155
+    tolerance: 0.0
+  q_compare:
+    q: Australia hơn địa điểm thứ hai bao nhiêu sự cố?
+    a: 31 sự cố (155 so với 124 của Canada).
+- id: k24
+  q_main:
+    q: Thời gian xử lý trung bình của một sự cố là bao nhiêu giờ?
+    a: Khoảng 488,7 giờ.
+  q_detail:
+    q: Sự cố lâu nhất xử lý mất bao nhiêu giờ?
+    a: Khoảng 2.803,2 giờ.
+    number: 2803.2
+    tolerance: 0.01
+  q_compare:
+    q: Sự cố lâu nhất gấp khoảng mấy lần mức trung bình?
+    a: Khoảng 5,7 lần (2.803,2 so với 488,7).
+- id: k25
+  q_main:
+    q: Sự cố nào xử lý lâu nhất và thuộc danh mục nào?
+    a: Sự cố INC0000000494, danh mục Hardware.
+  q_detail:
+    q: Sự cố đó xử lý mất bao nhiêu giờ?
+    a: Khoảng 2.803,2 giờ.
+    number: 2803.2
+    tolerance: 0.01
+  q_compare:
+    q: Năm sự cố lâu nhất thuộc danh mục nào?
+    a: Cả năm đều thuộc Hardware (phần cứng).
