@@ -20,6 +20,9 @@ cases:
   goal_en: To analyze departmental spending patterns, uncover insights into expense allocation across categories, and assess
     the efficiency of the expense processing workflow.
   gold_sql: select department, sum(amount) as total_expense from flag_43 group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: InsightBench
@@ -40,6 +43,9 @@ cases:
   goal_en: To analyze departmental spending patterns, uncover insights into expense allocation across categories, and assess
     the efficiency of the expense processing workflow.
   gold_sql: select department, round(avg(amount),2) as avg_expense from flag_43 group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   domain: other
   source: InsightBench
@@ -61,6 +67,9 @@ cases:
   goal_en: To analyze departmental spending patterns, uncover insights into expense allocation across categories, and assess
     the efficiency of the expense processing workflow.
   gold_sql: select category, sum(amount) as total_expense from flag_43 group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: InsightBench
@@ -81,6 +90,9 @@ cases:
   goal_en: To analyze departmental spending patterns, uncover insights into expense allocation across categories, and assess
     the efficiency of the expense processing workflow.
   gold_sql: select department, count(*) as processed from flag_43 where state='Processed' group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: InsightBench
@@ -100,6 +112,9 @@ cases:
     incidents.'
   goal_en: Find the discrepancy and imbalance in distribution of incidents assigned across categories
   gold_sql: select category, count(*) as incidents from flag_1 group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   domain: other
   source: InsightBench
@@ -119,6 +134,9 @@ cases:
     additional support to the local teams.'
   goal_en: Find the discrepancy and imbalance in distribution of incidents assigned across categories
   gold_sql: select location, count(*) as incidents from flag_1 where category='Hardware' group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: top
   reference_check: match
   domain: other
   source: InsightBench
@@ -139,6 +157,9 @@ cases:
     goal management across all departments.
   gold_sql: select department, round(100.0*avg((percent_complete>=target_percentage)::int),1) as pct_goals_met from flag_28
     group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: InsightBench
@@ -159,6 +180,9 @@ cases:
   goal_en: Identify and analyze increasing trends in the number of incidents assigned to understand the implications of these
     trends on workload and agent efficiency.
   gold_sql: select strftime(opened_at,'%Y-%m') as month, count(*) as incidents from flag_4 group by 1 order by 1
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: not_numeric
   domain: other
   source: InsightBench
@@ -173,6 +197,9 @@ cases:
     and pricing.
   gold_sql: select product, count(*) as n, round(100.0*count(*)/sum(count(*)) over(),2) as pct from customer_product group
     by 1 order by 2 desc
+  answer:
+    context_columns: [n]
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -189,6 +216,9 @@ cases:
     to identify trends and opportunities.
   gold_sql: select pi.product_id, count(*) as customers, sum(pi.price) as revenue from customer_product cp join product_info
     pi on cp.product=pi.product_id group by 1 order by 3 desc
+  answer:
+    context_columns: [customers]
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -203,6 +233,9 @@ cases:
   goal_en: I have a database of Customer Subscription Data. As a business owner, I want to analyze customer subscription data
     to identify trends and opportunities.
   gold_sql: select round(avg(age),2) as avg_age from customer_info
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -217,6 +250,10 @@ cases:
     to identify trends and opportunities.
   gold_sql: select gender, count(*) as n, round(100.0*count(*)/sum(count(*)) over(),2) as pct from customer_info group by
     1 order by 2 desc
+  answer:
+    context_columns: [pct]
+    rows: exact
+    either: [[n], [pct]]
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -232,6 +269,9 @@ cases:
     to identify trends and opportunities.
   gold_sql: select channel, count(*) as n, round(100.0*count(*)/sum(count(*)) over(),2) as pct from customer_cases group by
     1 order by 2 desc
+  answer:
+    context_columns: [n]
+    rows: exact
   reference_check: mismatch
   domain: retail
   source: DACO/test_h
@@ -246,6 +286,9 @@ cases:
   goal_en: I have a database of Customer Subscription Data. As a business owner, I want to analyze customer subscription data
     to identify trends and opportunities.
   gold_sql: select year(date_time) as yr, count(*) as cases from customer_cases group by 1 order by 1
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -259,6 +302,9 @@ cases:
   goal_en: I have a database of Marketing Promotion Campaign Uplift Modelling. As the sales director, I want to allocate resources
     and budget to the promotion campaigns that yield the highest conversion rates.
   gold_sql: select zip_code, count(*) as n, round(100.0*avg(conversion),2) as conv_pct from data group by 1 order by 3 desc
+  answer:
+    context_columns: [n]
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -273,6 +319,9 @@ cases:
   goal_en: I have a database of Marketing Promotion Campaign Uplift Modelling. As the sales director, I want to allocate resources
     and budget to the promotion campaigns that yield the highest conversion rates.
   gold_sql: select is_referral, count(*) as n, round(100.0*avg(conversion),2) as conv_pct from data group by 1 order by 1
+  answer:
+    context_columns: [n]
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -286,6 +335,9 @@ cases:
   goal_en: I have a database of Marketing Promotion Campaign Uplift Modelling. As the sales director, I want to allocate resources
     and budget to the promotion campaigns that yield the highest conversion rates.
   gold_sql: select channel, count(*) as n, round(100.0*avg(conversion),2) as conv_pct from data group by 1 order by 3 desc
+  answer:
+    context_columns: [n]
+    rows: top
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -300,6 +352,9 @@ cases:
   goal_en: I have a database of Marketing Promotion Campaign Uplift Modelling. As the product manager, I want to analyze the
     impact of different promotional offers on customer conversions and optimize our future offer strategies.
   gold_sql: select offer, count(*) as n, round(100.0*avg(conversion),2) as conv_pct from data group by 1 order by 3 desc
+  answer:
+    context_columns: [n]
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -317,6 +372,9 @@ cases:
     impact of different promotional offers on customer conversions and optimize our future offer strategies.
   gold_sql: select zip_code, count(*) as n, round(100.0*count(*)/sum(count(*)) over(),2) as pct from data group by 1 order
     by 2 desc
+  answer:
+    context_columns: [n]
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -331,6 +389,9 @@ cases:
   goal_en: I have a database of Marketing Promotion Campaign Uplift Modelling. As the customer service manager, I want to
     identify customers who are more likely to convert through promotions and tailor our service offerings to meet their needs.
   gold_sql: select count(*) as n, round(100.0*avg(conversion),2) as conv_pct from data where history>400
+  answer:
+    context_columns: [n]
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -344,6 +405,9 @@ cases:
   goal_en: I have a database of Restaurant Business Rankings 2020. As a restaurant supply chain manager, I want to analyze
     the sales figures for each restaurant category to make purchasing and production decisions.
   gold_sql: select segment_category, sum(sales) as total_sales from top250 group by 1 order by 2 desc limit 5
+  answer:
+    context_columns: []
+    rows: top
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -357,6 +421,9 @@ cases:
   goal_en: I have a database of Restaurant Business Rankings 2020. As a restaurant supply chain manager, I want to analyze
     the sales figures for each restaurant category to make purchasing and production decisions.
   gold_sql: select segment_category, round(avg(sales),2) as mean_sales from top250 group by 1 order by 2 desc limit 5
+  answer:
+    context_columns: []
+    rows: top
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -371,6 +438,9 @@ cases:
   goal_en: I have a database of Restaurant Business Rankings 2020. As a journalist, I want to write reports about the most
     successful restaurants and new restaurant trends based on the Future50 and Independence100 tables.
   gold_sql: select restaurant, concat(yoy_sales, '%') as yoy_sales from future50 order by future50.yoy_sales desc limit 5
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -385,6 +455,9 @@ cases:
   goal_en: I have a database of Restaurant Business Rankings 2020. As a journalist, I want to write reports about the most
     successful restaurants and new restaurant trends based on the Future50 and Independence100 tables.
   gold_sql: select restaurant, sales from independence100 order by sales desc limit 5
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -399,6 +472,9 @@ cases:
   goal_en: I have a database of Restaurant Business Rankings 2020. As a journalist, I want to write reports about the most
     successful restaurants and new restaurant trends based on the Future50 and Independence100 tables.
   gold_sql: select restaurant, average_check as avg_check from independence100 order by 2 desc limit 5
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -413,6 +489,9 @@ cases:
   goal_en: I have a database of 📱Smartphones Historical Data. As a retail store owner, I want to determine the most popular
     smartphone brands and models to inform inventory management and marketing strategies.
   gold_sql: select brand, count(*) as models from smartphone_evolution group by 1 order by 2 desc limit 10
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -439,6 +518,9 @@ cases:
     smartphone operating systems to prioritize platform support and feature development.
   gold_sql: select os, count(*) as n, round(100.0*count(*)/(select count(*) from smartphone_evolution),2) as pct from smartphone_evolution
     group by 1 order by 2 desc limit 5
+  answer:
+    context_columns: [n]
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -453,6 +535,9 @@ cases:
     features to inform product development and marketing strategies.
   gold_sql: select trim(display_resolution) as res, count(*) as n from smartphone_evolution group by 1 order by 2 desc limit
     5
+  answer:
+    context_columns: []
+    rows: prefix
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -468,6 +553,9 @@ cases:
     features to inform product development and marketing strategies.
   gold_sql: select count(*) filter (where processor = 'MediaTek') as mediatek, count(*) as total, round(100.0*count(*) filter
     (where processor = 'MediaTek')/count(*),2) as pct from smartphone_evolution
+  answer:
+    context_columns: [mediatek, total]
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -484,6 +572,9 @@ cases:
     data to assess the financial impact of supply chain disruptions.
   gold_sql: select round(sum(try_cast(freight_cost_usd as double)),2) as freight, round(sum(line_item_value),2) as item_value,
     round(sum(line_item_insurance_usd),2) as insurance from scms_delivery_history_dataset
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -500,6 +591,9 @@ cases:
     data to determine the profitability of specific products or customer segments.
   gold_sql: select fulfill_via, round(sum(line_item_value),2) as total_value from scms_delivery_history_dataset group by 1
     order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -515,6 +609,9 @@ cases:
     data to determine the profitability of specific products or customer segments.
   gold_sql: select shipment_mode, round(sum(line_item_value),2) as total_value from scms_delivery_history_dataset group by
     1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -529,6 +626,9 @@ cases:
     pricing data to make decisions on warehouse capacity and inventory management.
   gold_sql: select product_group, round(avg(line_item_value),2) as avg_value from scms_delivery_history_dataset group by 1
     order by 2 desc
+  answer:
+    context_columns: []
+    rows: top
   reference_check: match
   domain: other
   source: DACO/test_h

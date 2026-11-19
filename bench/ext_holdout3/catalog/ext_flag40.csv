@@ -1,0 +1,16 @@
+bang,truong,y_nghia
+flag_40,,"Các khoản chi phí của công ty, mỗi dòng là một khoản với số tiền, trạng thái, phòng ban, danh mục, khu vực và thời gian xử lý."
+flag_40,number,Mã của khoản chi phí.
+flag_40,opened_at,Thời điểm khoản chi phí được mở.
+flag_40,amount,Số tiền của khoản chi phí (USD).
+flag_40,state,"Trạng thái của khoản chi phí (Submitted: đã nộp, Pending: đang chờ, Processed: đã xử lý, Declined: bị từ chối)."
+flag_40,short_description,Mô tả ngắn của khoản chi phí.
+flag_40,ci,Mã cấu hình liên quan đến khoản chi phí.
+flag_40,user,Tài khoản người nộp khoản chi phí.
+flag_40,department,Phòng ban nộp khoản chi phí.
+flag_40,category,"Danh mục của khoản chi phí (Assets: tài sản, Services: dịch vụ, Travel: đi lại, Miscellaneous: khác)."
+flag_40,processed_date,Thời điểm khoản chi phí được xử lý.
+flag_40,source_id,Mã nguồn của khoản chi phí.
+flag_40,type,"Loại khoản chi phí (One-time: một lần, Recurring: định kỳ)."
+flag_40,location,Khu vực phát sinh khoản chi phí (châu lục).
+flag_40,processing_period,"Số ngày xử lý của khoản chi phí, tính từ ngày mở đến ngày xử lý; có thể là số âm khi ngày xử lý sớm hơn ngày mở."

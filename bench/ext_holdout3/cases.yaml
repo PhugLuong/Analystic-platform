@@ -1,0 +1,645 @@
+# T57e: 25 câu giữ kín thứ ba (InsightBench, flag chưa dùng ở T54) trên 7 bảng; mỗi câu có khối answer (T57a).
+# gold_sql viết cho tên bảng/cột của DuckDB do importer tạo; kết quả trùng data/ext_bench4/gold/<id>.json.
+# reference_check: match, mismatch (kèm số tính lại ở reference_check_note) hoặc not_numeric.
+# answer: chú thích chỉ dựa vào câu hỏi tiếng Việt và tên cột của gold (xem T57a).
+cases:
+- id: k01
+  workspace: ext_flag17
+  shape: ranking
+  question: Năm phòng ban nào có chi phí tài sản trung bình cao nhất?
+  question_en: Which five departments have the highest average asset cost?
+  reference_en: 'Insight: Significantly Higher Asset Costs in HR Department
+
+    Insight value: {"HR": "4874.25", "Finance": "2352.7", "IT": "2056.96", "Development": "2017.38", "Customer Support": "1936.37",
+    "Sales": "1911.61", "Product Management": "1586.92"}
+
+    Actionable insight: Investigating the reasons behind the HR department''s higher asset costs could uncover potential inefficiencies
+    or justify the need for high-value asset allocations. Consider reassessing asset procurement strategies to ensure cost-effectiveness
+    across all departments.'
+  goal_en: Analyze any uneven distribution and higher cost of assets in the certain department, with a particular focus on
+    the HR department, to optimize asset management and enhance cost-effectiveness.
+  gold_sql: select department, round(avg(cost), 2) as avg_cost from flag_17 group by 1 order by 2 desc limit 5
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Asset Cost Analysis by Department (Flag 17)
+- id: k02
+  workspace: ext_flag16
+  shape: ranking
+  question: Loại tài sản nào có chi phí trung bình cao nhất và loại nào thấp nhất?
+  question_en: Which asset category has the highest and which the lowest average cost?
+  reference_en: 'Insight: Servers and Web Servers are the most expensive asset categories on average, followed by computers.
+
+    Insight value: {"description": "Average costs vary significantly across model categories, with Servers and Web Servers
+    leading in terms of investment required."}
+
+    Actionable insight: Given the higher average costs associated with Servers and Web Servers, it''s essential for the organization
+    to carefully consider the lifecycle costs and benefits of these investments. Prioritizing maintenance and potentially
+    exploring bulk purchasing agreements or extended warranties for these high-cost items could yield significant cost savings
+    over time.'
+  goal_en: Analyze the relationship between the cost of assets and their warranty periods to identify discrepancies and align
+    procurement strategies with the observed asset value trends.
+  gold_sql: select model_category, round(avg(cost), 2) as avg_cost from flag_16 group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: ends
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Asset Warranty Analysis (Flag 16)
+- id: k03
+  workspace: ext_flag18
+  shape: trend
+  question: Thời hạn bảo hành trung bình của tài sản, tính bằng ngày, thay đổi thế nào theo từng quý mua?
+  question_en: How does the average warranty period of the assets, in days, change by purchase quarter?
+  reference_en: 'Insight: Positive Correlation Between Asset Purchase Dates and Warranty Periods
+
+    Insight value: {"description": "Statistically significant. Recently purchased assets exhibit increasingly longer warranty
+    periods compared to assets purchased earlier, indicating a trend towards extending warranties over time."}
+
+    Actionable insight: This observed correlation should prompt a review of procurement policies to leverage the trend of
+    longer warranties. Procurement strategies could be adjusted to optimize warranty terms, potentially leading to better
+    coverage and reduced long-term maintenance costs. This insight could also guide future purchasing decisions, encouraging
+    the selection of assets with favorable warranty terms that align with the organization''s operational and financial planning.'
+  goal_en: To explore and understand the correlation between asset purchase dates, warranty periods, and employee start dates
+    to optimize asset procurement and warranty management.
+  gold_sql: select date_trunc('quarter', purchased_on)::date as quarter, count(*) as assets, round(avg(date_diff('day', purchased_on,
+    warranty_expiration)), 1) as avg_warranty_days from flag_18 group by 1 order by 1
+  answer:
+    context_columns:
+    - assets
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: Đáp án chỉ nói tài sản mua gần đây có thời hạn bảo hành dài hơn; dữ liệu cũng tăng đều từ khoảng 1,1
+    năm (quý 2/2023) lên khoảng 3,2 năm (quý 2/2024).
+  domain: other
+  source: InsightBench
+  dataset: Asset Warranty and Purchase Date Analysis (Flag 18)
+- id: k04
+  workspace: ext_flag16
+  shape: comparison
+  question: Thời hạn bảo hành trung bình, tính bằng ngày, của từng loại tài sản là bao nhiêu?
+  question_en: What is the average warranty period of each asset category, in days?
+  reference_en: 'Insight: Computers exhibit significantly longer warranty periods compared to other asset categories, which
+    may reflect their higher cost and complexity.
+
+    Insight value: {"description": "The average warranty period for Computers is markedly higher than for other asset categories,
+    suggesting a strategic emphasis on longer warranties for more expensive and complex equipment."}
+
+    Actionable insight: The longer warranty period for Computers underlines the need for detailed scrutiny of procurement
+    contracts for these assets. Organizations should consider leveraging this data to negotiate extended warranty periods
+    for other high-value asset categories to ensure better return on investment and reduced maintenance costs.'
+  goal_en: Analyze the relationship between the cost of assets and their warranty periods to identify discrepancies and align
+    procurement strategies with the observed asset value trends.
+  gold_sql: select model_category, round(avg(date_diff('day', purchased_on, warranty_expiration)), 1) as avg_warranty_days
+    from flag_16 group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: mismatch
+  reference_check_note: 'Computer dài nhất là đúng (1.228,1 ngày, khoảng 3,36 năm so với 3,28 năm trong đáp án) nhưng các
+    loại còn lại khác thứ tự: Storage Device 799,4, Computer Peripheral 797,9, Server 730,9, Printer 722,6, Web Server 701,7,
+    Rack 664,6 ngày (đáp án: Peripheral 2,09, Printer 1,90, Rack 1,75, Server 1,92, Storage 2,11, Web Server 1,85 năm).'
+  domain: other
+  source: InsightBench
+  dataset: Asset Warranty Analysis (Flag 16)
+- id: k05
+  workspace: ext_flag16
+  shape: single_value
+  question: Chi phí trung bình, thấp nhất và cao nhất của một tài sản là bao nhiêu?
+  question_en: What are the average, lowest and highest costs of an asset?
+  reference_en: 'Insight: Servers and Web Servers are the most expensive asset categories on average, followed by computers.
+
+    Insight value: {"description": "Average costs vary significantly across model categories, with Servers and Web Servers
+    leading in terms of investment required."}
+
+    Actionable insight: Given the higher average costs associated with Servers and Web Servers, it''s essential for the organization
+    to carefully consider the lifecycle costs and benefits of these investments. Prioritizing maintenance and potentially
+    exploring bulk purchasing agreements or extended warranties for these high-cost items could yield significant cost savings
+    over time.'
+  goal_en: Analyze the relationship between the cost of assets and their warranty periods to identify discrepancies and align
+    procurement strategies with the observed asset value trends.
+  gold_sql: select round(avg(cost), 2) as avg_cost, min(cost) as min_cost, max(cost) as max_cost from flag_16
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Asset Warranty Analysis (Flag 16)
+- id: k06
+  workspace: ext_flag36
+  shape: trend
+  question: Phần trăm hoàn thành trung bình của mục tiêu thay đổi thế nào theo từng quý bắt đầu?
+  question_en: How does the average completion percentage of goals change by start quarter?
+  reference_en: '2. Seasonal Performance Variations: A notable trend is observed where tasks initiated in Q4 (October to December)
+    have higher average completion rates than those started in other quarters. This suggests a seasonal push or end-of-year
+    urgency, indicating that organizations may be strategically planning critical tasks during this period to leverage higher
+    performance.'
+  goal_en: Analyze the impact of cross-departmental collaboration and seasonal timing on the success rates of organizational
+    goals. Additionally, assess how task priority correlates with completion rates across different categories to optimize
+    resource allocation and strategic planning.
+  gold_sql: select quarter, round(avg(percent_complete), 2) as avg_percent_complete from flag_36 group by 1 order by 1
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Cross-Departmental and Temporal Performance Analysis (Flag 36)
+- id: k07
+  workspace: ext_flag36
+  shape: ranking
+  question: Trong danh mục Cost Reduction, mức ưu tiên nào có phần trăm hoàn thành trung bình cao nhất?
+  question_en: In the Cost Reduction category, which priority level has the highest average completion percentage?
+  reference_en: '3. Priority-Category Performance Discrepancies: The analysis shows that the correlation between task priority
+    levels and completion rates varies across different categories. For example, in some categories like ''Cost Reduction,''
+    Medium-priority tasks outperform High-priority tasks, indicating potential inefficiencies or challenges in managing higher
+    priority tasks. This insight highlights the need for a reassessment of how tasks are prioritized and resources are allocated
+    to ensure high-priority tasks achieve their desired outcomes. Additionally, departments should be aligned with their strengths
+    in specific metrics, and resources should be allocated accordingly. This can help in focusing on core competencies and
+    addressing areas that require improvement.'
+  goal_en: Analyze the impact of cross-departmental collaboration and seasonal timing on the success rates of organizational
+    goals. Additionally, assess how task priority correlates with completion rates across different categories to optimize
+    resource allocation and strategic planning.
+  gold_sql: select priority, round(avg(percent_complete), 2) as avg_percent_complete from flag_36 where category = 'Cost Reduction'
+    group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: top
+  reference_check: mismatch
+  reference_check_note: Đáp án nói mục tiêu mức Medium vượt mức High ở danh mục Cost Reduction; dữ liệu cho High 70,60, Medium
+    69,33, Critical 64,70, Low 61,57.
+  domain: other
+  source: InsightBench
+  dataset: Cross-Departmental and Temporal Performance Analysis (Flag 36)
+- id: k08
+  workspace: ext_flag36
+  shape: comparison
+  question: So sánh phần trăm hoàn thành trung bình giữa các mức ưu tiên.
+  question_en: How does the average completion percentage compare across priority levels?
+  reference_en: '3. Priority-Category Performance Discrepancies: The analysis shows that the correlation between task priority
+    levels and completion rates varies across different categories. For example, in some categories like ''Cost Reduction,''
+    Medium-priority tasks outperform High-priority tasks, indicating potential inefficiencies or challenges in managing higher
+    priority tasks. This insight highlights the need for a reassessment of how tasks are prioritized and resources are allocated
+    to ensure high-priority tasks achieve their desired outcomes. Additionally, departments should be aligned with their strengths
+    in specific metrics, and resources should be allocated accordingly. This can help in focusing on core competencies and
+    addressing areas that require improvement.'
+  goal_en: Analyze the impact of cross-departmental collaboration and seasonal timing on the success rates of organizational
+    goals. Additionally, assess how task priority correlates with completion rates across different categories to optimize
+    resource allocation and strategic planning.
+  gold_sql: select priority, round(avg(percent_complete), 2) as avg_percent_complete from flag_36 group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Cross-Departmental and Temporal Performance Analysis (Flag 36)
+- id: k09
+  workspace: ext_flag36
+  shape: list
+  question: Liệt kê năm mục tiêu mức ưu tiên Critical có phần trăm hoàn thành thấp nhất.
+  question_en: List the five Critical-priority goals with the lowest completion percentage.
+  reference_en: '3. Priority-Category Performance Discrepancies: The analysis shows that the correlation between task priority
+    levels and completion rates varies across different categories. For example, in some categories like ''Cost Reduction,''
+    Medium-priority tasks outperform High-priority tasks, indicating potential inefficiencies or challenges in managing higher
+    priority tasks. This insight highlights the need for a reassessment of how tasks are prioritized and resources are allocated
+    to ensure high-priority tasks achieve their desired outcomes. Additionally, departments should be aligned with their strengths
+    in specific metrics, and resources should be allocated accordingly. This can help in focusing on core competencies and
+    addressing areas that require improvement.'
+  goal_en: Analyze the impact of cross-departmental collaboration and seasonal timing on the success rates of organizational
+    goals. Additionally, assess how task priority correlates with completion rates across different categories to optimize
+    resource allocation and strategic planning.
+  gold_sql: select goal_id, department, round(percent_complete, 2) as percent_complete from flag_36 where priority = 'Critical'
+    order by percent_complete limit 5
+  answer:
+    context_columns:
+    - department
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Cross-Departmental and Temporal Performance Analysis (Flag 36)
+- id: k10
+  workspace: ext_flag36
+  shape: trend
+  question: Số mục tiêu bắt đầu biến động thế nào qua các tháng?
+  question_en: How does the monthly count of started goals evolve over time?
+  reference_en: '2. Seasonal Performance Variations: A notable trend is observed where tasks initiated in Q4 (October to December)
+    have higher average completion rates than those started in other quarters. This suggests a seasonal push or end-of-year
+    urgency, indicating that organizations may be strategically planning critical tasks during this period to leverage higher
+    performance.'
+  goal_en: Analyze the impact of cross-departmental collaboration and seasonal timing on the success rates of organizational
+    goals. Additionally, assess how task priority correlates with completion rates across different categories to optimize
+    resource allocation and strategic planning.
+  gold_sql: select strftime(start_date, '%Y-%m') as month, count(*) as goals from flag_36 group by 1 order by 1
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Cross-Departmental and Temporal Performance Analysis (Flag 36)
+- id: k11
+  workspace: ext_flag40
+  shape: ranking
+  question: Năm phòng ban nào có thời gian xử lý chi phí trung bình dài nhất?
+  question_en: Which five departments have the longest average expense processing time?
+  reference_en: 'Insight: Processing times vary significantly across departments
+
+    Insight value: {"description": "There is considerable variability in the processing period for different departments.
+    Finance has the longest median processing time, while Development has the shortest, indicating differences in efficiency
+    or workload across departments."}
+
+    Actionable insight: {"description": "To reduce processing time disparities, the organization should examine the workflows
+    of departments with higher processing times, like Finance and HR, and identify bottlenecks or inefficiencies. Insights
+    from Development''s relatively quick processing period could provide best practices that may be adopted across other departments
+    to optimize processing times and improve overall efficiency."}'
+  goal_en: Investigate the factors leading to quicker expense processing times within a specific department and assess whether
+    these practices can be implemented to enhance efficiency across all departments.
+  gold_sql: select department, round(avg(processing_period), 1) as avg_days from flag_40 group by 1 order by 2 desc limit
+    5
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: mismatch
+  reference_check_note: Đáp án cho Finance 63,6, HR 60,6, IT khoảng 57, Customer Support 50,9, Development 46,0 ngày; dữ liệu
+    cho Finance 33,9, HR 29,4, IT 19,7, Sales 14,0, Customer Support 10,8 ngày (Finance và HR vẫn đứng đầu).
+  domain: other
+  source: InsightBench
+  dataset: Analysis of Expense Processing Times (Flag 40)
+- id: k12
+  workspace: ext_flag40
+  shape: ranking
+  question: Cho biết tổng số tiền chi phí theo từng khu vực.
+  question_en: What is the total expense amount for each region?
+  reference_en: 'Insight: Amounts in expense reports vary significantly based on short description keywords
+
+    Insight value: {"description": "Keywords in expense short descriptions such as ''Travel'' and ''Cloud'' are associated
+    with higher expense amounts, while keywords like ''Service'' are generally linked to lower amounts. This relationship
+    highlights the influence of descriptive language on financial values."}
+
+    Actionable insight: {"description": "The identified relationship between short description keywords and expense amounts
+    provides an opportunity for targeted financial oversight. For example, recognizing that ''Travel'' expenses tend to be
+    higher can assist in better budgeting and resource management in that area. Adjusting approval workflows for categories
+    with consistently high amounts may improve efficiency and financial control."}'
+  goal_en: Investigate the factors leading to quicker expense processing times within a specific department and assess whether
+    these practices can be implemented to enhance efficiency across all departments.
+  gold_sql: select location, round(sum(amount), 2) as total_amount from flag_40 group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Analysis of Expense Processing Times (Flag 40)
+- id: k13
+  workspace: ext_flag40
+  shape: comparison
+  question: So sánh số tiền trung bình mỗi khoản giữa chi phí định kỳ và chi phí một lần.
+  question_en: How does the average amount per expense compare between recurring and one-time expenses?
+  reference_en: 'Insight: Amounts in expense reports vary significantly based on short description keywords
+
+    Insight value: {"description": "Keywords in expense short descriptions such as ''Travel'' and ''Cloud'' are associated
+    with higher expense amounts, while keywords like ''Service'' are generally linked to lower amounts. This relationship
+    highlights the influence of descriptive language on financial values."}
+
+    Actionable insight: {"description": "The identified relationship between short description keywords and expense amounts
+    provides an opportunity for targeted financial oversight. For example, recognizing that ''Travel'' expenses tend to be
+    higher can assist in better budgeting and resource management in that area. Adjusting approval workflows for categories
+    with consistently high amounts may improve efficiency and financial control."}'
+  goal_en: Investigate the factors leading to quicker expense processing times within a specific department and assess whether
+    these practices can be implemented to enhance efficiency across all departments.
+  gold_sql: select type, count(*) as n, round(avg(amount), 2) as avg_amount from flag_40 group by 1 order by 3 desc
+  answer:
+    context_columns:
+    - n
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Analysis of Expense Processing Times (Flag 40)
+- id: k14
+  workspace: ext_flag40
+  shape: trend
+  question: Tổng số tiền chi phí thay đổi thế nào theo từng tháng?
+  question_en: How does the total expense amount change from month to month?
+  reference_en: 'Insight: Processing times vary across expense categories within departments
+
+    Insight value: {"description": "The analysis reveals significant differences in processing times for various expense categories
+    across departments. Travel expenses generally take longer to process, especially in IT and Product Management, while Assets
+    and Miscellaneous expenses tend to have shorter processing times."}
+
+    Actionable insight: {"description": "The organization may consider streamlining the processes associated with Travel expenses,
+    which show longer processing times across several departments, possibly by standardizing verification steps or implementing
+    automation. Additionally, best practices from departments that handle similar expenses more quickly could be evaluated
+    and adopted where applicable to improve processing times."}'
+  goal_en: Investigate the factors leading to quicker expense processing times within a specific department and assess whether
+    these practices can be implemented to enhance efficiency across all departments.
+  gold_sql: select strftime(opened_at, '%Y-%m') as month, round(sum(amount), 2) as total_amount from flag_40 group by 1 order
+    by 1
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Analysis of Expense Processing Times (Flag 40)
+- id: k15
+  workspace: ext_flag40
+  shape: ranking
+  question: Thứ nào trong tuần có nhiều khoản chi phí được mở nhất?
+  question_en: Which day of the week has the most expenses opened?
+  reference_en: 'Insight: Processing times vary across expense categories within departments
+
+    Insight value: {"description": "The analysis reveals significant differences in processing times for various expense categories
+    across departments. Travel expenses generally take longer to process, especially in IT and Product Management, while Assets
+    and Miscellaneous expenses tend to have shorter processing times."}
+
+    Actionable insight: {"description": "The organization may consider streamlining the processes associated with Travel expenses,
+    which show longer processing times across several departments, possibly by standardizing verification steps or implementing
+    automation. Additionally, best practices from departments that handle similar expenses more quickly could be evaluated
+    and adopted where applicable to improve processing times."}'
+  goal_en: Investigate the factors leading to quicker expense processing times within a specific department and assess whether
+    these practices can be implemented to enhance efficiency across all departments.
+  gold_sql: select dayname(opened_at) as weekday, count(*) as expenses from flag_40 group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: top
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Analysis of Expense Processing Times (Flag 40)
+- id: k16
+  workspace: ext_flag40
+  shape: comparison
+  question: Tổng số tiền chi phí của tháng cuối cùng trong dữ liệu tăng hay giảm bao nhiêu so với tháng đầu tiên?
+  question_en: By how much does the total expense amount of the last month in the data increase or decrease compared with
+    the first month?
+  reference_en: 'Insight: Processing times vary across expense categories within departments
+
+    Insight value: {"description": "The analysis reveals significant differences in processing times for various expense categories
+    across departments. Travel expenses generally take longer to process, especially in IT and Product Management, while Assets
+    and Miscellaneous expenses tend to have shorter processing times."}
+
+    Actionable insight: {"description": "The organization may consider streamlining the processes associated with Travel expenses,
+    which show longer processing times across several departments, possibly by standardizing verification steps or implementing
+    automation. Additionally, best practices from departments that handle similar expenses more quickly could be evaluated
+    and adopted where applicable to improve processing times."}'
+  goal_en: Investigate the factors leading to quicker expense processing times within a specific department and assess whether
+    these practices can be implemented to enhance efficiency across all departments.
+  gold_sql: with m as (select date_trunc('month', opened_at) as mo, sum(amount) as s from flag_40 group by 1) select round(arg_min(s,
+    mo), 2) as first_month_total, round(arg_max(s, mo), 2) as last_month_total, round(arg_max(s, mo) - arg_min(s, mo), 2)
+    as change from m
+  answer:
+    context_columns:
+    - first_month_total
+    - last_month_total
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Analysis of Expense Processing Times (Flag 40)
+- id: k17
+  workspace: ext_flag27
+  shape: ranking
+  question: Hai quản lý nào có nhiều nhân viên báo cáo nhất?
+  question_en: Which two managers have the most employees reporting to them?
+  reference_en: 'Insight: Significant Disparity Among Managers in Terms of Reportee Numbers
+
+    Insight value: {"description": "Within the IT department, there is a notable disparity in the distribution of reportees
+    among managers. Ed Gompf manages a significantly higher number of reportees, totaling 76, which starkly contrasts with
+    Mariano Mauray, who oversees 25 reportees."}
+
+    Actionable insight: {"description": "The disparity in reportee distribution within the IT department suggests a need for
+    reassessment of managerial assignments and potential restructuring. The organization should consider redistributing reportees
+    more evenly among existing managers or hiring additional managerial staff to alleviate the burden on Ed Gompf. Such adjustments
+    would not only promote fairness and potentially enhance employee satisfaction but also ensure that leadership responsibilities
+    are more manageable, which could improve decision-making and team dynamics."}'
+  goal_en: To assess the distribution of managerial responsibilities within the IT department to identify and correct imbalances
+    that could lead to system user management overload.
+  gold_sql: select manager, count(*) as reportees from flag_27 where manager is not null group by 1 order by 2 desc limit
+    2
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: match
+  reference_check_note: Đáp án ghi Ed Gompf 76 và Mariano Mauray 25; dữ liệu viết là Mariano Maury (25).
+  domain: other
+  source: InsightBench
+  dataset: Management Staffing Analysis in IT Department (Flag 27)
+- id: k18
+  workspace: ext_flag27
+  shape: comparison
+  question: Mỗi phòng ban có bao nhiêu quản lý khác nhau?
+  question_en: How many different managers does each department have?
+  reference_en: 'Insight: Disparity in Managerial Distribution Across Departments
+
+    Insight value: {"description": "The IT department is markedly understaffed in terms of managerial positions, having only
+    2 managers, whereas departments such as Sales, Customer Support, Finance, and HR each have 10 managers. This significant
+    discrepancy may indicate potential challenges in leadership distribution and workload management within the IT department."}
+
+    Actionable insight: {"description": "Given the low number of managers in the IT department, it is crucial for the organization
+    to assess the impact of this disparity on the department''s operational effectiveness, employee satisfaction, and overall
+    workload distribution. The organization should consider either redistributing existing managerial resources or hiring
+    additional managers in the IT department to balance leadership roles more evenly across departments. This adjustment could
+    improve decision-making speed, team supervision, and resource allocation."}'
+  goal_en: To assess the distribution of managerial responsibilities within the IT department to identify and correct imbalances
+    that could lead to system user management overload.
+  gold_sql: select department, count(distinct manager) as managers from flag_27 group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: match
+  reference_check_note: 'Đáp án: IT 2, Sales 9, Customer Support 10, Finance 10, HR 10 (chữ của đáp án ghi Sales 10, nhưng
+    biểu đồ ghi 9).'
+  domain: other
+  source: InsightBench
+  dataset: Management Staffing Analysis in IT Department (Flag 27)
+- id: k19
+  workspace: ext_flag27
+  shape: comparison
+  question: Trung bình mỗi quản lý của từng phòng ban có bao nhiêu nhân viên báo cáo?
+  question_en: How many employees report to each manager on average in each department?
+  reference_en: 'Insight: Disproportionate Number of Reportees per Manager in the IT Department
+
+    Insight value: {"description": "The average number of reportees per manager in the IT department is significantly higher
+    at 50.5 compared to other departments. This is a stark contrast to Customer Support with 8.8, Finance with 11.6, HR with
+    12.8, and Sales with 13.0."}
+
+    Actionable insight: {"description": "Considering the high average number of reportees per manager in the IT department,
+    it is advisable for the organization to reevaluate its staffing and managerial distribution strategies. Possible actions
+    include hiring more managers within the IT department to reduce the current manager''s workload, thereby potentially increasing
+    oversight and improving management effectiveness. Additionally, the organization might explore restructuring or introducing
+    more supportive roles to alleviate the burden on existing managers, ensuring a more equitable distribution of reportees
+    and enhancing overall departmental performance."}'
+  goal_en: To assess the distribution of managerial responsibilities within the IT department to identify and correct imbalances
+    that could lead to system user management overload.
+  gold_sql: select department, round(count(manager) * 1.0 / count(distinct manager), 1) as avg_reportees from flag_27 group
+    by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Management Staffing Analysis in IT Department (Flag 27)
+- id: k20
+  workspace: ext_flag27
+  shape: single_value
+  question: Dữ liệu có bao nhiêu người dùng, bao nhiêu quản lý khác nhau và bao nhiêu địa điểm làm việc khác nhau?
+  question_en: How many users, how many different managers and how many different work locations are in the data?
+  reference_en: 'Insight: Disparity in Managerial Distribution Across Departments
+
+    Insight value: {"description": "The IT department is markedly understaffed in terms of managerial positions, having only
+    2 managers, whereas departments such as Sales, Customer Support, Finance, and HR each have 10 managers. This significant
+    discrepancy may indicate potential challenges in leadership distribution and workload management within the IT department."}
+
+    Actionable insight: {"description": "Given the low number of managers in the IT department, it is crucial for the organization
+    to assess the impact of this disparity on the department''s operational effectiveness, employee satisfaction, and overall
+    workload distribution. The organization should consider either redistributing existing managerial resources or hiring
+    additional managers in the IT department to balance leadership roles more evenly across departments. This adjustment could
+    improve decision-making speed, team supervision, and resource allocation."}'
+  goal_en: To assess the distribution of managerial responsibilities within the IT department to identify and correct imbalances
+    that could lead to system user management overload.
+  gold_sql: select count(*) as users, count(distinct manager) as managers, count(distinct location) as locations from flag_27
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Management Staffing Analysis in IT Department (Flag 27)
+- id: k21
+  workspace: ext_flag11
+  shape: trend
+  question: Số sự cố phần cứng biến động thế nào qua các tháng?
+  question_en: How do the monthly counts of hardware incidents evolve over time?
+  reference_en: 'Insight: Specific time windows with elevated Hardware incidents identified
+
+    Insight value: {"x_val": "Time Window", "y_val": "47, 43"}
+
+    Actionable insight: Focusing on these high-activity periods can guide targeted troubleshooting and preventive measures.'
+  goal_en: Analyze the incident data to identify trends and underlying causes for the increasing resolution time in certain
+    category.
+  gold_sql: select strftime(opened_at, '%Y-%m') as month, count(*) as incidents from flag_11 where category = 'Hardware' group
+    by 1 order by 1
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Category based Incident Trends Analysis (Flag 11)
+- id: k22
+  workspace: ext_flag11
+  shape: comparison
+  question: Thời gian xử lý trung bình của một sự cố, tính bằng giờ, theo từng danh mục là bao nhiêu?
+  question_en: What is the average time to resolve an incident, in hours, in each incident category?
+  reference_en: 'Insight: Increase in TTR for Hardware incidents during anomaly periods
+
+    Insight value: {"x_val": "Anomaly Periods", "y_val": "Increased TTR"}
+
+    Actionable insight: Addressing the root causes of increased TTR during these periods could enhance overall service efficiency
+    and customer satisfaction.'
+  goal_en: Analyze the incident data to identify trends and underlying causes for the increasing resolution time in certain
+    category.
+  gold_sql: select category, round(avg(date_diff('minute', opened_at, closed_at) / 60.0), 1) as avg_hours from flag_11 group
+    by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Category based Incident Trends Analysis (Flag 11)
+- id: k23
+  workspace: ext_flag11
+  shape: ranking
+  question: Hai địa điểm nào có nhiều sự cố nhất?
+  question_en: Which two locations have the most incidents?
+  reference_en: 'Insight: Hardware incidents predominantly occur in Australia during spikes from 2023-06 to 2023-08
+
+    Insight value: {"x_val": "Australia", "y_val": "Majority"}
+
+    Actionable insight: Understanding geographical trends can help localize response strategies and possibly identify region-specific
+    issues.'
+  goal_en: Analyze the incident data to identify trends and underlying causes for the increasing resolution time in certain
+    category.
+  gold_sql: select location, count(*) as incidents from flag_11 group by 1 order by 2 desc limit 2
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Category based Incident Trends Analysis (Flag 11)
+- id: k24
+  workspace: ext_flag11
+  shape: single_value
+  question: Thời gian xử lý trung bình, ngắn nhất và dài nhất của một sự cố là bao nhiêu giờ?
+  question_en: What are the average, shortest and longest times to resolve an incident, in hours?
+  reference_en: 'Insight: Linear Increase in TTR for Hardware incidents suspiciously from a particular time period
+
+    Insight value: {"x_val": "Anomaly Periods", "y_val": "Increased TTR from 2023-07"}
+
+    Actionable insight: Addressing the root causes of increased TTR during these periods could enhance overall service efficiency
+    and customer satisfaction.'
+  goal_en: Analyze the incident data to identify trends and underlying causes for the increasing resolution time in certain
+    category.
+  gold_sql: select round(avg(date_diff('minute', opened_at, closed_at) / 60.0), 1) as avg_hours, round(min(date_diff('minute',
+    opened_at, closed_at) / 60.0), 1) as min_hours, round(max(date_diff('minute', opened_at, closed_at) / 60.0), 1) as max_hours
+    from flag_11
+  answer:
+    context_columns: []
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Category based Incident Trends Analysis (Flag 11)
+- id: k25
+  workspace: ext_flag11
+  shape: list
+  question: Liệt kê năm sự cố có thời gian xử lý lâu nhất.
+  question_en: List the five incidents that took the longest to resolve.
+  reference_en: 'Insight: Increase in TTR for Hardware incidents during anomaly periods
+
+    Insight value: {"x_val": "Anomaly Periods", "y_val": "Increased TTR"}
+
+    Actionable insight: Addressing the root causes of increased TTR during these periods could enhance overall service efficiency
+    and customer satisfaction.'
+  goal_en: Analyze the incident data to identify trends and underlying causes for the increasing resolution time in certain
+    category.
+  gold_sql: select number, category, round(date_diff('minute', opened_at, closed_at) / 60.0, 2) as hours from flag_11 order
+    by date_diff('minute', opened_at, closed_at) desc limit 5
+  answer:
+    context_columns:
+    - category
+    rows: exact
+  reference_check: not_numeric
+  reference_check_note: ''
+  domain: other
+  source: InsightBench
+  dataset: Category based Incident Trends Analysis (Flag 11)

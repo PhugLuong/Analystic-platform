@@ -5,6 +5,8 @@ Commands (registered in `viqa.bench.__main__`):
         (builds one DuckDB file per dataset the way an upload would; writes the manifests under bench/ext)
     python -m viqa.bench insight-e2e --cases bench/ext/cases.yaml --model <id> --variants V0,V2 --out DIR
         (per question: question -> plan -> SQL -> result once, then one insight per variant on that same result)
+    python -m viqa.bench ext-rescore --run <cases.jsonl> --cases <cases.yaml> --db-dir <db> --out DIR
+        (T57a: no LLM; re-runs the stored SQL and the gold SQL read-only and judges with `answer_match`)
     python -m viqa.bench ext-blind --run DIR --out DIR --seed 54
         (the sheet for the blind judge: the answers of two variants per question, A/B in a seeded order)
 """
@@ -19,12 +21,13 @@ import re
 import shutil
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from viqa.bench.answer_match import AnswerSpec, answer_match
 from viqa.bench.compare import compare_results
 from viqa.bench.insight_eval import VARIANTS, anchor_metrics, ext_quality
 from viqa.catalog import Catalog
@@ -147,6 +150,7 @@ class ExtCase:
     reference_check: str
     domain: str
     source: str
+    answer: AnswerSpec = field(default_factory=AnswerSpec)  # T57a: what counts as an answer to the question
 
     def plan(self) -> AnalysisPlan:
         """The smallest plan that carries the expected answer shape (used on the gold result)."""
@@ -169,7 +173,8 @@ def load_ext_cases(path: str | Path = DEFAULT_CASES) -> list[ExtCase]:
         beside = manifest_path(item["workspace"], Path(path).parent).is_file()  # T55c: another bench's own workspace
         if item["workspace"] not in WORKSPACE_FILES and not beside:
             raise ValueError(f"{item['id']}: workspace không hợp lệ: {item['workspace']}")
-        cases.append(ExtCase(**{key: str(item[key]) for key in REQUIRED}))
+        answer = AnswerSpec.from_dict(item.get("answer"))
+        cases.append(ExtCase(**{key: str(item[key]) for key in REQUIRED}, answer=answer))
     return cases
 
 
@@ -332,6 +337,8 @@ def run_case(case: ExtCase, catalog: Catalog, llm: LLMClient, settings: Settings
         comparison = compare_results(gold, answer.result, False)
         record.update(sql_match=comparison.match, sql_strict=comparison.strict_match, sql_equiv=comparison.equiv_match,
                       sql_reason=comparison.reason)
+        judged = answer_match(gold, answer.result, case.answer)
+        record.update(answer_match=judged.match, answer_reason=judged.reason)
         if answer.result is not None and not answer.error:
             for variant in variants:
                 try:
@@ -418,6 +425,7 @@ def compute_e2e_metrics(records: list[dict[str, Any]], variants: list[str], mode
         "model": model, "n": n,
         "n_error": sum(1 for record in records if record.get("error") and not record.get("exec_failed")),
         "sql_match_rate": _rate(sum(bool(record.get("sql_match")) for record in records), n),
+        "answer_match_rate": _rate(sum(bool(record.get("answer_match")) for record in records), n),
         "exec_error_rate": _rate(sum(bool(record.get("exec_error", True)) for record in records), n),
         "mean_tokens_sql": _mean([_tokens(record.get("sql_usage", {})) for record in records]),
         "mean_tokens_total": _mean([record.get("tokens", {}).get("total", 0) for record in records]),
@@ -539,6 +547,11 @@ def register(commands: Any) -> None:
     run.add_argument("--resume", action="store_true")
     run.add_argument("--min-interval", type=float)
     run.add_argument("--sleep-between", type=float, default=0.0)
+    rescore = commands.add_parser("ext-rescore")
+    rescore.add_argument("--run", required=True, help="cases.jsonl of an insight-e2e run")
+    rescore.add_argument("--cases", default=DEFAULT_CASES)
+    rescore.add_argument("--db-dir", default=os.environ.get("VIQA_EXT_DB_DIR", DEFAULT_DB_DIR))
+    rescore.add_argument("--out", required=True)
     blind = commands.add_parser("ext-blind")
     blind.add_argument("--run", required=True, help="run directory of insight-e2e")
     blind.add_argument("--out", required=True)
@@ -557,8 +570,64 @@ def _select(cases: list[ExtCase], ids: str | None) -> list[ExtCase]:
     return [case for case in cases if case.id in wanted]
 
 
+def last_clean_records(path: str | Path) -> dict[str, dict[str, Any]]:
+    """Per id the last record without `error`; an id whose records all have errors keeps its last record."""
+    chosen: dict[str, dict[str, Any]] = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        record = json.loads(line)
+        if record["id"] not in chosen or not record.get("error") or chosen[record["id"]].get("error"):
+            chosen[record["id"]] = record
+    return chosen
+
+
+def rescore_run(run_path: str | Path, cases: list[ExtCase], catalogs: dict[str, Catalog], settings: Settings,
+                out_dir: str | Path) -> dict[str, Any]:
+    """T57a: judges the stored SQL of every case again with `answer_match` (no LLM); writes `rescore.jsonl` and
+    `summary.json` into `out_dir`."""
+    records = last_clean_records(run_path)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    rows: list[dict[str, Any]] = []
+    for case in cases:
+        record = records.get(case.id)
+        if record is None:
+            continue
+        catalog = catalogs[case.workspace]
+        gold = gold_result(catalog, case, settings)
+        sql = record.get("sql")
+        pred = execute(catalog, sql, settings.row_limit, settings.query_timeout_s) if sql else None
+        judged = answer_match(gold, pred, case.answer)
+        comparison = compare_results(gold, pred, False)
+        rows.append({"id": case.id, "sql_match": bool(record.get("sql_match")), "sql_match_now": comparison.match,
+                     "sql_equiv": comparison.equiv_match, "answer_match": judged.match,
+                     "answer_reason": judged.reason})
+    with (out / "rescore.jsonl").open("w", encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    n = len(rows)
+    summary = {"n": n, "sql_match_rate": _rate(sum(r["sql_match"] for r in rows), n),
+               "sql_equiv_rate": _rate(sum(r["sql_equiv"] for r in rows), n),
+               "answer_match_rate": _rate(sum(r["answer_match"] for r in rows), n),
+               "answer_not_sql": [r["id"] for r in rows if r["answer_match"] and not r["sql_match"]],
+               "sql_not_answer": [r["id"] for r in rows if r["sql_match"] and not r["answer_match"]]}
+    (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    return summary
+
+
 def run_command(args: argparse.Namespace) -> int:
-    """Handles `ext-build`, `insight-e2e` and `ext-blind`; the caller prints errors."""
+    """Handles `ext-build`, `insight-e2e`, `ext-blind` and `ext-rescore`; the caller prints errors."""
+    if args.command == "ext-rescore":
+        cases = load_ext_cases(args.cases)
+        catalogs = open_catalogs(cases, args.db_dir, Path(args.cases).parent)
+        try:
+            summary = rescore_run(args.run, cases, catalogs, Settings(), args.out)
+        finally:
+            for catalog in catalogs.values():
+                catalog.close()
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
     if args.command == "ext-blind":
         wanted = [name.strip() for name in args.variants.split(",") if name.strip()] if args.variants else None
         key = build_ext_blind(args.run, args.out, args.seed, wanted, args.cases)

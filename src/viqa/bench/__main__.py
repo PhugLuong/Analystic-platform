@@ -162,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         if args.command in {"insight", "insight-blind", "insight-metrics"}:  # T53d: stored results, no database flag
             return insight_eval.run_command(args)
-        if args.command in {"ext-build", "insight-e2e", "ext-blind"}:  # T54b: its own databases, no --db flag
+        if args.command in {"ext-build", "insight-e2e", "ext-blind", "ext-rescore"}:  # T54b: own databases, no --db
             return ext_eval.run_command(args)
         if args.command == "summarize":
             summary = summarize(args.run_dir)

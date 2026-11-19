@@ -32,6 +32,7 @@ _DATE_LIKE = re.compile(r"^\d{1,4}[/\-.]\d{1,2}[/\-.]\d{1,4}([ T]\d{1,2}:\d{2}(:
 _DATE_SQL = r"\d{1,2}/\d{1,2}/\d{4}( \d{1,2}:\d{2}(:\d{2})?)?"
 _NOT_NUMERIC = ("DATE", "TIMESTAMP", "TIME", "BOOLEAN")
 _BIGINT_MAX_DIGITS = 18
+_STRIDE = 13  # statistics collected per column in plan_columns
 
 
 def _text(value: Any) -> str:
@@ -177,24 +178,38 @@ def plan_csv(path: Path, suffix: str) -> CsvPlan:
     return plan
 
 
+DMY_NOTE = " (ngày đọc từ chữ theo định dạng ngày/tháng/năm)"
+MDY_NOTE = " (ngày đọc từ chữ theo định dạng tháng/ngày/năm)"
+
+
 @dataclass(frozen=True)
 class ColumnFix:
-    kind: str  # "bigint", "double" (Vietnamese numbers) or "date" / "timestamp" (dd/mm/yyyy text)
+    kind: str  # "bigint", "double" (Vietnamese numbers) or "date" / "timestamp" (dd/mm/yyyy or mm/dd/yyyy text)
     parsed_sql: str
+    date_order: str = ""  # "dmy" or "mdy" for date / timestamp columns
 
     @property
     def vietnamese_number(self) -> bool:
         return self.kind in {"bigint", "double"}
+
+    @property
+    def note(self) -> str:
+        """The unit/format note added to the column's meaning."""
+        if self.vietnamese_number:
+            return VN_NOTE
+        return {"dmy": DMY_NOTE, "mdy": MDY_NOTE}.get(self.date_order, "")
 
 
 def _q(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def _strptime_sql(text: str) -> str:
+def _strptime_sql(text: str, order: str = "dmy") -> str:
+    first, second = ("%d", "%m") if order == "dmy" else ("%m", "%d")
+    base = f"{first}/{second}/%Y"
     return (
-        f"coalesce(try_strptime({text}, '%d/%m/%Y %H:%M:%S'), try_strptime({text}, '%d/%m/%Y %H:%M'), "
-        f"try_strptime({text}, '%d/%m/%Y'))"
+        f"coalesce(try_strptime({text}, '{base} %H:%M:%S'), try_strptime({text}, '{base} %H:%M'), "
+        f"try_strptime({text}, '{base}'))"
     )
 
 
@@ -221,13 +236,14 @@ def plan_columns(
         outer.append(f"count(*) FILTER (WHERE regexp_full_match({num}, '{_THREE_DIGITS_SQL}'))")
         outer.append(f"count(*) FILTER (WHERE {num} LIKE '%.%')")
         outer.append(f"count(*) FILTER (WHERE regexp_full_match({num}, '{_THOUSANDS_SQL}'))")
+        outer.append(f"count({_strptime_sql(text, 'mdy')})")
     if not eligible:
         return {}
     stats = con.execute(f"SELECT {', '.join(outer)} FROM (SELECT {', '.join(inner)} FROM {varchar_reader})").fetchone()
     fixes: dict[str, ColumnFix] = {}
     for position, (_, name, dtype) in enumerate(eligible):
         (filled, matched, marked, commas, digits, date_like, parsed, timed,
-         multi, three, dots, matched_th) = stats[position * 12:position * 12 + 12]
+         multi, three, dots, matched_th, parsed_mdy) = stats[position * _STRIDE:position * _STRIDE + _STRIDE]
         if not filled:
             continue
         raw = _q(name)
@@ -239,8 +255,15 @@ def plan_columns(
             kind = "double" if commas or digits > _BIGINT_MAX_DIGITS else "bigint"
             target = "DOUBLE" if kind == "double" else "BIGINT"
             fixes[name] = ColumnFix(kind, f"CAST(replace(replace({stripped}, '.', ''), ',', '.') AS {target})")
-        elif dtype == "VARCHAR" and date_like == filled and parsed == filled:
+        elif dtype == "VARCHAR" and date_like == filled and filled in (parsed, parsed_mdy):
+            # T57b: a format that reads every value wins; when both do (all day and month <= 12) keep day-first.
+            order = "dmy" if parsed == filled else "mdy"
             plain = f"NULLIF(trim({raw}), '')"
             target = "TIMESTAMP" if timed else "DATE"
-            fixes[name] = ColumnFix("timestamp" if timed else "date", f"CAST({_strptime_sql(plain)} AS {target})")
+            fixes[name] = ColumnFix("timestamp" if timed else "date",
+                                    f"CAST({_strptime_sql(plain, order)} AS {target})", order)
+        elif dtype.startswith(("DATE", "TIMESTAMP")) and date_like == filled and filled not in (parsed, parsed_mdy):
+            # T57b: the sniffer typed the column as a date but the text mixes day-first and month-first values
+            # (no single format reads them all): keep the text rather than fail the import or guess.
+            fixes[name] = ColumnFix("text", f"NULLIF(trim({raw}), '')")
     return fixes

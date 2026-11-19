@@ -1,0 +1,15 @@
+# T57e: tệp nguồn của từng workspace trong bộ giữ kín thứ ba (InsightBench; đường dẫn tính từ thư mục raw của data/ext_bench4).
+ext_flag11:
+- insightbench_csv/flag-11.csv
+ext_flag16:
+- insightbench_csv/flag-16.csv
+ext_flag17:
+- insightbench_csv/flag-17.csv
+ext_flag18:
+- insightbench_csv/flag-18.csv
+ext_flag27:
+- insightbench_csv/flag-27.csv
+ext_flag36:
+- insightbench_csv/flag-36.csv
+ext_flag40:
+- insightbench_csv/flag-40.csv

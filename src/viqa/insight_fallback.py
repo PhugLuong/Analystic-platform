@@ -74,7 +74,7 @@ def _listing(facts: Facts) -> str:
     """T55b: every item in order with its value, for a question that asks for the items ("năm hệ điều hành nào")."""
     if not facts.danh_sach or not facts.ask_list:
         return ""
-    mark = "%" if facts.raw_values else ""
+    mark = "%" if facts.rate else ""  # T57c: the facts bundle's rule: a rate reads with %, a count does not
     shown = ", ".join(f"{name} ({fmt(facts.values[name])}{mark})" if name in facts.values else name
                       for name in facts.danh_sach)
     return f"Gồm {fmt(len(facts.danh_sach))} mục theo thứ tự: {shown}."

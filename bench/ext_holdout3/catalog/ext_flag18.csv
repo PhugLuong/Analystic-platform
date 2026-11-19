@@ -1,0 +1,13 @@
+bang,truong,y_nghia
+flag_18,,"Các tài sản phần cứng của công ty, mỗi dòng là một tài sản với chi phí, ngày mua, hạn bảo hành, loại và phòng ban."
+flag_18,sys_updated_on,Thời điểm bản ghi được cập nhật lần cuối.
+flag_18,serial_number,Số sê-ri của tài sản.
+flag_18,purchased_on,Thời điểm mua tài sản.
+flag_18,asset_tag,Mã nhãn tài sản.
+flag_18,warranty_expiration,Thời điểm hết hạn bảo hành của tài sản.
+flag_18,assigned_to,Người được giao tài sản.
+flag_18,department,Phòng ban sử dụng tài sản.
+flag_18,cost,Chi phí mua tài sản (USD).
+flag_18,model_category,"Loại (nhóm model) của tài sản, ví dụ Computer, Server, Printer."
+flag_18,display_name,Tên hiển thị của tài sản.
+flag_18,ci,Mã cấu hình (configuration item) của tài sản.

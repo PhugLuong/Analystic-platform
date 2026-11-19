@@ -254,7 +254,7 @@ def _import_prepared(
             expression = f"CAST(to_json({expression}) AS VARCHAR)"
         expressions.append(f"{expression} AS {_quote(column)}")
         columns[column] = f'Cột "{raw_name.lstrip(chr(0xfeff))}"' + (
-            vnformat.VN_NOTE if fix is not None and fix.vietnamese_number else ""
+            fix.note if fix is not None else ""
         )
     con.execute(f"CREATE TABLE {_quote(table_name)} AS SELECT {', '.join(expressions)} FROM {reader}")
     converted = _convert_numeric_text(con, table_name) if suffix != ".json" else []

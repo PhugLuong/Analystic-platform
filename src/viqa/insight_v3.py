@@ -27,6 +27,7 @@ from viqa.insight import (
     column_meanings,
     compose_text,
     conclusion_problem,
+    drop_repeated_findings,
     fallback_reason,
     hypothesis_overlap,
     keyed_facts,
@@ -183,7 +184,9 @@ def write_insight_v3(llm: LLMClient, question: str, facts: Facts, schema: Schema
         if last and fallback_reason(last) == "list_incomplete" and (listing := _listing(facts)):
             # T56h: only the list is short: keep what the model wrote and put the full list in front of it
             parts = {**parts, "ket_luan": f"{listing} {parts['ket_luan']}".strip()}
-            return made(compose_text(parts), "llm_list", questions, usage, parts, dropped, stats, notes)
+            parts, repeats = drop_repeated_findings(parts)
+            return made(compose_text(parts), "llm_list", questions, usage, parts, dropped, stats, [*notes, *repeats])
         if last:
             return made(fallback, "facts", questions, usage, fallback_parts, 0, stats, reason=fallback_reason(last))
-    return made(compose_text(parts), source, questions, usage, parts, dropped, stats, notes)
+    parts, repeats = drop_repeated_findings(parts)
+    return made(compose_text(parts), source, questions, usage, parts, dropped, stats, [*notes, *repeats])

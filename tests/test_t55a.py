@@ -66,7 +66,8 @@ def test_limit_mismatch_is_rejected_and_matching_limit_is_not(catalog):
     assert answer.result.row_count == 2
     answer, llm = _run(catalog, q, good, plan)
     assert not answer.attempts[0].shape_rejected and len(llm.calls) == 2
-    answer, _ = _run(catalog, q, "SELECT product_name FROM products", plan)  # fewer rows, no LIMIT: fine
+    two_rows = "SELECT product_name FROM products WHERE product_id < 200"  # T57b: as many rows as asked, no LIMIT: fine
+    answer, _ = _run(catalog, q, two_rows, plan)
     assert not answer.attempts[0].shape_rejected
 
 

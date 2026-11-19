@@ -12,6 +12,9 @@ cases:
     of using Uber for transportation needs.
   gold_sql: select passenger_count, count(*) as rides, round(100.0 * count(*) / sum(count(*)) over (), 2) as pct from uber
     group by 1 order by 2 desc
+  answer:
+    context_columns: [rides]
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -25,6 +28,9 @@ cases:
   goal_en: I have a database of Uber Fares Dataset. As a financial analyst, I want to analyze the fare information to evaluate
     the financial performance of Uber and make investment recommendations.
   gold_sql: select year(pickup_datetime) as year, round(avg(fare_amount), 2) as avg_fare from uber group by 1 order by 1
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -43,6 +49,9 @@ cases:
     is providing fair pricing to customers.
   gold_sql: select hour(pickup_datetime) as hour_of_day, round(avg(fare_amount), 2) as avg_fare from uber group by 1 order
     by 1
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   domain: retail
   source: DACO/test_h
@@ -61,6 +70,9 @@ cases:
     is providing fair pricing to customers.
   gold_sql: select dayname(pickup_datetime) as weekday, round(avg(fare_amount), 2) as avg_fare from uber group by 1 order
     by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   domain: retail
   source: DACO/test_h
@@ -77,6 +89,9 @@ cases:
   goal_en: I have a database of Uber Fares Dataset. As a ride-hailing driver, I want to analyze the fares to assess my income
     potential and optimize my strategy for picking up passengers.
   gold_sql: select round(avg(fare_amount), 2) as avg_fare, round(median(fare_amount), 2) as median_fare from uber
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -91,6 +106,9 @@ cases:
   goal_en: I have a database of Electric Vehicle Charging Dataset. As an environmentalist, I want to assess the environmental
     impact of EV charging and promote sustainable practices.
   gold_sql: select facility_type, round(avg(kwh_total), 2) as avg_kwh from station_data_dataverse group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -105,6 +123,10 @@ cases:
     infrastructure in different neighborhoods and plan accordingly.
   gold_sql: select weekday, count(*) as sessions, round(100.0 * count(*) / sum(count(*)) over (), 2) as pct from station_data_dataverse
     group by 1 order by 2 desc
+  answer:
+    context_columns: [pct]
+    rows: exact
+    either: [[sessions], [pct]]
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -121,6 +143,9 @@ cases:
   gold_sql: select facility_type, count(*) as sessions, round(100.0 * count(*) / sum(count(*)) over (), 2) as sessions_pct,
     round(100.0 * sum(kwh_total) / sum(sum(kwh_total)) over (), 2) as energy_pct, round(100.0 * sum(dollars) / sum(sum(dollars))
     over (), 2) as revenue_pct from station_data_dataverse group by 1 order by 3 desc
+  answer:
+    context_columns: [sessions]
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -136,6 +161,9 @@ cases:
     to optimize the charging schedule and minimize downtime for electric vehicles.
   gold_sql: select start_time as start_hour, round(avg(charge_time_hrs), 2) as avg_charge_hours from station_data_dataverse
     group by 1 order by 1
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -151,6 +179,9 @@ cases:
   goal_en: I have a database of Electric Vehicle Charging Dataset. As an environmentalist, I want to assess the environmental
     impact of EV charging and promote sustainable practices.
   gold_sql: select round(sum(kwh_total), 2) as total_kwh from station_data_dataverse
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -171,6 +202,9 @@ cases:
   gold_sql: select 'one_off_purchases' as variable, round(corr(purchases, one_off_purchases), 3) as correlation from customer_data
     union all select 'purchases_trx', round(corr(purchases, purchases_trx), 3) from customer_data union all select 'installments_purchases',
     round(corr(purchases, installments_purchases), 3) from customer_data order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: not_numeric
   domain: retail
   source: DACO/test_h
@@ -191,6 +225,9 @@ cases:
     select 'one_off_purchases_frequency', round(corr(purchases, one_off_purchases_frequency), 3) from customer_data union
     all select 'credit_limit', round(corr(purchases, credit_limit), 3) from customer_data union all select 'purchases_installments_frequency',
     round(corr(purchases, purchases_installments_frequency), 3) from customer_data order by 2 desc
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: not_numeric
   domain: retail
   source: DACO/test_h
@@ -206,6 +243,9 @@ cases:
   goal_en: I have a database of Customer Credit Card Data. As a data analyst, I want to identify correlations between customer
     demographics and credit card usage to improve marketing strategies.
   gold_sql: select round(corr(cash_advance_frequency, purchases_frequency), 3) as correlation from customer_data
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -220,6 +260,9 @@ cases:
   goal_en: I have a database of Most Subscribed YouTube Channels . As the CEO of a social media analytics company, I want
     to analyze the data for market research and insights.
   gold_sql: select count(*) as channels, count(distinct category) as categories from most_subscribed_youtube_channels
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   domain: other
   source: DACO/test_h
@@ -235,6 +278,9 @@ cases:
   goal_en: I have a database of Most Subscribed YouTube Channels . As the CEO of a social media analytics company, I want
     to analyze the data for market research and insights.
   gold_sql: select category, count(*) as channels from most_subscribed_youtube_channels group by 1 order by 2 desc limit 4
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -250,6 +296,9 @@ cases:
     the data to identify trends and improve user experience.
   gold_sql: select category, round(avg(subscribers)) as avg_subscribers from most_subscribed_youtube_channels group by 1 order
     by 2 desc limit 3
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -268,6 +317,9 @@ cases:
   gold_sql: select category, count(*) as channels, sum(case when subscribers > 50000000 then 1 else 0 end) as big_channels,
     round(100.0 * sum(case when subscribers > 50000000 then 1 else 0 end) / count(*), 2) as pct from most_subscribed_youtube_channels
     group by 1 order by 4 desc, 1
+  answer:
+    context_columns: [channels, big_channels]
+    rows: exact
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -282,6 +334,9 @@ cases:
   goal_en: I have a database of Most Subscribed YouTube Channels . As the CEO of a social media analytics company, I want
     to analyze the data for market research and insights.
   gold_sql: select youtuber, subscribers from most_subscribed_youtube_channels order by 2 desc limit 4
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -305,6 +360,9 @@ cases:
   goal_en: 'I have a database of USA Company Insights: Glassdoor Scraped Data 2023. As a government official, I want to assess
     the overall health of companies in different industries for policy-making purposes.'
   gold_sql: select industry_type, count(*) as companies from glassdoor_comany group by 1 order by 2 desc limit 5
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -318,6 +376,9 @@ cases:
   goal_en: 'I have a database of USA Company Insights: Glassdoor Scraped Data 2023. As a marketing executive, I want to identify
     companies with positive reputations to collaborate with for brand promotion.'
   gold_sql: select round(avg(company_rating), 2) as avg_rating from glassdoor_comany
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -334,6 +395,9 @@ cases:
     preferences for companies and industries to find the right fit.'
   gold_sql: select number_of_employees, round(avg(company_rating), 2) as avg_rating, count(*) as companies from glassdoor_comany
     group by 1 order by 2 desc
+  answer:
+    context_columns: [companies]
+    rows: exact
   reference_check: match
   domain: other
   source: DACO/test_h
@@ -351,6 +415,9 @@ cases:
     to improve sales performance.
   gold_sql: select reason, count(*) as cases, round(100.0 * count(*) / sum(count(*)) over (), 2) as pct from customer_cases
     group by 1 order by 2 desc
+  answer:
+    context_columns: [cases]
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -367,6 +434,9 @@ cases:
     to improve sales performance.
   gold_sql: select i.gender, p.product, count(*) as customers, round(100.0 * count(*) / sum(count(*)) over (partition by i.gender),
     2) as pct from customer_product p join customer_info i on i.customer_id = p.customer_id group by 1, 2 order by 1, 2
+  answer:
+    context_columns: [customers]
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -383,6 +453,9 @@ cases:
     to improve sales performance.
   gold_sql: select p.product, count(c.case_id) as support_cases from customer_product p join customer_cases c on c.customer_id
     = p.customer_id where c.reason = 'support' group by 1 order by 2 desc
+  answer:
+    context_columns: []
+    rows: top
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -402,6 +475,9 @@ cases:
     with different smartphone models to optimize network performance and customer satisfaction.
   gold_sql: select os, round(avg(battery)) as avg_battery, round(avg(memory), 2) as avg_memory, round(avg(primary_camera),
     2) as avg_primary_camera from smartphone_evolution where os in ('Android 2.3', 'Android 12') group by 1 order by 1
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -416,6 +492,9 @@ cases:
   goal_en: I have a database of 📱Smartphones Historical Data. As a mobile network provider, I want to assess compatibility
     with different smartphone models to optimize network performance and customer satisfaction.
   gold_sql: select os, processor, count(*) as models from smartphone_evolution group by 1, 2 order by 3 desc limit 3
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -435,6 +514,9 @@ cases:
   gold_sql: select os, round(avg(display_size), 2) as avg_display_size, round(avg(cast(split_part(trim(display_resolution),
     ' x ', 1) as double) * cast(split_part(trim(display_resolution), ' x ', 2) as double))) as avg_pixels from smartphone_evolution
     where os in ('Android 2.3', 'Android 12') group by 1 order by 1
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -453,6 +535,9 @@ cases:
   goal_en: I have a database of Restaurant Business Rankings 2020. As an investor, I want to study the rankings and sales
     figures of each restaurant category to decide which businesses to invest in.
   gold_sql: select round(corr(yoy_sales, yoy_units), 2) as correlation from future50
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -468,6 +553,9 @@ cases:
     figures of each restaurant category to decide which businesses to invest in.
   gold_sql: select segment_category, round(avg(yoy_sales), 2) as avg_yoy_sales from top250 group by 1 order by 2 desc limit
     3
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: match
   domain: retail
   source: DACO/test_h
@@ -483,6 +571,9 @@ cases:
     figures of each restaurant category to decide which businesses to invest in.
   gold_sql: select segment_category, round(avg(yoy_units), 2) as avg_yoy_units from top250 group by 1 order by 2 desc limit
     3
+  answer:
+    context_columns: []
+    rows: exact
   reference_check: mismatch
   domain: retail
   source: DACO/test_h
