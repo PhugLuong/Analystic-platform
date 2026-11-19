@@ -1,0 +1,32 @@
+dataset:
+  name: ext_mpox
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_mpox" gồm 1 bảng: owid_monkeypox_data'
+conventions_vi: []
+tables:
+  owid_monkeypox_data:
+    description_vi: Số ca đậu mùa khỉ theo ngày của từng quốc gia và các nhóm tổng
+      hợp (châu lục, toàn thế giới), nguồn Our World in Data. Các dòng tổng hợp có
+      iso_code bắt đầu bằng OWID.
+    primary_key: []
+    columns:
+      location: Tên quốc gia hoặc nhóm tổng hợp (châu lục, toàn thế giới).
+      iso_code: Mã quốc gia ISO; các nhóm tổng hợp dùng mã bắt đầu bằng OWID.
+      date: Ngày báo cáo.
+      total_cases: Tổng số ca xác nhận tích lũy đến ngày đó.
+      total_deaths: Tổng số ca tử vong tích lũy đến ngày đó.
+      new_cases: Số ca mới trong ngày.
+      new_deaths: Số ca tử vong mới trong ngày.
+      new_cases_smoothed: Số ca mới trong ngày, trung bình trượt bảy ngày.
+      new_deaths_smoothed: Số ca tử vong mới trong ngày, trung bình trượt bảy ngày.
+      new_cases_per_million: Số ca mới trong ngày trên một triệu dân.
+      total_cases_per_million: Tổng số ca tích lũy trên một triệu dân.
+      new_cases_smoothed_per_million: Số ca mới trung bình trượt bảy ngày trên một
+        triệu dân.
+      new_deaths_per_million: Số ca tử vong mới trong ngày trên một triệu dân.
+      total_deaths_per_million: Tổng số ca tử vong tích lũy trên một triệu dân.
+      new_deaths_smoothed_per_million: Số ca tử vong mới trung bình trượt bảy ngày
+        trên một triệu dân.
+foreign_keys: []

@@ -1,0 +1,103 @@
+# T56c: phép thử đọc hiểu cho 25 câu của bench/ext_holdout2. Cùng định dạng với bench/ext/comprehension.yaml;
+# đáp án lấy từ data/ext_bench3/gold/<id>.json (theo dữ liệu, không theo reference_en khi hai bên lệch nhau).
+items:
+- id: j01
+  q_main: {q: "Khu vực nào có nhiều vụ việc người di cư tử vong hoặc mất tích nhất?", a: "U.S./Mexico Border."}
+  q_detail: {q: "Khu vực đứng đầu có bao nhiêu vụ việc?", a: "U.S./Mexico Border, 414 vụ.", number: 414, tolerance: 0}
+  q_compare: {q: "Khu vực đứng đầu hơn khu vực thứ hai bao nhiêu vụ?", a: "Hơn 133 vụ (414 so với 281 của Mediterranean)."}
+- id: j02
+  q_main: {q: "Khu vực nào chiếm phần lớn nhất số người chết và mất tích?", a: "Mediterranean."}
+  q_detail: {q: "Mediterranean chiếm bao nhiêu phần trăm tổng số người chết và mất tích?", a: "Khoảng 34,4%.", number: 34.4, tolerance: 0.01}
+  q_compare: {q: "Mediterranean gấp khoảng mấy lần khu vực đứng thứ hai?", a: "Khoảng 2,2 lần (2.356 so với 1.094 người của North Africa)."}
+- id: j03
+  q_main: {q: "Trong năm khu vực nhiều người chết nhất, khu vực nào có số người chết trung bình mỗi vụ cao nhất?", a: "Southeast Asia."}
+  q_detail: {q: "Số người chết trung bình mỗi vụ cao nhất là bao nhiêu?", a: "Khoảng 22,5 người (Southeast Asia).", number: 22.52, tolerance: 0.01}
+  q_compare: {q: "Southeast Asia gấp khoảng mấy lần U.S./Mexico Border về số người chết mỗi vụ?", a: "Khoảng 9,5 lần (22,52 so với 2,37)."}
+- id: j04
+  q_main: {q: "Số người chết và mất tích theo tháng có nổi bật ở thời điểm nào không?", a: "Có, đỉnh cao nhất vào tháng 12 năm 2015; các tháng còn lại dao động thấp hơn nhiều."}
+  q_detail: {q: "Tháng nào có nhiều người chết và mất tích nhất và bao nhiêu?", a: "Tháng 12 năm 2015, 732 người.", number: 732, tolerance: 0}
+  q_compare: {q: "Đỉnh tháng 12 năm 2015 gấp khoảng mấy lần tháng cao thứ hai?", a: "Khoảng 1,9 lần (732 so với 384 của tháng 8 năm 2015)."}
+- id: j05
+  q_main: {q: "Nguyên nhân nào gây ra nhiều vụ việc nhất?", a: "Drowning (chết đuối)."}
+  q_detail: {q: "Nguyên nhân đứng đầu gây ra bao nhiêu vụ?", a: "Drowning, 388 vụ.", number: 388, tolerance: 0}
+  q_compare: {q: "Chết đuối nhiều gấp khoảng mấy lần nguyên nhân đứng thứ hai?", a: "Khoảng 2,3 lần (388 so với 170 vụ hài cốt không rõ danh tính)."}
+- id: j06
+  q_main: {q: "Danh mục nào chiếm nhiều kênh nhất?", a: "Entertainment, kế đến là Music."}
+  q_detail: {q: "Danh mục đứng đầu chiếm bao nhiêu phần trăm số kênh?", a: "Entertainment, 23,8%.", number: 23.8, tolerance: 0.01}
+  q_compare: {q: "Entertainment hơn Music khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 2,1 điểm phần trăm (23,8% so với 21,7%)."}
+- id: j07
+  q_main: {q: "Kênh lập sớm hay lập muộn có số người đăng ký trung bình cao hơn?", a: "Kênh lập sớm: giá trị trung bình giảm dần theo năm lập, từ khoảng 29,7 triệu (năm 2006) xuống khoảng 15,4 triệu (năm 2021)."}
+  q_detail: {q: "Trong các kênh lập từ 2005 trở đi, năm lập nào có số người đăng ký trung bình cao nhất và là bao nhiêu?", a: "Năm 2006, khoảng 29,7 triệu.", number: 29694203, tolerance: 0.01}
+  q_compare: {q: "Số người đăng ký trung bình của kênh lập năm 2006 gấp khoảng mấy lần kênh lập năm 2021?", a: "Khoảng 1,9 lần (29,7 triệu so với 15,4 triệu)."}
+- id: j08
+  q_main: {q: "Số người đăng ký trung bình của một kênh là bao nhiêu?", a: "Khoảng 21,6 triệu."}
+  q_detail: {q: "Kênh nhiều người đăng ký nhất có bao nhiêu người đăng ký?", a: "234 triệu.", number: 234000000, tolerance: 0.01}
+  q_compare: {q: "Kênh cao nhất gấp khoảng mấy lần mức trung bình?", a: "Khoảng 10,8 lần (234 triệu so với 21,6 triệu)."}
+- id: j09
+  q_main: {q: "Danh mục nào có số video trung bình mỗi kênh cao nhất?", a: "News & Politics."}
+  q_detail: {q: "Số video trung bình mỗi kênh cao nhất là bao nhiêu?", a: "Khoảng 113,6 nghìn video (News & Politics).", number: 113649, tolerance: 0.01}
+  q_compare: {q: "News & Politics hơn danh mục đứng thứ hai khoảng bao nhiêu video mỗi kênh?", a: "Hơn khoảng 15,8 nghìn (113,6 nghìn so với 97,8 nghìn của Nonprofits & Activism)."}
+- id: j10
+  q_main: {q: "Kênh nào đã đăng nhiều video nhất?", a: "GMA News."}
+  q_detail: {q: "Kênh đứng đầu đã đăng bao nhiêu video?", a: "GMA News, 342.802 video.", number: 342802, tolerance: 0}
+  q_compare: {q: "GMA News hơn kênh đứng thứ hai khoảng bao nhiêu video?", a: "Hơn khoảng 88,6 nghìn (342.802 so với 254.217 của IndiaTV)."}
+- id: j11
+  q_main: {q: "Công ty nào có giá cổ phiếu tăng nhiều nhất?", a: "TSLA (Tesla)."}
+  q_detail: {q: "Mức tăng của công ty đứng đầu là bao nhiêu phần trăm?", a: "Khoảng 17.473% (TSLA).", number: 17472.99, tolerance: 0.01}
+  q_compare: {q: "Mức tăng của TSLA gấp khoảng mấy lần công ty đứng thứ hai?", a: "Khoảng 2,6 lần (17.473% so với 6.716% của NFLX)."}
+- id: j12
+  q_main: {q: "Mã cổ phiếu nào có khối lượng giao dịch trung bình mỗi ngày cao nhất?", a: "AAPL."}
+  q_detail: {q: "Khối lượng giao dịch trung bình mỗi ngày của mã đứng đầu là bao nhiêu?", a: "Khoảng 267 triệu cổ phiếu (AAPL).", number: 267329906, tolerance: 0.01}
+  q_compare: {q: "AAPL gấp khoảng mấy lần mã đứng thứ hai về khối lượng giao dịch?", a: "Khoảng 5,4 lần (267 triệu so với 49,5 triệu của NVDA)."}
+- id: j13
+  q_main: {q: "Giá cổ phiếu của một công ty tăng trung bình bao nhiêu phần trăm?", a: "Khoảng 1.225%."}
+  q_detail: {q: "Cho biết mức tăng trung bình chính xác đến hàng đơn vị.", a: "Khoảng 1.225%.", number: 1225.24, tolerance: 0.005}
+  q_compare: {q: "Giá cuối kỳ trung bình gấp khoảng mấy lần giá đầu kỳ?", a: "Khoảng 13,3 lần."}
+- id: j14
+  q_main: {q: "Giá đóng cửa trung bình theo tháng của cổ phiếu IBM thay đổi thế nào?", a: "Tăng từ khoảng 104 (tháng 4 năm 2020) lên đỉnh khoảng 135 (tháng 6 năm 2021), sau đó đi ngang và giảm nhẹ về khoảng 126."}
+  q_detail: {q: "Tháng nào có giá đóng cửa trung bình cao nhất và là bao nhiêu?", a: "Tháng 6 năm 2021, khoảng 135,4.", number: 135.43, tolerance: 0.01}
+  q_compare: {q: "Giá tháng cuối kỳ (tháng 3 năm 2022) cao hơn tháng đầu kỳ (tháng 4 năm 2020) khoảng bao nhiêu?", a: "Khoảng 22,3 (126,35 so với 104,02)."}
+- id: j15
+  q_main: {q: "Giá đóng cửa trung bình của cổ phiếu IBM là bao nhiêu?", a: "Khoảng 118,6."}
+  q_detail: {q: "Cho biết giá đóng cửa trung bình.", a: "Khoảng 118,57.", number: 118.57, tolerance: 0.01}
+  q_compare: {q: "Giá đóng cửa cao nhất hơn giá thấp nhất khoảng bao nhiêu?", a: "Khoảng 46,1 (140,28 so với 94,15)."}
+- id: j16
+  q_main: {q: "Quốc gia nào có nhiều ca mắc đậu mùa khỉ nhất?", a: "Hoa Kỳ (United States)."}
+  q_detail: {q: "Quốc gia đứng đầu có bao nhiêu ca?", a: "Khoảng 30,2 nghìn ca.", number: 30154, tolerance: 0.01}
+  q_compare: {q: "Hoa Kỳ gấp khoảng mấy lần quốc gia đứng thứ hai?", a: "Khoảng 2,8 lần (30.154 so với 10.920 ca của Brazil)."}
+- id: j17
+  q_main: {q: "Quốc gia nào có nhiều ca tử vong vì đậu mùa khỉ nhất?", a: "Hoa Kỳ (United States)."}
+  q_detail: {q: "Quốc gia đứng đầu có bao nhiêu ca tử vong?", a: "42 ca.", number: 42, tolerance: 0}
+  q_compare: {q: "Hoa Kỳ hơn quốc gia thứ hai bao nhiêu ca tử vong?", a: "Hơn 16 ca (42 so với 26 của Mexico)."}
+- id: j18
+  q_main: {q: "Bang nào có giá trị trung bình của các số đo chất lượng không khí cao nhất?", a: "Mississippi."}
+  q_detail: {q: "Giá trị trung bình cao nhất là bao nhiêu?", a: "Khoảng 221,9 (Mississippi).", number: 221.87, tolerance: 0.01}
+  q_compare: {q: "Mississippi hơn bang đứng thứ hai khoảng bao nhiêu?", a: "Khoảng 46,5 (221,87 so với 175,38 của Montana)."}
+- id: j19
+  q_main: {q: "Giá trị trung bình của các số đo chất lượng không khí có điểm nào nổi bật qua các năm?", a: "Có, năm 1990 cao vọt lên khoảng 604, trong khi các năm khác phần lớn dưới 140."}
+  q_detail: {q: "Năm nào có giá trị trung bình cao nhất và là bao nhiêu?", a: "Năm 1990, khoảng 603,7.", number: 603.65, tolerance: 0.01}
+  q_compare: {q: "Năm cao nhất gấp khoảng mấy lần năm thấp nhất (năm 1993)?", a: "Khoảng 58 lần (603,65 so với 10,37)."}
+- id: j20
+  q_main: {q: "Thông số nào được đo nhiều lần nhất?", a: "PM2.5 - Local Conditions."}
+  q_detail: {q: "Thông số đứng đầu được đo bao nhiêu lần?", a: "398 lần.", number: 398, tolerance: 0}
+  q_compare: {q: "PM2.5 được đo nhiều gấp khoảng mấy lần thông số đứng thứ hai?", a: "Khoảng 2,7 lần (398 so với 148 lần của Ozone)."}
+- id: j21
+  q_main: {q: "Dữ liệu có bao nhiêu Pokemon và bao nhiêu hệ?", a: "890 Pokemon thuộc 18 hệ."}
+  q_detail: {q: "Số Pokemon trong dữ liệu là bao nhiêu?", a: "890.", number: 890, tolerance: 0}
+  q_compare: {q: "Trung bình mỗi hệ có khoảng bao nhiêu Pokemon?", a: "Khoảng 49 Pokemon (890 chia 18)."}
+- id: j22
+  q_main: {q: "Hệ nào có tổng chỉ số cơ bản trung bình cao nhất và hệ nào thấp nhất?", a: "Cao nhất là dragon, thấp nhất là bug."}
+  q_detail: {q: "Tổng chỉ số cơ bản trung bình cao nhất là bao nhiêu?", a: "Khoảng 488 (dragon).", number: 488.23, tolerance: 0.01}
+  q_compare: {q: "Hệ cao nhất hơn hệ thấp nhất khoảng bao nhiêu?", a: "Khoảng 115 (488,23 so với 373,48 của bug)."}
+- id: j23
+  q_main: {q: "Hệ nào chiếm nhiều Pokemon nhất?", a: "Water."}
+  q_detail: {q: "Hệ đứng đầu chiếm bao nhiêu phần trăm số Pokemon?", a: "Water, khoảng 13,8%.", number: 13.82, tolerance: 0.01}
+  q_compare: {q: "Water hơn hệ đứng thứ hai khoảng bao nhiêu điểm phần trăm?", a: "Khoảng 1,6 điểm phần trăm (13,82% so với 12,25% của normal)."}
+- id: j24
+  q_main: {q: "Cầu thủ nào có tổng điểm fantasy cao nhất?", a: "Nikola Jokic."}
+  q_detail: {q: "Tổng điểm fantasy cao nhất là bao nhiêu?", a: "3.842 điểm (Nikola Jokic).", number: 3842, tolerance: 0}
+  q_compare: {q: "Jokic hơn người đứng thứ hai bao nhiêu điểm?", a: "Hơn 95 điểm (3.842 so với 3.747 của Luka Doncic)."}
+- id: j25
+  q_main: {q: "Vị trí nào có số rebound trung bình cao nhất và vị trí nào có số kiến tạo trung bình cao nhất?", a: "Rebound cao nhất ở vị trí C; kiến tạo cao nhất ở vị trí PG."}
+  q_detail: {q: "Số kiến tạo trung bình của vị trí PG là bao nhiêu?", a: "Khoảng 251,9.", number: 251.9, tolerance: 0.01}
+  q_compare: {q: "Số rebound trung bình của vị trí C gấp khoảng mấy lần vị trí PG?", a: "Khoảng 1,8 lần (314,9 so với 173,5)."}

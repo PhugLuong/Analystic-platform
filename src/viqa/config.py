@@ -18,6 +18,13 @@ def _bool_env(name: str, default: str) -> bool:
     return value == "1"
 
 
+def _style_env(name: str, default: str) -> int:
+    value = _env(name, default)
+    if value not in {"0", "1", "2", "3"}:
+        raise ValueError(f"VIQA_{name} phải là 0, 2 hoặc 3")
+    return int(value)
+
+
 def _origins() -> tuple[str, ...]:
     return tuple(value.strip() for value in _env("CORS_ORIGINS", "http://localhost:5173").split(",") if value.strip())
 
@@ -45,8 +52,9 @@ class Settings:
     # T17b: one extra LLM call per answer for the insight; the benchmark always turns it off.
     insight: bool = field(default_factory=lambda: _bool_env("INSIGHT", "1"))
     # T53b: the analyst-style insight (parts, hypothesis label, per-sentence number check) and its style cards.
-    # VIQA_INSIGHT_STYLE=0 keeps the old prompt; VIQA_INSIGHT_CARDS=0 leaves the cards out of the new one.
-    insight_style: bool = field(default_factory=lambda: _bool_env("INSIGHT_STYLE", "1"))
+    # VIQA_INSIGHT_STYLE=0 keeps the old prompt (V0), 2 is V2 (1 reads as 2), 3 is V3 (T56b, the default): the note
+    # follows the chart that is drawn. VIQA_INSIGHT_CARDS=0 leaves the cards out of the new prompts.
+    insight_style: int = field(default_factory=lambda: _style_env("INSIGHT_STYLE", "3"))
     insight_cards: bool = field(default_factory=lambda: _bool_env("INSIGHT_CARDS", "1"))
     knowledge_root: str = field(default_factory=lambda: _env("KNOWLEDGE_ROOT", "knowledge"))
     knowledge_top_k: int = field(default_factory=lambda: int(_env("KNOWLEDGE_TOP_K", "4")))

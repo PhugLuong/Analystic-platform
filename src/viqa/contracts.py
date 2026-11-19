@@ -317,9 +317,13 @@ class Answer(BaseModel):
     attempts: list[Attempt] = Field(default_factory=list)
     stats: dict[str, Any] = Field(default_factory=dict)
     insight: str = ""
-    insight_source: str = ""  # "llm", "llm_retry" (numbers checked against the facts) or "facts" (T17b, T53b)
+    insight_source: str = ""  # "llm", "llm_retry", "llm_list" (T56h) or "facts"
     insight_parts: dict[str, Any] | None = None  # T53b: ket_luan, phat_hien, luu_y, gia_thuyet
     insight_dropped: int = 0  # T53b: sentences removed by the number check
+    insight_fallback_reason: str = ""  # T56h: why the facts-only text was used (number_mismatch, wrong_anchor, ...)
+    insight_chart_kind: str = ""  # T56b: the kind of chart the V3 insight was written for ("" for V0 and V2)
+    insight_warnings: list[str] = Field(default_factory=list)  # T56b: V3 findings that name no visible element
+    insight_anchor: dict[str, int] = Field(default_factory=dict)  # T56b: written, kept, anchored, wrong findings
     next_questions: list[str] = Field(default_factory=list)
     facts: list[str] = Field(default_factory=list)
     chart_spec: dict[str, Any] | None = None

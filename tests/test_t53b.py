@@ -304,9 +304,9 @@ def test_the_old_prompt_still_runs_when_the_style_flag_is_off(catalog) -> None:
 def test_the_style_flags_default_to_on(monkeypatch) -> None:
     monkeypatch.delenv("VIQA_INSIGHT_STYLE", raising=False)
     monkeypatch.delenv("VIQA_INSIGHT_CARDS", raising=False)
-    assert Settings().insight_style is True and Settings().insight_cards is True
+    assert Settings().insight_style == 3 and Settings().insight_cards is True  # T56b: V3 is the default
     monkeypatch.setenv("VIQA_INSIGHT_STYLE", "0")
-    assert Settings().insight_style is False
+    assert Settings().insight_style == 0
 
 
 def test_dev_mode_answers_with_valid_parts_and_a_hypothesis_without_digits(catalog, monkeypatch, tmp_path) -> None:

@@ -39,6 +39,7 @@ describe("pastSteps", () => {
     const detail = (source: ResultRecord["insight_source"]) => pastSteps(record({ facts: ["a"], insight_source: source })).at(-1)?.detail;
     expect(detail("llm")).toBe("đã kiểm số liệu");
     expect(detail("llm_retry")).toBe("đã sửa một lần để khớp số liệu");
+    expect(detail("llm_list")).toBe("LLM viết, bổ sung danh sách đủ mục");
     expect(detail("facts")).toBe("dùng số liệu chính");
   });
 

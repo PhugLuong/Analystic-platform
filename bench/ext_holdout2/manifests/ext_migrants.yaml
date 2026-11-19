@@ -1,0 +1,26 @@
+dataset:
+  name: ext_migrants
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_migrants" gồm 1 bảng: missing_migrants_project'
+conventions_vi: []
+tables:
+  missing_migrants_project:
+    description_vi: Các vụ việc người di cư tử vong hoặc mất tích trên đường di cư,
+      mỗi dòng là một vụ việc kèm số người, nguyên nhân, khu vực và ngày xảy ra.
+    primary_key:
+    - id
+    columns:
+      id: Mã số của vụ việc trong tệp gốc.
+      cause_of_death: Nguyên nhân gây tử vong hoặc mất tích, ghi bằng chữ (ví dụ chết
+        đuối, bị bắn, tai nạn xe).
+      region_origin: Khu vực xuất phát của những người di cư.
+      dead: Số người chết hoặc mất tích trong vụ việc.
+      incident_region: Khu vực nơi vụ việc xảy ra.
+      date: Ngày xảy ra vụ việc.
+      source: Nguồn tin báo cáo vụ việc.
+      reliability: Mức độ xác minh của thông tin (đã xác minh hoặc xác minh một phần).
+      lat: Vĩ độ nơi xảy ra vụ việc.
+      lon: Kinh độ nơi xảy ra vụ việc.
+foreign_keys: []

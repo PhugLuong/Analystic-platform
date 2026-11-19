@@ -23,6 +23,7 @@ from typing import Any
 import yaml
 
 from viqa.catalog import Catalog
+from viqa.chart import is_ordered, recommend_chart
 from viqa.config import Settings
 from viqa.contracts import AnalysisPlan, Answer, ExecutionResult
 from viqa.insight import (
@@ -51,8 +52,8 @@ from viqa.llm import LLMClient
 DEFAULT_CASES = "bench/insight/cases.yaml"
 SHAPES = ("single_value", "ranking", "list", "trend", "comparison", "other")
 WORKSPACES = ("olist", "vnstore")
-# variant -> (VIQA_INSIGHT_STYLE, VIQA_INSIGHT_CARDS)
-VARIANTS: dict[str, tuple[bool, bool]] = {"V0": (False, False), "V1": (True, False), "V2": (True, True)}
+# variant -> (VIQA_INSIGHT_STYLE, VIQA_INSIGHT_CARDS); V3 (T56b) writes beside the chart that is drawn
+VARIANTS: dict[str, tuple[int, bool]] = {"V0": (0, False), "V1": (2, False), "V2": (2, True), "V3": (3, True)}
 BLIND_LABELS = ("A", "B", "C")
 CRITERIA = (("focus", "Đúng trọng tâm"), ("depth", "Sâu như chuyên gia"), ("clear", "Dễ đọc"))
 MAX_BLIND_ROWS = 10
@@ -161,6 +162,7 @@ def _run_case(pipeline: Any, catalog: Catalog, case: InsightCase, variant: str, 
     record: dict[str, Any] = {"id": case.id, "variant": variant, "model": model, "workspace": case.workspace,
                               "shape": case.shape, "question": case.question, "columns": case.result.columns}
     answer = Answer(question=case.question, plan=case.plan(), result=case.result, sql=case.sql)
+    answer.chart_spec = recommend_chart(case.result, case.plan(), case.question, is_ordered(case.sql))  # T56b
     started = time.perf_counter()
     try:
         for _ in pipeline._insight(answer, catalog.schema_context()):
@@ -169,7 +171,10 @@ def _run_case(pipeline: Any, catalog: Catalog, case: InsightCase, variant: str, 
         record["error"] = f"{type(err).__name__}: {err}"
     record.update(
         insight=answer.insight, insight_parts=answer.insight_parts, insight_source=answer.insight_source,
-        insight_dropped=answer.insight_dropped, next_questions=answer.next_questions, facts=answer.facts,
+        insight_dropped=answer.insight_dropped, insight_chart_kind=answer.insight_chart_kind,
+        insight_warnings=answer.insight_warnings, insight_anchor=answer.insight_anchor,
+        insight_fallback_reason=answer.insight_fallback_reason,
+        next_questions=answer.next_questions, facts=answer.facts,
         warnings=answer.warnings, usage=answer.usage.model_dump(),
         latency_ms=round((time.perf_counter() - started) * 1000, 1),
     )
@@ -398,6 +403,18 @@ def ext_quality(records: list[dict[str, Any]], variant: str) -> dict[str, Any]:
     return quality_metrics(entries)
 
 
+def anchor_metrics(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """T56b: `anchor_rate` (kept findings that name a visible element of the chart) and `wrong_anchor_rate` (written
+    sentences that describe the chart the wrong way, counted before the filter), from the stored `insight_anchor`."""
+    anchor = [item.get("insight_anchor") or {} for item in items]
+    total = {key: sum(a.get(key, 0) for a in anchor) for key in ("anchored", "eligible", "kept", "wrong", "written")}
+    # T56h: charts with nothing to point at (table, kpi, none) are outside the denominator; old records had no
+    # "eligible" and counted every kept finding
+    denominator = total["eligible"] if any("eligible" in a for a in anchor) else total["kept"]
+    return {"anchor_rate": _rate(total["anchored"], denominator),
+            "wrong_anchor_rate": _rate(total["wrong"], total["written"])}
+
+
 def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase], variant: str,
                     model: str, previous: dict[str, Any] | None = None,
                     vocabularies: dict[str, str] | None = None) -> dict[str, Any]:
@@ -465,6 +482,8 @@ def compute_metrics(records: list[dict[str, Any]], cases: dict[str, InsightCase]
         "mean_output_tokens": _rate_mean([r["usage"]["output_tokens"] for r in scored]),
         "mean_calls": _rate_mean([r["usage"]["calls"] for r in scored]),
     }
+    if variant == "V3":
+        metrics.update(anchor_metrics(scored))
     if variant != "V0":
         metrics["hypothesis_rate"] = _rate(len(with_hypothesis), len(scored))
         metrics["hypothesis_checked_rate"] = _rate(checked, len(with_hypothesis))
@@ -605,7 +624,10 @@ def build_blind(runs: dict[str, str | Path], cases: list[InsightCase], out_dir: 
     """Writes `blind.html` (3 insights per case labelled A/B/C in a seeded shuffled order) and `key.json`."""
     records: dict[str, dict[str, dict[str, Any]]] = {}
     models: set[str] = set()
-    for variant in VARIANTS:
+    variants = [variant for variant in VARIANTS if variant in runs]  # T56b: any three of V0..V3
+    if len(variants) != len(BLIND_LABELS):
+        raise ValueError(f"Cần đúng {len(BLIND_LABELS)} lần chạy, có: {', '.join(variants) or 'không có'}")
+    for variant in variants:
         found = _read_records(Path(runs[variant]) / "cases.jsonl")
         models |= {record["model"] for record in found.values()}
         missing = [case.id for case in cases if case.id not in found or found[case.id].get("error")]
@@ -619,7 +641,7 @@ def build_blind(runs: dict[str, str | Path], cases: list[InsightCase], out_dir: 
     key: dict[str, dict[str, str]] = {}
     sections = []
     for case in cases:
-        order = list(VARIANTS)
+        order = list(variants)
         random.Random(f"{seed}:{case.id}").shuffle(order)
         key[case.id] = dict(zip(BLIND_LABELS, order, strict=True))
         columns = []
@@ -670,7 +692,7 @@ def register(commands: Any) -> None:
     run.add_argument("--sleep-between", type=float, default=0.0)
     blind = commands.add_parser("insight-blind")
     for variant in VARIANTS:
-        blind.add_argument(f"--{variant.lower()}", required=True, help=f"run directory of {variant}")
+        blind.add_argument(f"--{variant.lower()}", help=f"run directory of {variant} (give three of them)")
     blind.add_argument("--out", required=True)
     blind.add_argument("--cases", default=DEFAULT_CASES)
     blind.add_argument("--seed", type=int, default=53)
@@ -703,7 +725,8 @@ def run_command(args: argparse.Namespace) -> int:
         print(json.dumps(metrics, ensure_ascii=False, indent=2))
         return 0
     if args.command == "insight-blind":
-        build_blind({variant: getattr(args, variant.lower()) for variant in VARIANTS}, cases, args.out, args.seed)
+        runs = {variant: getattr(args, variant.lower()) for variant in VARIANTS if getattr(args, variant.lower())}
+        build_blind(runs, cases, args.out, args.seed)
         print(f"Đã ghi {Path(args.out) / 'blind.html'} và {Path(args.out) / 'key.json'} (giữ key.json riêng).")
         return 0
     from viqa.api.models import ModelRegistry

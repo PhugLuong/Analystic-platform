@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 STYLE_DIR = Path(__file__).parent
 TIER = "style"
+CHART_FILE = "bieu_do.yaml"
 SHAPES = frozenset(get_args(AnswerShape))
 # The keys of the T53a fact pack (see insight.py) plus the few text keys a card may need.
 FACT_KEYS = frozenset("""
@@ -59,6 +60,35 @@ class StyleCard:
     gia_thuyet: str
     cau_hoi_tiep: tuple[str, ...]
     tier: str = TIER
+
+
+@dataclass(frozen=True)
+class ChartCard:
+    """T56b: a chart-anchored card (bieu_do.yaml): the analyst's words written beside one kind of chart."""
+    id: str
+    chart: str
+    shape: str
+    source: str
+    question: str
+    tieu_de: str  # the figure title: the main message
+    phan_tich: tuple[str, ...]  # sentences that point at what can be seen on the figure
+    y_nghia: str  # the "so what" line
+    cum_tu_hinh: tuple[str, ...]
+    tier: str = TIER
+
+    @property
+    def gia_thuyet(self) -> str:  # the "so what" plays the hypothesis part (the copy check reads this name)
+        return self.y_nghia
+
+    def texts(self) -> tuple[str, ...]:
+        return (self.tieu_de, *self.phan_tich, self.y_nghia)
+
+
+@dataclass
+class ChartFile:
+    sources: dict[str, Any] = field(default_factory=dict)
+    vocabulary: dict[str, dict[str, tuple[str, ...]]] = field(default_factory=dict)
+    cards: list[ChartCard] = field(default_factory=list)
 
 
 @dataclass
@@ -140,9 +170,49 @@ def load_file(path: Path) -> StyleFile:
     return loaded
 
 
+def load_chart_file(path: Path) -> ChartFile:
+    """T56b: the chart cards and the `vocabulary` block of bieu_do.yaml. Blanks are free names (not T53a keys)."""
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    sources, rows, vocab = data.get("sources"), data.get("cards"), data.get("vocabulary") or {}
+    if not isinstance(sources, dict) or not sources or not isinstance(rows, list) or not isinstance(vocab, dict):
+        raise KnowledgeError(f"{path.name}: thiếu sources, cards hoặc vocabulary")
+    loaded = ChartFile(sources, {
+        str(kind): {"yeu_to": tuple(str(x) for x in (words or {}).get("yeu_to", [])),
+                    "cum_chung": tuple(str(x) for x in (words or {}).get("cum_chung", []))}
+        for kind, words in vocab.items()})
+    seen: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict) or not row.get("id"):
+            raise KnowledgeError(f"{path.name}: thẻ thiếu id")
+        where = f"{path.name}: thẻ {row['id']}"
+        if row["id"] in seen:
+            raise KnowledgeError(f"{where}: id bị trùng")
+        seen.add(row["id"])
+        if row.get("shape") not in SHAPES or not row.get("chart"):
+            raise KnowledgeError(f"{where}: thiếu chart hoặc shape không hợp lệ")
+        if row.get("source") not in sources:
+            raise KnowledgeError(f"{where}: source không có trong sources ({row.get('source')})")
+        card = ChartCard(
+            id=f"{path.stem}/{row['id']}", chart=str(row["chart"]), shape=row["shape"], source=row["source"],
+            question=_text(row, "question", where), tieu_de=_text(row, "tieu_de", where),
+            phan_tich=_texts(row, "phan_tich", where), y_nghia=_text(row, "y_nghia", where),
+            cum_tu_hinh=_texts(row, "cum_tu_hinh", where))
+        if not card.question or not card.tieu_de or not card.phan_tich:
+            raise KnowledgeError(f"{where}: thiếu question, tieu_de hoặc phan_tich")
+        loaded.cards.append(card)
+    return loaded
+
+
 class StyleBank:
     def __init__(self, root: Path = STYLE_DIR):
-        files = [load_file(path) for path in sorted(Path(root).glob("*.yaml"))]
+        files = [load_file(path) for path in sorted(Path(root).glob("*.yaml"))
+                 if path.name != CHART_FILE]  # the chart cards have another format (T56a) and their own loader
+        chart_path = Path(root) / CHART_FILE
+        chart = load_chart_file(chart_path) if chart_path.exists() else ChartFile()
+        self.chart_cards: list[ChartCard] = chart.cards
+        self.chart_vocabulary: dict[str, dict[str, tuple[str, ...]]] = chart.vocabulary
+        self.chart_sources: dict[str, Any] = chart.sources
+        self._chart_index = BM25Index([tokenize(card.question) for card in self.chart_cards])
         self.sources: dict[str, Any] = {name: value for file in files for name, value in file.sources.items()}
         self.placeholders = " ".join(file.placeholders for file in files if file.placeholders)
         self.items: list[StyleCard] = [card for file in files for card in file.cards]
@@ -190,6 +260,18 @@ class StyleBank:
         return chosen[:k]
 
 
+    def search_chart(self, question: str, chart: str, shape: str, k: int = 2) -> list[ChartCard]:
+        """T56b: `k` chart cards, the same kind of chart first, then the same answer shape, then the closest question
+        (BM25); ties by id."""
+        if k <= 0 or not self.chart_cards:
+            return []
+        scores = self._chart_index.scores(tokenize(question)) if question.strip() else [0.0] * len(self.chart_cards)
+        order = sorted(range(len(self.chart_cards)), key=lambda index: (
+            self.chart_cards[index].chart != chart, self.chart_cards[index].shape != shape, -scores[index],
+            self.chart_cards[index].id))
+        return [self.chart_cards[index] for index in order[:k]]
+
+
 @lru_cache(maxsize=1)
 def default_bank() -> StyleBank:
     """The built-in cards, for a pipeline that has no knowledge store."""
@@ -210,5 +292,21 @@ def style_cards_block(cards: list[StyleCard]) -> str:
     return "\n".join(lines) + "\n"
 
 
-__all__ = ["FACT_KEYS", "STYLE_DIR", "TIER", "StyleBank", "StyleCard", "StyleFile", "default_bank", "load_file",
-           "style_cards_block", "style_text"]
+def chart_cards_block(cards: list[ChartCard]) -> str:
+    """Block for the V3 prompt: each card as a figure title, the sentences beside the figure and the "so what"."""
+    if not cards:
+        return ""
+    lines = ["Thẻ mẫu cách chuyên gia viết cạnh biểu đồ (chỉ để học cấu trúc và văn phong; mỗi thẻ viết cho một cửa "
+             "hàng và một biểu đồ khác):"]
+    for number, card in enumerate(cards, start=1):
+        lines += [f"Thẻ {number} (biểu đồ {card.chart}). Câu hỏi mẫu: {card.question}", f"ket_luan: {card.tieu_de}",
+                  "phat_hien:"]
+        lines += [f"- {item}" for item in card.phan_tich]
+        lines.append(f"gia_thuyet: {card.y_nghia}")
+    lines.append("Chỗ trống {tên} nghĩa là lấy đúng số hoặc tên mục trong dữ kiện của câu hỏi hiện tại; không có thì "
+                 "bỏ câu. Không chép lại câu nào của thẻ.")
+    return "\n".join(lines) + "\n"
+
+
+__all__ = ["FACT_KEYS", "STYLE_DIR", "TIER", "ChartCard", "ChartFile", "StyleBank", "StyleCard", "StyleFile",
+           "chart_cards_block", "default_bank", "load_chart_file", "load_file", "style_cards_block", "style_text"]

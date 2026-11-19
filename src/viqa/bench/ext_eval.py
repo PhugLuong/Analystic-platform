@@ -26,7 +26,7 @@ from typing import Any
 import yaml
 
 from viqa.bench.compare import compare_results
-from viqa.bench.insight_eval import VARIANTS, ext_quality
+from viqa.bench.insight_eval import VARIANTS, anchor_metrics, ext_quality
 from viqa.catalog import Catalog
 from viqa.config import Settings
 from viqa.contracts import AnalysisPlan, Answer, ExecutionResult, Usage
@@ -303,6 +303,8 @@ def _insight_for(variant: str, base: Answer, catalog: Catalog, llm: LLMClient, s
     answer.usage = Usage()
     answer.insight, answer.insight_source, answer.insight_parts = "", "", None
     answer.insight_dropped, answer.next_questions, answer.facts = 0, [], []
+    answer.insight_chart_kind, answer.insight_warnings, answer.insight_anchor = "", [], {}
+    answer.insight_fallback_reason = ""
     for _ in pipelines[variant]._insight(answer, catalog.schema_context()):
         pass
     return answer
@@ -339,6 +341,9 @@ def run_case(case: ExtCase, catalog: Catalog, llm: LLMClient, settings: Settings
                     record["variants"][variant] = {
                         "insight": written.insight, "insight_parts": written.insight_parts,
                         "insight_source": written.insight_source, "insight_dropped": written.insight_dropped,
+                        "insight_chart_kind": written.insight_chart_kind,
+                        "insight_warnings": written.insight_warnings, "insight_anchor": written.insight_anchor,
+                        "insight_fallback_reason": written.insight_fallback_reason,
                         "next_questions": written.next_questions, "warnings": written.warnings,
                         "usage": written.usage.model_dump(), "numbers_hits": hits, "numbers_total": total}
                 except Exception as err:  # noqa: BLE001 - one bad variant must not stop a paid run
@@ -428,7 +433,7 @@ def compute_e2e_metrics(records: list[dict[str, Any]], variants: list[str], mode
             "numbers_vs_gold_rate": _rate(hits, total), "numbers_hits": hits, "numbers_total": total,
             "mean_tokens": _mean([_tokens(item["usage"]) for item in scored]),
             "mean_calls": _mean([item["usage"].get("calls", 0) for item in scored]),
-            **ext_quality(records, variant)}
+            **ext_quality(records, variant), **(anchor_metrics(scored) if variant == "V3" else {})}
     return metrics
 
 
@@ -452,15 +457,33 @@ def render_answer_text(item: dict[str, Any]) -> str:
     return "\n".join(line for line in lines if line)
 
 
+COMPREHENSION_FILE = "comprehension.yaml"
+COMPREHENSION_KEYS = ("q_main", "q_detail", "q_compare")
+
+
+def load_comprehension(cases_path: str | Path | None) -> dict[str, dict[str, Any]]:
+    """T56F: the comprehension questions (T56c) next to the cases file, by case id; empty when there is no file."""
+    path = Path(cases_path).parent / COMPREHENSION_FILE if cases_path else None
+    if path is None or not path.exists():
+        return {}
+    items = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("items") or []
+    return {item["id"]: {key: item[key] for key in COMPREHENSION_KEYS if key in item} for item in items if "id" in item}
+
+
 def build_ext_blind(run_dir: str | Path, out_dir: str | Path, seed: int = 54,
-                    variants: list[str] | None = None) -> dict[str, Any]:
-    """Writes `blind.jsonl` (one line per case, answers A and B in a seeded order) and `key.json`."""
+                    variants: list[str] | None = None, cases_path: str | Path | None = None) -> dict[str, Any]:
+    """Writes `blind.jsonl` (one line per case, the answers of 2 or 3 variants labelled A, B, C in a seeded order,
+    the comprehension questions when `comprehension.yaml` sits next to the cases file, and the kind of chart the
+    insights were written for) and `key.json`."""
     run = Path(run_dir)
     meta_path = run / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
-    names = variants or [name for name in meta.get("variants", ["V0", "V2"]) if name in ("V0", "V2")] or ["V0", "V2"]
-    if len(names) != 2:
-        raise ValueError(f"Phiếu chấm cần đúng hai phiên bản, có: {names}")
+    names = list(variants or meta.get("variants") or ["V0", "V2"])
+    if len(names) > len(BLIND_LABELS):  # a run of V0..V3: the three that T56d compares
+        names = [name for name in names if name in ("V0", "V2", "V3")]
+    if not 2 <= len(names) <= len(BLIND_LABELS):
+        raise ValueError(f"Phiếu chấm cần 2 hoặc 3 phiên bản, có: {names}")
+    comprehension = load_comprehension(cases_path or meta.get("cases"))
     records = _read_records(run / "cases.jsonl")
     if not records:
         raise ValueError(f"Không có kết quả trong {run / 'cases.jsonl'}")
@@ -479,6 +502,10 @@ def build_ext_blind(run_dir: str | Path, out_dir: str | Path, seed: int = 54,
             "id": case_id, "question": record["question"], "question_en": record["question_en"],
             "reference_en": record["reference_en"], "gold_result": record["gold_result"],
             "reference_check": record["reference_check"], "system_sql_match": bool(record.get("sql_match"))}
+        sheet["insight_chart_kind"] = next(
+            (found[name]["insight_chart_kind"] for name in names if found[name].get("insight_chart_kind")), "")
+        if case_id in comprehension:
+            sheet["comprehension"] = comprehension[case_id]
         for label, name in labels[case_id].items():
             sheet[label] = {"insight": render_answer_text(found[name]), "next_questions": found[name]["next_questions"]}
         lines.append(json.dumps(sheet, ensure_ascii=False))
@@ -516,6 +543,8 @@ def register(commands: Any) -> None:
     blind.add_argument("--run", required=True, help="run directory of insight-e2e")
     blind.add_argument("--out", required=True)
     blind.add_argument("--seed", type=int, default=54)
+    blind.add_argument("--cases", default=DEFAULT_CASES, help="cases file; comprehension.yaml is read next to it")
+    blind.add_argument("--variants", help="2 or 3 of the run's variants, e.g. V0,V2,V3 (default: the run's own)")
 
 
 def _select(cases: list[ExtCase], ids: str | None) -> list[ExtCase]:
@@ -531,7 +560,8 @@ def _select(cases: list[ExtCase], ids: str | None) -> list[ExtCase]:
 def run_command(args: argparse.Namespace) -> int:
     """Handles `ext-build`, `insight-e2e` and `ext-blind`; the caller prints errors."""
     if args.command == "ext-blind":
-        key = build_ext_blind(args.run, args.out, args.seed)
+        wanted = [name.strip() for name in args.variants.split(",") if name.strip()] if args.variants else None
+        key = build_ext_blind(args.run, args.out, args.seed, wanted, args.cases)
         print(f"Đã ghi {Path(args.out) / 'blind.jsonl'} ({len(key['labels'])} câu, bỏ {len(key['skipped'])}) "
               f"và {Path(args.out) / 'key.json'} (giữ key.json riêng).")
         return 0

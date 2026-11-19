@@ -1,0 +1,27 @@
+dataset:
+  name: ext_pokemon
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_pokemon" gồm 1 bảng: pokemon_full'
+conventions_vi: []
+tables:
+  pokemon_full:
+    description_vi: Danh sách 890 Pokemon của tất cả các thế hệ, mỗi dòng là một Pokemon
+      với chiều cao, cân nặng, hệ và các chỉ số cơ bản.
+    primary_key:
+    - pokedex_id
+    - type
+    columns:
+      name: Tên Pokemon (viết thường).
+      pokedex_id: Số thứ tự của Pokemon trong Pokedex.
+      height: Chiều cao của Pokemon.
+      weight: Cân nặng của Pokemon.
+      type: Hệ (loại) của Pokemon, ví dụ water, fire, grass.
+      hp: Chỉ số máu (HP).
+      attack: Chỉ số tấn công.
+      defense: Chỉ số phòng thủ.
+      sp_atk: Chỉ số tấn công đặc biệt.
+      sp_def: Chỉ số phòng thủ đặc biệt.
+      speed: Chỉ số tốc độ.
+foreign_keys: []

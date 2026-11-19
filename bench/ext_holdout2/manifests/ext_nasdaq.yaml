@@ -1,0 +1,22 @@
+dataset:
+  name: ext_nasdaq
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_nasdaq" gồm 1 bảng: nasdaq_100_data_from_2010'
+conventions_vi: []
+tables:
+  nasdaq_100_data_from_2010:
+    description_vi: Giá cổ phiếu hằng ngày của các công ty trong rổ NASDAQ-100 từ
+      năm 2010, mỗi dòng là một mã trong một ngày giao dịch.
+    primary_key: []
+    columns:
+      date: Ngày giao dịch.
+      open: Giá mở cửa của ngày (USD).
+      high: Giá cao nhất trong ngày (USD).
+      low: Giá thấp nhất trong ngày (USD).
+      close: Giá đóng cửa của ngày (USD).
+      adj_close: Giá đóng cửa đã điều chỉnh theo cổ tức và chia tách cổ phiếu (USD).
+      volume: Khối lượng giao dịch trong ngày (số cổ phiếu).
+      name: Mã chứng khoán của công ty (ví dụ AAPL).
+foreign_keys: []

@@ -201,7 +201,7 @@ export interface ResultRecord {
   insight?: string;
   insight_parts?: InsightParts | null;
   insight_dropped?: number;
-  insight_source?: "llm" | "llm_retry" | "facts" | "";
+  insight_source?: "llm" | "llm_retry" | "llm_list" | "facts" | "";
   next_questions?: string[];
   facts?: string[];
   explanation?: SqlExplanation;

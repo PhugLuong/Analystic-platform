@@ -1,0 +1,10 @@
+bang,truong,y_nghia
+nasdaq_100_data_from_2010,,"Giá cổ phiếu hằng ngày của các công ty trong rổ NASDAQ-100 từ năm 2010, mỗi dòng là một mã trong một ngày giao dịch."
+nasdaq_100_data_from_2010,date,Ngày giao dịch.
+nasdaq_100_data_from_2010,open,Giá mở cửa của ngày (USD).
+nasdaq_100_data_from_2010,high,Giá cao nhất trong ngày (USD).
+nasdaq_100_data_from_2010,low,Giá thấp nhất trong ngày (USD).
+nasdaq_100_data_from_2010,close,Giá đóng cửa của ngày (USD).
+nasdaq_100_data_from_2010,adj_close,Giá đóng cửa đã điều chỉnh theo cổ tức và chia tách cổ phiếu (USD).
+nasdaq_100_data_from_2010,volume,Khối lượng giao dịch trong ngày (số cổ phiếu).
+nasdaq_100_data_from_2010,name,Mã chứng khoán của công ty (ví dụ AAPL).

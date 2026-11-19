@@ -1,0 +1,21 @@
+dataset:
+  name: ext_ibm
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_ibm" gồm 1 bảng: t_2_year_ibm_stock_data'
+conventions_vi: []
+tables:
+  t_2_year_ibm_stock_data:
+    description_vi: Giá cổ phiếu IBM trong khoảng hai năm, mỗi dòng là một phiên ghi
+      nhận theo phút hoặc theo nhóm phút.
+    primary_key: []
+    columns:
+      time: Thời điểm ghi nhận, viết dạng chữ tháng/ngày/năm giờ:phút (ví dụ 3/25/2022
+        19:19).
+      open: Giá mở cửa của phiên ghi nhận (USD).
+      high: Giá cao nhất của phiên ghi nhận (USD).
+      low: Giá thấp nhất của phiên ghi nhận (USD).
+      close: Giá đóng cửa của phiên ghi nhận (USD).
+      volume: Khối lượng giao dịch của phiên ghi nhận (số cổ phiếu).
+foreign_keys: []

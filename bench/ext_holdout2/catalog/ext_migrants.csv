@@ -1,0 +1,12 @@
+bang,truong,y_nghia
+missing_migrants_project,,"Các vụ việc người di cư tử vong hoặc mất tích trên đường di cư, mỗi dòng là một vụ việc kèm số người, nguyên nhân, khu vực và ngày xảy ra."
+missing_migrants_project,id,Mã số của vụ việc trong tệp gốc.
+missing_migrants_project,cause_of_death,"Nguyên nhân gây tử vong hoặc mất tích, ghi bằng chữ (ví dụ chết đuối, bị bắn, tai nạn xe)."
+missing_migrants_project,region_origin,Khu vực xuất phát của những người di cư.
+missing_migrants_project,dead,Số người chết hoặc mất tích trong vụ việc.
+missing_migrants_project,incident_region,Khu vực nơi vụ việc xảy ra.
+missing_migrants_project,date,Ngày xảy ra vụ việc.
+missing_migrants_project,source,Nguồn tin báo cáo vụ việc.
+missing_migrants_project,reliability,Mức độ xác minh của thông tin (đã xác minh hoặc xác minh một phần).
+missing_migrants_project,lat,Vĩ độ nơi xảy ra vụ việc.
+missing_migrants_project,lon,Kinh độ nơi xảy ra vụ việc.

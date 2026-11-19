@@ -1,0 +1,13 @@
+bang,truong,y_nghia
+pokemon_full,,"Danh sách 890 Pokemon của tất cả các thế hệ, mỗi dòng là một Pokemon với chiều cao, cân nặng, hệ và các chỉ số cơ bản."
+pokemon_full,name,Tên Pokemon (viết thường).
+pokemon_full,pokedex_id,Số thứ tự của Pokemon trong Pokedex.
+pokemon_full,height,Chiều cao của Pokemon.
+pokemon_full,weight,Cân nặng của Pokemon.
+pokemon_full,type,"Hệ (loại) của Pokemon, ví dụ water, fire, grass."
+pokemon_full,hp,Chỉ số máu (HP).
+pokemon_full,attack,Chỉ số tấn công.
+pokemon_full,defense,Chỉ số phòng thủ.
+pokemon_full,sp_atk,Chỉ số tấn công đặc biệt.
+pokemon_full,sp_def,Chỉ số phòng thủ đặc biệt.
+pokemon_full,speed,Chỉ số tốc độ.

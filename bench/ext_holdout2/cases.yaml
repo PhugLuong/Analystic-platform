@@ -1,0 +1,406 @@
+# T56c: 25 câu giữ kín thứ hai (DACO test_h, chưa dùng ở T54 và T55c) trên 8 bộ dữ liệu có cột thời gian hoặc nhãn chữ.
+# gold_sql viết cho tên bảng/cột của DuckDB do importer tạo; kết quả trùng data/ext_bench3/gold/<id>.json.
+# reference_check: match, mismatch (kèm số tính lại ở reference_check_note) hoặc not_numeric.
+cases:
+- id: j01
+  workspace: ext_migrants
+  shape: ranking
+  question: Bốn khu vực nào có nhiều vụ việc người di cư tử vong hoặc mất tích nhất?
+  question_en: Which four incident regions have the highest number of recorded incidents?
+  reference_en: 2. The top 4 regions with the highest incidents of missing migrants are the Mediterranean, North Africa, U.S./Mexico
+    Border, and Southeast Asia. These regions account for more than 10% of total incidents each.
+  goal_en: I have a database of Missing Migrants Dataset. As a humanitarian aid organization, I want to allocate resources
+    and support to regions with high incidents of missing migrants.
+  gold_sql: select incident_region, count(*) as incidents from missing_migrants_project group by 1 order by 2 desc limit 4
+  reference_check: mismatch
+  reference_check_note: Đáp án xếp theo số người chết (Mediterranean, North Africa, U.S./Mexico Border, Southeast Asia); đếm
+    số vụ thì U.S./Mexico Border 414, Mediterranean 281, North Africa 269, Central America incl. Mexico 150.
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__jmataya__missingmigrants
+- id: j02
+  workspace: ext_migrants
+  shape: comparison
+  question: Mỗi khu vực xảy ra sự cố chiếm bao nhiêu phần trăm tổng số người chết và mất tích?
+  question_en: What share of all dead and missing migrants does each incident region account for?
+  reference_en: 1. The Mediterranean region has the highest number of deaths (2356) among all incident regions, followed by
+    North Africa (1094) and the U.S./Mexico Border (980).
+  goal_en: I have a database of Missing Migrants Dataset. As a migration consultant, I want to analyze the data to provide
+    evidence-based recommendations for safer migration routes.
+  gold_sql: select incident_region, sum(dead) as dead, round(100.0 * sum(dead) / sum(sum(dead)) over (), 2) as pct from missing_migrants_project
+    group by 1 order by 2 desc
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__jmataya__missingmigrants
+- id: j03
+  workspace: ext_migrants
+  shape: comparison
+  question: Trong năm khu vực có số người chết cao nhất, mỗi vụ trung bình có bao nhiêu người chết?
+  question_en: In the five incident regions with the most deaths, what is the average number of deaths per incident?
+  reference_en: 2. The average number of deaths per incident is highest in Southeast Asia (22.52), followed by Sub-Saharan
+    Africa (12.50), Mediterranean (8.38), North Africa (4.07), and the U.S./Mexico Border (2.37).
+  goal_en: I have a database of Missing Migrants Dataset. As a NGO working on search and rescue operations, I want to use
+    the data to inform and prioritize search efforts.
+  gold_sql: with top as (select incident_region from missing_migrants_project group by 1 order by sum(dead) desc limit 5)
+    select m.incident_region, count(*) as incidents, sum(m.dead) as dead, round(avg(m.dead), 2) as avg_dead from missing_migrants_project
+    m join top using (incident_region) group by 1 order by 4 desc
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__jmataya__missingmigrants
+- id: j04
+  workspace: ext_migrants
+  shape: trend
+  question: Số người chết và mất tích thay đổi thế nào theo từng tháng?
+  question_en: How does the number of dead and missing migrants change from month to month?
+  reference_en: 4. The highest number of dead/missing migrants in a single month is 680, which occurred in December 2015.
+  goal_en: I have a database of Missing Migrants Dataset. As a NGO working on search and rescue operations, I want to use
+    the data to inform and prioritize search efforts.
+  gold_sql: select strftime(date, '%Y-%m') as month, sum(dead) as dead from missing_migrants_project group by 1 order by 1
+  reference_check: mismatch
+  reference_check_note: Đáp án nói tháng cao nhất là 12/2015 với 680 người; dữ liệu cho 732 người (tháng 12/2015 vẫn cao nhất).
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__jmataya__missingmigrants
+- id: j05
+  workspace: ext_migrants
+  shape: ranking
+  question: Ba nguyên nhân nào gây ra nhiều vụ việc nhất?
+  question_en: Which three causes of death account for the most incidents?
+  reference_en: 1. The top causes of death among missing migrants are drowning, unidentified skeletal remains, and gunshot
+    wounds.
+  goal_en: I have a database of Missing Migrants Dataset. As a government official, I want to develop policies and strategies
+    to address the causes of death among missing migrants.
+  gold_sql: select cause_of_death, count(*) as incidents, sum(dead) as dead from missing_migrants_project group by 1 order
+    by 2 desc limit 3
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__jmataya__missingmigrants
+- id: j06
+  workspace: ext_youtube1000
+  shape: comparison
+  question: Mỗi danh mục chiếm bao nhiêu phần trăm số kênh?
+  question_en: What share of the channels does each category account for?
+  reference_en: 1. The most common categories among the top 1000 subscribed channels are Entertainment (23.8%), Music (21.7%),
+    and People & Blogs (13.2%).
+  goal_en: I have a database of Most Subscribed 1000 Youtube Channels🔴. As a marketing manager, I want to decide on the channels
+    for potential collaborations and sponsorships.
+  gold_sql: select category, count(*) as channels, round(100.0 * count(*) / sum(count(*)) over (), 1) as pct from top_subscribed
+    group by 1 order by 2 desc
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__themrityunjaypathak__most-subscribed-1000-youtube-channels
+- id: j07
+  workspace: ext_youtube1000
+  shape: trend
+  question: Số người đăng ký trung bình của một kênh thay đổi thế nào theo năm kênh được lập?
+  question_en: How does the average number of subscribers per channel change with the year the channel started?
+  reference_en: 5. Older channels, particularly those started between 2005 and 2013, tend to have higher average subscribers,
+    views, and video counts than newer channels (started after 2014).
+  goal_en: I have a database of Most Subscribed 1000 Youtube Channels🔴. As an advertising executive, I want to select the
+    channels for targeted ad placements.
+  gold_sql: select started, count(*) as channels, round(avg(subscribers)) as avg_subscribers from top_subscribed group by
+    1 order by 1
+  reference_check: match
+  reference_check_note: 'Trung bình các kênh lập 2005 đến 2013: 23,2 triệu người đăng ký, 11,4 tỷ lượt xem, 12.624 video;
+    từ 2014 trở đi: 19,6 triệu, 8,4 tỷ, 5.662.'
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__themrityunjaypathak__most-subscribed-1000-youtube-channels
+- id: j08
+  workspace: ext_youtube1000
+  shape: single_value
+  question: Số người đăng ký trung bình, cao nhất và thấp nhất của một kênh là bao nhiêu?
+  question_en: What are the average, highest and lowest subscriber counts of a channel?
+  reference_en: 4. The average number of subscribers among the top 1000 YouTube channels is 21,581,400, with the highest being
+    234,000,000 (T-Series) and the lowest at 11,400,000.
+  goal_en: I have a database of Most Subscribed 1000 Youtube Channels🔴. As a data analyst, I want to identify patterns and
+    insights from the top subscribed channels to inform business strategies.
+  gold_sql: select round(avg(subscribers)) as avg_subscribers, max(subscribers) as max_subscribers, min(subscribers) as min_subscribers
+    from top_subscribed
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__themrityunjaypathak__most-subscribed-1000-youtube-channels
+- id: j09
+  workspace: ext_youtube1000
+  shape: ranking
+  question: Danh mục nào có số video trung bình mỗi kênh cao nhất và danh mục nào thấp nhất?
+  question_en: Which category has the highest and which the lowest average number of videos per channel?
+  reference_en: 5. "News & Politics" channels have on average the highest number of videos, while "Trailers" category has
+    the least.
+  goal_en: I have a database of Most Subscribed 1000 Youtube Channels🔴. As a platform developer, I want to analyze user behavior
+    and preferences to optimize the user experience.
+  gold_sql: select category, round(avg(video_count)) as avg_videos from top_subscribed group by 1 order by 2 desc
+  reference_check: mismatch
+  reference_check_note: 'News & Politics cao nhất là đúng (113.649). Trailers không thấp nhất: Trailers 7.003, thấp nhất là
+    Travel & Events 697 (và một dòng danh mục là đường dẫn web, 445).'
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__themrityunjaypathak__most-subscribed-1000-youtube-channels
+- id: j10
+  workspace: ext_youtube1000
+  shape: list
+  question: Liệt kê ba kênh đã đăng nhiều video nhất.
+  question_en: List the three channels that have uploaded the most videos.
+  reference_en: 5. The channel with the highest video count is GMA News, with 342,802 videos, followed by IndiaTV and ABP
+    NEWS.
+  goal_en: I have a database of Most Subscribed 1000 Youtube Channels🔴. As a content aggregator, I want to curate and recommend
+    popular channels for my platform or streaming service.
+  gold_sql: select youtube_channel, video_count from top_subscribed order by video_count desc limit 3
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__themrityunjaypathak__most-subscribed-1000-youtube-channels
+- id: j11
+  workspace: ext_nasdaq
+  shape: ranking
+  question: Ba công ty nào có giá cổ phiếu tăng nhiều nhất, tính từ giá đóng cửa ngày đầu đến ngày cuối của mỗi mã?
+  question_en: Which three companies have the highest growth in share price, from the first to the last closing price of each
+    ticker?
+  reference_en: 2. The top three companies with the highest growth rates are Tesla (16790.00%), Netflix (6641.46%), and NVIDIA
+    (5431.68%).
+  goal_en: I have a database of NASDAQ-100 Stock Price Data. As an individual investor, I want to decide on buying or selling
+    my shares in NASDAQ-100 companies.
+  gold_sql: with f as (select name, arg_min(close, date) as first_close, arg_max(close, date) as last_close from nasdaq_100_data_from_2010
+    group by 1) select name, round((last_close / first_close - 1) * 100, 2) as growth_pct from f order by 2 desc limit 3
+  reference_check: mismatch
+  reference_check_note: 'Cùng ba mã (TSLA, NFLX, NVDA) nhưng số khác: 17.472,99%, 6.715,81%, 5.392,49% so với 16.790%, 6.641,46%,
+    5.431,68% trong đáp án.'
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__kalilurrahman__nasdaq100-stock-price-data
+- id: j12
+  workspace: ext_nasdaq
+  shape: ranking
+  question: Năm mã cổ phiếu nào có khối lượng giao dịch trung bình mỗi ngày cao nhất?
+  question_en: Which five tickers have the highest average daily trading volume?
+  reference_en: 4. The top 5 stocks with the highest average daily trading volume are AAPL, NVDA, AMD, SIRI, and INTC.
+  goal_en: I have a database of NASDAQ-100 Stock Price Data. As a financial advisor, I want to use the data to help my clients
+    make informed investment decisions.
+  gold_sql: select name, round(avg(volume)) as avg_volume from nasdaq_100_data_from_2010 group by 1 order by 2 desc limit
+    5
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__kalilurrahman__nasdaq100-stock-price-data
+- id: j13
+  workspace: ext_nasdaq
+  shape: single_value
+  question: Giá cổ phiếu của một công ty tăng trung bình bao nhiêu phần trăm, tính từ giá đóng cửa ngày đầu đến ngày cuối?
+  question_en: By how many percent does a company's share price grow on average, from the first to the last closing price?
+  reference_en: 3. The average growth rate across all companies is 1222.93%.
+  goal_en: I have a database of NASDAQ-100 Stock Price Data. As an individual investor, I want to decide on buying or selling
+    my shares in NASDAQ-100 companies.
+  gold_sql: with f as (select name, arg_min(close, date) as first_close, arg_max(close, date) as last_close from nasdaq_100_data_from_2010
+    group by 1) select round(avg((last_close / first_close - 1) * 100), 2) as avg_growth_pct from f
+  reference_check: match
+  reference_check_note: 1.225,24% so với 1.222,93% (lệch 0,19%, trong ngưỡng làm tròn).
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__kalilurrahman__nasdaq100-stock-price-data
+- id: j14
+  workspace: ext_ibm
+  shape: trend
+  question: Giá đóng cửa trung bình của cổ phiếu IBM thay đổi thế nào theo từng tháng?
+  question_en: How does the average closing price of the IBM stock change from month to month?
+  reference_en: 3. The rolling 30-day average price of IBM stock increased from around $104 to $134 during the past two years,
+    suggesting a general upward price trend. The rolling 30-day average trading volume has fluctuated between approximately
+    121,000 and 414,000 shares, indicating varying levels of investor interest and trading activity.
+  goal_en: I have a database of IBM - Real Time Stock Analysis. As a shareholder, I want to monitor and make informed decisions
+    about my IBM stock investments based on the stock's performance in the past two years.
+  gold_sql: select strftime(strptime(time, '%m/%d/%Y %H:%M'), '%Y-%m') as month, round(avg(close), 2) as avg_close from t_2_year_ibm_stock_data
+    group by 1 order by 1
+  reference_check: mismatch
+  reference_check_note: Đáp án dùng trung bình trượt 30 ngày (104 đến 134); trung bình theo tháng đi từ 104,02 (4/2020) lên
+    đỉnh 135,43 (6/2021) rồi còn 126,35 (3/2022).
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__bhanuprasanna527__stock-market-prediction
+- id: j15
+  workspace: ext_ibm
+  shape: single_value
+  question: Giá đóng cửa trung bình, thấp nhất và cao nhất của cổ phiếu IBM là bao nhiêu?
+  question_en: What are the average, lowest and highest closing prices of the IBM stock?
+  reference_en: 1. The average stock price over the past two years is $118.57, with a minimum of $94.08 and a maximum of $140.21.
+  goal_en: I have a database of IBM - Real Time Stock Analysis. As a board member, I want to review the IBM stock data to
+    make informed decisions about the future direction and strategy of the company.
+  gold_sql: select round(avg(close), 2) as avg_close, round(min(close), 2) as min_close, round(max(close), 2) as max_close
+    from t_2_year_ibm_stock_data
+  reference_check: mismatch
+  reference_check_note: Trung bình 118,57 đúng. Đáp án 94,08 và 140,21 là giá mở cửa thấp nhất và cao nhất; giá đóng cửa thấp
+    nhất 94,15 và cao nhất 140,28.
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__bhanuprasanna527__stock-market-prediction
+- id: j16
+  workspace: ext_mpox
+  shape: ranking
+  question: Năm quốc gia nào có nhiều ca mắc đậu mùa khỉ nhất, không tính các dòng tổng hợp theo châu lục hay toàn thế giới?
+  question_en: Which five countries have the most monkeypox cases, leaving out the continent and world aggregates?
+  reference_en: 1. The countries with the highest number of cases are the United States, Brazil, Spain, Colombia, and Peru.
+  goal_en: I have a database of Mpox (Monkeypox) Data. As a public health official, I want to identify and track the spread
+    of monkeypox in different countries.
+  gold_sql: select location, max(total_cases) as total_cases from owid_monkeypox_data where iso_code not like 'OWID%' group
+    by 1 order by 2 desc limit 5
+  reference_check: mismatch
+  reference_check_note: 'Đáp án: Mỹ, Brazil, Tây Ban Nha, Colombia, Peru. Dữ liệu: Mỹ 30.154, Brazil 10.920, Tây Ban Nha 7.551,
+    Pháp 4.146, Colombia 4.090 (Peru 3.800 không vào năm đầu).'
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__utkarshx27__mpox-monkeypox-data
+- id: j17
+  workspace: ext_mpox
+  shape: ranking
+  question: Ba quốc gia nào có nhiều ca tử vong vì đậu mùa khỉ nhất, không tính các dòng tổng hợp theo châu lục hay toàn thế
+    giới?
+  question_en: Which three countries have the most monkeypox deaths, leaving out the continent and world aggregates?
+  reference_en: 2. The countries with the highest number of deaths are the United States, Mexico, Brazil, South America, and
+    North America.
+  goal_en: I have a database of Mpox (Monkeypox) Data. As a public health official, I want to identify and track the spread
+    of monkeypox in different countries.
+  gold_sql: select location, max(total_deaths) as total_deaths from owid_monkeypox_data where iso_code not like 'OWID%' group
+    by 1 order by 2 desc limit 3
+  reference_check: mismatch
+  reference_check_note: 'Đáp án có Mỹ, Mexico, Brazil và cả các dòng châu lục. Dữ liệu (không tính dòng tổng hợp): Mỹ 42,
+    Mexico 26, Peru 20; Brazil chỉ có 16.'
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__utkarshx27__mpox-monkeypox-data
+- id: j18
+  workspace: ext_airquality
+  shape: ranking
+  question: Năm bang nào có giá trị trung bình của các số đo chất lượng không khí cao nhất?
+  question_en: Which five states have the highest average of the air quality measurements?
+  reference_en: 1. The top 5 states with the highest average levels of air pollution are Mississippi, Montana, Nebraska, Puerto
+    Rico, and Arkansas.
+  goal_en: I have a database of Air Quality Annual Summary. As an EPA administrator, I want to use this data to develop environmental
+    policies.
+  gold_sql: select state_name, round(avg(arithmetic_mean), 2) as avg_value from epa_air_quality_annual_summary group by 1
+    order by 2 desc limit 5
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__epa__air-quality
+- id: j19
+  workspace: ext_airquality
+  shape: trend
+  question: Giá trị trung bình của các số đo chất lượng không khí thay đổi thế nào qua từng năm?
+  question_en: How does the average of the air quality measurements change from year to year?
+  reference_en: 7. The average air quality parameter values have fluctuated over the years, with the highest value in 1990
+    and the lowest value in 1993.
+  goal_en: I have a database of Air Quality Annual Summary. As an EPA administrator, I want to use this data to develop environmental
+    policies.
+  gold_sql: select year, round(avg(arithmetic_mean), 2) as avg_value from epa_air_quality_annual_summary group by 1 order
+    by 1
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__epa__air-quality
+- id: j20
+  workspace: ext_airquality
+  shape: list
+  question: Liệt kê năm thông số được đo nhiều lần nhất trong dữ liệu.
+  question_en: List the five parameters that were measured most often in the data.
+  reference_en: 3. The most commonly monitored air quality parameters in the dataset are Average Ambient Temperature, Ozone,
+    PM10 Total 0-10um STP, PM2.5 - Local Conditions, and Sulfur dioxide.
+  goal_en: I have a database of Air Quality Annual Summary. As an EPA administrator, I want to use this data to develop environmental
+    policies.
+  gold_sql: select parameter_name, count(*) as measurements from epa_air_quality_annual_summary group by 1 order by 2 desc
+    limit 5
+  reference_check: mismatch
+  reference_check_note: 'Đúng năm thông số nhưng khác thứ tự: PM2.5 398, Ozone 148, PM10 140, SO2 117, nhiệt độ môi trường
+    trung bình 108 (đáp án đặt nhiệt độ lên đầu).'
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__epa__air-quality
+- id: j21
+  workspace: ext_pokemon
+  shape: single_value
+  question: Dữ liệu có bao nhiêu Pokemon và chúng thuộc bao nhiêu hệ?
+  question_en: How many Pokemon are in the data and how many types do they belong to?
+  reference_en: 1. There are 890 Pokemon in the database, distributed across 18 distinct types. The most common Pokemon type
+    is Water, followed by Normal, Grass, and Bug. The least common Pokemon type is Flying, followed by Fairy, Ice, and Steel.
+  goal_en: I have a database of Pokemon All Generations. As a game developer, I want to balance the stats of different Pokemon
+    to ensure fair gameplay.
+  gold_sql: select count(*) as pokemon, count(distinct type) as types from pokemon_full
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__igorcoelho24__pokemon-all-generations
+- id: j22
+  workspace: ext_pokemon
+  shape: ranking
+  question: Hệ nào có tổng chỉ số cơ bản trung bình cao nhất và hệ nào thấp nhất?
+  question_en: Which type has the highest and which the lowest average total of base stats?
+  reference_en: 4. Dragon-type Pokemon tend to have the highest average total base stats, indicating their popularity, while
+    Bug-type Pokemon have the lowest average total base stats.
+  goal_en: I have a database of Pokemon All Generations. As a marketing manager, I want to select the most popular Pokemon
+    for promotional campaigns.
+  gold_sql: select type, round(avg(hp + attack + defense + sp_atk + sp_def + speed), 2) as avg_total from pokemon_full group
+    by 1 order by 2 desc
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__igorcoelho24__pokemon-all-generations
+- id: j23
+  workspace: ext_pokemon
+  shape: comparison
+  question: Mỗi hệ chiếm bao nhiêu phần trăm số Pokemon?
+  question_en: What percentage of all Pokemon does each type make up?
+  reference_en: 3. Psychic (6.40%), Electric (5.39%), and Steel (3.37%) types are also among the less common Pokemon types.
+  goal_en: I have a database of Pokemon All Generations. As a content creator, I want to select diverse Pokemon for a well-rounded
+    gameplay experience.
+  gold_sql: select type, count(*) as pokemon, round(100.0 * count(*) / sum(count(*)) over (), 2) as pct from pokemon_full
+    group by 1 order by 2 desc
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__igorcoelho24__pokemon-all-generations
+- id: j24
+  workspace: ext_nba
+  shape: ranking
+  question: Sáu cầu thủ nào có tổng điểm fantasy cao nhất?
+  question_en: Which six players have the highest total fantasy points?
+  reference_en: 1. The top 6 players based on total fantasy points are Nikola Jokic, Luka Doncic, Joel Embiid, Jayson Tatum,
+    Domantas Sabonis, and Giannis Antetokounmpo.
+  goal_en: I have a database of NBA Player Statistics 2023. As a fantasy league player, I want to select players for my team
+    based on their performance.
+  gold_sql: select player, fp from t_2023_nba_player_stats order by fp desc limit 6
+  reference_check: match
+  reference_check_note: ''
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__tanatmetmaolee__nba-player-statistics-2023
+- id: j25
+  workspace: ext_nba
+  shape: comparison
+  question: So sánh số rebound, kiến tạo, cướp bóng và chắn bóng trung bình của một cầu thủ giữa các vị trí.
+  question_en: How do the average rebounds, assists, steals and blocks of a player compare across positions?
+  reference_en: 2. Average statistics for each position reveal that Centers have the highest Rebounds Per Game (RPG) and Blocks,
+    whereas Point Guards have the highest Assists Per Game (APG) and Steals.
+  goal_en: I have a database of NBA Player Statistics 2023. As a school counselor or coach, I want to advise student-athletes
+    on their career prospects in basketball.
+  gold_sql: select pos, round(avg(reb), 1) as avg_reb, round(avg(ast), 1) as avg_ast, round(avg(stl), 1) as avg_stl, round(avg(blk),
+    1) as avg_blk from t_2023_nba_player_stats group by 1 order by 1
+  reference_check: mismatch
+  reference_check_note: C cao nhất về rebound (314,9) và chắn bóng (43,6) là đúng; PG cao nhất về kiến tạo (251,9) đúng, nhưng
+    cướp bóng SG 47,58 nhỉnh hơn PG 47,56.
+  domain: other
+  source: DACO/test_h
+  dataset: kaggle__tanatmetmaolee__nba-player-statistics-2023

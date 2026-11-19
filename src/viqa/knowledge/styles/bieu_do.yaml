@@ -1,0 +1,557 @@
+# Thẻ mẫu "lời phân tích cạnh biểu đồ" (T56a) — Sonnet soạn ngày 18/11/2026.
+# Mục đích: dạy LLM cách chuyên gia viết ngay cạnh một biểu đồ: tiêu đề hình nêu thông điệp, câu diễn giải gắn với
+# yếu tố nhìn thấy trên hình, rồi một câu "vậy thì sao". Không dạy số liệu: mọi con số đều là chỗ trống {…}.
+# Thẻ được viết lại bằng lời riêng, không chép câu của nguồn. Câu hỏi là của cửa hàng giả định (không lấy từ Olist,
+# vnstore hay các bộ bench).
+
+sources:
+  nso:
+    title: Cục Thống kê (Bộ Tài chính) — Chỉ số giá tiêu dùng, chỉ số giá vàng và đô la Mỹ tháng 10 và 10 tháng năm 2026 (bản tiếng Anh)
+    url: https://www.nso.gov.vn/en/data-and-statistics/2026/11/consumer-price-index-cpi-gold-price-index-and-us-dollar-price-index-in-october-and-ten-months-of-2026/
+    license: Bản quyền thuộc Cục Thống kê; được trích lại khi ghi rõ nguồn.
+    learned: Câu mở đầu nêu mức thay đổi so với tháng trước và cùng kỳ, rồi nói thẳng nhóm hàng kéo chỉ số; mỗi kỳ so sánh tách thành một mệnh
+      đề riêng. Trang chủ cũng cho thấy kiểu một dòng chỉ số chính kèm mốc so cùng kỳ.
+    accessed: '2026-11-18'
+  ons:
+    title: Office for National Statistics — Retail sales, Great Britain (statistical bulletin, mục có biểu đồ)
+    url: https://www.ons.gov.uk/businessindustryandtrade/retailindustry/bulletins/retailsales/latest
+    license: Open Government Licence v3.0
+    learned: Tiêu đề mỗi hình là một câu thông điệp (khối lượng bán tăng trong ba tháng nhờ nhóm nào; bán trực tuyến giảm); ghi chú cạnh hình
+      nhắc rằng chuỗi theo tháng dao động mạnh hơn chuỗi làm mượt nên đọc cùng chỉ số khác, và giải thích định nghĩa nhóm.
+    accessed: '2026-11-18'
+  owid:
+    title: Our World in Data — Share of population living in urban areas (biểu đồ và phần mô tả)
+    url: https://ourworldindata.org/grapher/share-of-population-urban
+    license: Creative Commons BY 4.0 (dữ liệu gốc của Liên Hợp Quốc theo điều khoản riêng)
+    learned: Tiêu đề trung tính, phụ đề nêu định nghĩa; phần chữ cạnh hình gồm vài gạch đầu dòng về cách đo và cảnh báo đứt gãy chuỗi, không đưa
+      suy diễn nguyên nhân ngoài dữ liệu.
+    accessed: '2026-11-18'
+placeholders: Chỗ trống {…} là con số hoặc tên mục phải lấy đúng từ dữ kiện của câu hỏi hiện tại. Không viết lại số trong thẻ; nếu dữ kiện không
+  có số tương ứng thì bỏ câu đó.
+vocabulary:
+  kpi:
+    yeu_to:
+    - ô chỉ số
+    - con số lớn
+    cum_chung:
+    - con số hiển thị trong ô
+    - mốc so sánh nằm cạnh
+  barV:
+    yeu_to:
+    - cột
+    - trục tung
+    - trục hoành
+    cum_chung:
+    - cột cao vượt hẳn
+    - các cột sát nhau
+    - cột thấp nhất
+    - nhỉnh hơn
+  barH:
+    yeu_to:
+    - thanh
+    - trục ngang
+    - thanh trên cùng
+    cum_chung:
+    - thanh dài vượt hẳn
+    - các thanh giảm dần
+    - dài hơn hẳn phần còn lại
+  line:
+    yeu_to:
+    - đường
+    - điểm
+    - đỉnh
+    - đáy
+    - trục thời gian
+    cum_chung:
+    - dốc lên
+    - đi ngang
+    - đi xuống
+    - chững lại
+    - chạm đỉnh
+    - điểm lõm
+  area:
+    yeu_to:
+    - miền
+    - đường biên
+    - trục thời gian
+    cum_chung:
+    - phình to dần
+    - thu hẹp
+    - leo lên
+    - dốc hơn
+  pie:
+    yeu_to:
+    - lát
+    - vòng tròn
+    - màu
+    cum_chung:
+    - chiếm hơn nửa vòng tròn
+    - lát lớn nhất
+    - các lát nhỏ
+    - độ rộng gần bằng nhau
+  scatter:
+    yeu_to:
+    - điểm
+    - trục hoành
+    - trục tung
+    - góc trên bên phải
+    cum_chung:
+    - dồn về
+    - trải rộng
+    - nằm lệch
+    - xu hướng đi lên
+    - xu hướng đi xuống
+  stackedBar:
+    yeu_to:
+    - cột chồng
+    - đoạn màu
+    - tổng chiều cao
+    cum_chung:
+    - đoạn dày nhất
+    - dày thêm
+    - mỏng và ổn định
+    - cột cao nhất
+  groupedBar:
+    yeu_to:
+    - cột
+    - nhóm cột
+    - màu
+    cum_chung:
+    - cao hơn
+    - gần nhau nhất
+    - cách nhau
+    - đi ngược xu hướng
+  table:
+    yeu_to:
+    - dòng
+    - cột
+    - đầu bảng
+    - cuối bảng
+    cum_chung:
+    - giảm dần từ trên xuống
+    - tập trung ở
+    - đứng đầu
+cards:
+- id: c01
+  chart: kpi
+  shape: single_value
+  source: nso
+  question: Tháng này quán cà phê bán được tổng cộng bao nhiêu ly?
+  tieu_de: Tháng này quán bán được {tong_ly} ly, đây là con số duy nhất cần nhìn trên hình.
+  phan_tich:
+  - Ô chỉ số hiển thị {tong_ly} ly, lấy từ toàn bộ đơn của tháng.
+  - Mốc {ky_truoc} ly của tháng trước nằm cạnh ô, nên con số lớn này chênh {chenh} so với kỳ trước.
+  y_nghia: Chỉ một con số thì chưa nói được tốt hay xấu; cần đặt cạnh mục tiêu bán hàng để biết quán đang ở đâu.
+  cum_tu_hinh:
+  - ô chỉ số hiển thị
+  - con số lớn ở giữa
+  - mốc so sánh nằm cạnh ô
+- id: c02
+  chart: kpi
+  shape: single_value
+  source: ons
+  question: Giá trị trung bình mỗi hóa đơn ở cửa hàng giày là bao nhiêu?
+  tieu_de: Mỗi hóa đơn của cửa hàng giày có giá trị trung bình {gia_tri_tb}.
+  phan_tich:
+  - Con số trong ô chỉ số là {gia_tri_tb}, tính trên {so_hoa_don} hóa đơn.
+  - Trung bình có thể bị vài hóa đơn lớn kéo lên, nên con số trong ô chưa chắc là mức của hóa đơn điển hình.
+  y_nghia: Nếu trung vị (giá trị ở giữa khi xếp các hóa đơn theo thứ tự) thấp hơn nhiều so với trung bình thì doanh thu đang dựa vào một nhóm
+    nhỏ hóa đơn lớn; cần tính thêm trung vị để kiểm chứng.
+  cum_tu_hinh:
+  - con số trong ô chỉ số
+  - con số lớn ở giữa
+- id: c03
+  chart: kpi
+  shape: single_value
+  source: owid
+  question: Bao nhiêu phần trăm khách của tiệm bánh đã mua từ hai lần trở lên?
+  tieu_de: Có {ty_le_quay_lai}% khách của tiệm bánh quay lại mua ít nhất hai lần.
+  phan_tich:
+  - Ô chỉ số ghi {ty_le_quay_lai}%, tức {so_khach_quay_lai} trên {tong_khach} khách.
+  - Tỷ lệ này tính theo khách chứ không theo đơn, nên một khách mua nhiều lần chỉ được đếm một lần trong con số hiển thị.
+  y_nghia: Mức quay lại này nên đặt cạnh nhóm cửa hàng cùng loại hoặc kỳ trước thì mới đánh giá được cao hay thấp.
+  cum_tu_hinh:
+  - ô chỉ số ghi
+  - con số lớn ở giữa
+  - tính theo khách
+- id: c04
+  chart: barV
+  shape: comparison
+  source: ons
+  question: Doanh thu từng quý của chuỗi nhà sách năm ngoái ra sao?
+  tieu_de: Quý {quy_cao_nhat} là quý bán tốt nhất của chuỗi nhà sách với {doanh_thu_cao_nhat}.
+  phan_tich:
+  - Cột {quy_cao_nhat} cao vượt hẳn các cột còn lại, gấp {lan} lần cột {quy_thap_nhat}.
+  - Ba cột còn lại sát nhau, chênh nhau không đáng kể trên trục tung.
+  y_nghia: Mức dồn vào một quý cho thấy doanh thu mang tính mùa vụ; cần đối chiếu với năm trước để biết đây là quy luật hay chỉ là năm nay.
+  cum_tu_hinh:
+  - cột … cao vượt hẳn
+  - các cột còn lại sát nhau
+  - gấp … lần cột
+- id: c05
+  chart: barV
+  shape: ranking
+  source: nso
+  question: Bốn chi nhánh tiệm hoa chi nhánh nào có số đơn nhiều nhất?
+  tieu_de: Chi nhánh {chi_nhanh_1} dẫn đầu về số đơn với {so_don_1}, chiếm {ty_trong}% tổng.
+  phan_tich:
+  - Cột {chi_nhanh_1} nằm ở vị trí cao nhất, nhỉnh hơn cột {chi_nhanh_2} là {so_don_2}.
+  - Cột thấp nhất thuộc {chi_nhanh_cuoi} với {so_don_cuoi} đơn.
+  y_nghia: Khoảng cách giữa cột đầu và cột cuối cho biết mức chênh giữa các điểm bán; nên xem thêm diện tích hay lượng khách qua lại để biết đó
+    là do vị trí hay do cách vận hành.
+  cum_tu_hinh:
+  - cột … nằm ở vị trí cao nhất
+  - cột … nhỉnh hơn
+  - cột thấp nhất thuộc
+- id: c06
+  chart: barV
+  shape: comparison
+  source: owid
+  question: Số đơn online và số đơn tại quầy của tiệm tạp hóa khác nhau thế nào?
+  tieu_de: Đơn tại quầy nhiều hơn đơn online khoảng {chenh} đơn ở tiệm tạp hóa.
+  phan_tich:
+  - Cột đơn tại quầy cao {so_quay}, trong khi cột đơn online chỉ tới {so_online}.
+  - Chiều cao của hai cột cho thấy kênh tại quầy vẫn là kênh chính, dù cột online không quá thấp.
+  y_nghia: Cần kiểm tra xem kênh online có đang tăng đều qua các tháng không, vì hai cột này chỉ là ảnh chụp ở một thời điểm.
+  cum_tu_hinh:
+  - cột … cao
+  - cột … chỉ tới
+  - kênh … vẫn là kênh chính
+- id: c07
+  chart: barH
+  shape: ranking
+  source: nso
+  question: Mười mặt hàng nào của siêu thị mini bán nhiều nhất?
+  tieu_de: '{mat_hang_1} là mặt hàng bán chạy nhất của siêu thị mini với {so_luong_1} sản phẩm.'
+  phan_tich:
+  - Thanh {mat_hang_1} dài vượt hẳn, gấp {lan} lần thanh {mat_hang_2}.
+  - Từ thanh thứ tư trở xuống, độ dài các thanh giảm dần và gần như sát nhau.
+  y_nghia: Danh sách xếp từ thanh dài nhất xuống ngắn nhất giúp nhận ra nhóm mặt hàng cần ưu tiên tồn kho.
+  cum_tu_hinh:
+  - thanh … dài vượt hẳn
+  - các thanh giảm dần
+  - gần như sát nhau
+  - từ thanh thứ … trở xuống
+- id: c08
+  chart: barH
+  shape: ranking
+  source: ons
+  question: Những danh mục nào của shop mỹ phẩm có doanh thu lớn nhất?
+  tieu_de: Ba danh mục đứng đầu đã tạo ra {ty_trong_top}% doanh thu của shop mỹ phẩm.
+  phan_tich:
+  - Ba thanh trên cùng, gồm {muc_1}, {muc_2} và {muc_3}, dài hơn hẳn phần còn lại.
+  - Thanh cuối bảng là {muc_cuoi}, chỉ đạt {gia_tri_cuoi}, ngắn hơn thanh đầu bảng rất nhiều.
+  y_nghia: Doanh thu dồn vào vài danh mục là dấu hiệu rủi ro phụ thuộc; có thể kiểm chứng bằng cách xem các danh mục nhỏ có đang tăng không.
+  cum_tu_hinh:
+  - ba thanh trên cùng
+  - dài hơn hẳn phần còn lại
+  - ngắn hơn thanh đầu bảng rất nhiều
+- id: c09
+  chart: barH
+  shape: ranking
+  source: owid
+  question: Nhân viên nào của cửa hàng điện thoại chốt được nhiều đơn nhất?
+  tieu_de: '{nhan_vien_1} chốt nhiều đơn nhất trong đội cửa hàng điện thoại với {so_don_1} đơn.'
+  phan_tich:
+  - Thanh của {nhan_vien_1} nằm trên cùng và dài hơn thanh kế tiếp {chenh} đơn.
+  - Phần lớn các thanh còn lại có độ dài gần nhau, tạo thành một dải đều ở giữa bảng.
+  y_nghia: Chênh lệch đơn chốt có thể phản ánh ca làm việc hoặc khu vực phụ trách; cần có cột ca làm hay khu vực để kiểm chứng.
+  cum_tu_hinh:
+  - thanh … nằm trên cùng
+  - dài hơn thanh kế tiếp
+  - dải đều ở giữa
+- id: c10
+  chart: line
+  shape: trend
+  source: nso
+  question: Doanh thu hằng tháng của cửa hàng thời trang trong năm nay diễn biến thế nào?
+  tieu_de: Doanh thu cửa hàng thời trang đi lên từ {thang_dau} đến {thang_dinh}, đạt {gia_tri_dinh} ở đỉnh.
+  phan_tich:
+  - Đường doanh thu dốc lên đều từ {thang_dau}, và chạm điểm cao nhất ở {thang_dinh}.
+  - Sau đỉnh, đường đi xuống {ty_le_giam}% đến {thang_cuoi}.
+  y_nghia: Nhịp lên rồi xuống có thể mang tính mùa vụ; cần có dữ liệu của năm trước để phân biệt với biến động bất thường.
+  cum_tu_hinh:
+  - đường … dốc lên đều
+  - chạm điểm cao nhất
+  - sau đỉnh, đường đi xuống
+- id: c11
+  chart: line
+  shape: trend
+  source: ons
+  question: Số khách vào cửa hàng sách mỗi tuần thay đổi ra sao?
+  tieu_de: Lượng khách vào cửa hàng sách gần như đi ngang quanh {muc_tb} khách mỗi tuần.
+  phan_tich:
+  - Đường lượng khách đi ngang, dao động trong khoảng từ {thap_nhat} đến {cao_nhat}.
+  - Một điểm lõm ở {tuan_lom} kéo đường xuống {gia_tri_lom}, rồi đường trở về mức cũ.
+  y_nghia: Chuỗi đi ngang cho thấy chưa có xu hướng rõ; điểm lõm nên được kiểm tra xem do dữ liệu thiếu hay do tuần đó có điều bất thường.
+  cum_tu_hinh:
+  - đường … đi ngang
+  - dao động trong khoảng
+  - điểm lõm kéo đường xuống
+  - trở về mức cũ
+- id: c12
+  chart: line
+  shape: trend
+  source: owid
+  question: Tỷ lệ đơn giao thành công của dịch vụ giao bánh qua từng tháng?
+  tieu_de: Tỷ lệ giao thành công của dịch vụ giao bánh giảm dần từ {ty_le_dau}% xuống {ty_le_cuoi}%.
+  phan_tich:
+  - Đường tỷ lệ đi xuống liên tục qua {so_thang} tháng, không có tháng nào hồi lại rõ rệt.
+  - Độ dốc lớn nhất nằm ở đoạn từ {thang_a} sang {thang_b}.
+  y_nghia: Cần xem tỷ lệ giảm tập trung ở khu vực hay giờ giao nào, bằng cách tách theo cột khu vực nếu dữ liệu có.
+  cum_tu_hinh:
+  - đường … đi xuống liên tục
+  - độ dốc lớn nhất nằm ở đoạn
+  - không có tháng nào hồi lại
+- id: c13
+  chart: area
+  shape: trend
+  source: ons
+  question: Doanh thu cộng dồn theo ngày của quán trà sữa trong tháng này thế nào?
+  tieu_de: Doanh thu cộng dồn của quán trà sữa chạm {tong_cuoi_thang} vào cuối tháng.
+  phan_tich:
+  - Miền tô màu mở rộng đều theo ngày, và đường biên trên leo thẳng lên phía phải.
+  - Từ {ngay_a}, đường biên dốc hơn rõ rệt, cho thấy lượng bán mỗi ngày tăng.
+  y_nghia: Độ dốc của đường biên thể hiện nhịp bán hằng ngày; cần xem mức bán theo ngày trong tuần để biết nhịp này có lặp lại không.
+  cum_tu_hinh:
+  - miền tô màu mở rộng đều
+  - đường biên trên leo lên
+  - đường biên dốc hơn
+- id: c14
+  chart: area
+  shape: trend
+  source: nso
+  question: Lượng hàng nhập kho của cửa hàng nội thất qua các tháng ra sao?
+  tieu_de: Lượng hàng nhập kho của cửa hàng nội thất đạt đỉnh {gia_tri_dinh} ở {thang_dinh}.
+  phan_tich:
+  - Miền diện tích phình to dần tới {thang_dinh}, rồi thu hẹp ở các tháng cuối.
+  - Phần miền ở {thang_dau} mỏng nhất, chỉ {gia_tri_dau}.
+  y_nghia: Phần thu hẹp cuối kỳ có thể là dữ liệu chưa đủ ngày; nên kiểm tra tháng cuối trước khi kết luận nhập hàng đang giảm.
+  cum_tu_hinh:
+  - miền … phình to dần
+  - rồi thu hẹp
+  - phần miền … mỏng nhất
+- id: c15
+  chart: area
+  shape: trend
+  source: owid
+  question: Tổng số đơn tích lũy của cửa hàng đồ chơi theo tuần thế nào?
+  tieu_de: Số đơn tích lũy của cửa hàng đồ chơi tăng tới {tong_don} sau {so_tuan} tuần.
+  phan_tich:
+  - Miền tô màu luôn đi lên, không có đoạn nào phẳng, vì số tích lũy không thể giảm.
+  - Đoạn dốc nhất rơi vào {tuan_a} đến {tuan_b}, khi số đơn mỗi tuần cao nhất.
+  y_nghia: Đoạn dốc nhất gợi ý tuần bán mạnh; nên so với lịch bán hàng để xem có đợt giảm giá nào trùng không, vì dữ liệu chưa có cột đó.
+  cum_tu_hinh:
+  - miền tô màu luôn đi lên
+  - đoạn dốc nhất
+  - không có đoạn nào phẳng
+- id: c16
+  chart: pie
+  shape: other
+  source: owid
+  question: Cơ cấu doanh thu của tiệm bánh chia theo loại bánh như thế nào?
+  tieu_de: Bánh mì chiếm {ty_le_1}% doanh thu, lớn hơn mọi loại bánh khác của tiệm.
+  phan_tich:
+  - Lát {loai_1} chiếm hơn nửa vòng tròn, trong khi lát {loai_2} chỉ chiếm {ty_le_2}%.
+  - Các lát nhỏ còn lại gộp lại tạo thành {ty_le_con_lai}% phần còn lại.
+  y_nghia: Doanh thu dồn vào một loại bánh; cần xem biên lợi nhuận của loại này nếu có thêm cột chi phí.
+  cum_tu_hinh:
+  - lát … chiếm hơn nửa vòng tròn
+  - chỉ chiếm
+  - các lát nhỏ còn lại
+- id: c17
+  chart: pie
+  shape: comparison
+  source: ons
+  question: Tỷ trọng các hình thức thanh toán ở cửa hàng điện máy?
+  tieu_de: Thanh toán thẻ và chuyển khoản cộng lại chiếm {ty_le_tong}% đơn của cửa hàng điện máy.
+  phan_tich:
+  - Hai lát màu {mau_1} và {mau_2} chiếm phần lớn vòng tròn, lần lượt {ty_le_1}% và {ty_le_2}%.
+  - Lát tiền mặt nhỏ nhất, mỏng như một đường viền.
+  y_nghia: Cần xem tỷ trọng này đổi thế nào theo thời gian để biết khách có đang chuyển dần sang thanh toán không tiền mặt.
+  cum_tu_hinh:
+  - hai lát màu … chiếm phần lớn
+  - lát … nhỏ nhất
+  - mỏng như một đường viền
+- id: c18
+  chart: pie
+  shape: ranking
+  source: nso
+  question: Mỗi kênh bán hàng đóng góp bao nhiêu phần trăm doanh thu của shop quần áo?
+  tieu_de: Kênh {kenh_1} đóng góp lớn nhất với {ty_le_1}% doanh thu của shop quần áo.
+  phan_tich:
+  - Lát {kenh_1} lớn nhất vòng tròn, kế đến là lát {kenh_2} với {ty_le_2}%.
+  - Ba lát còn lại có độ rộng gần bằng nhau, mỗi lát khoảng {ty_le_nho}%.
+  y_nghia: Nên xem các kênh nhỏ có đang tăng không, vì tỷ trọng hiện tại chỉ là một lát cắt.
+  cum_tu_hinh:
+  - lát … lớn nhất
+  - kế đến là lát
+  - độ rộng gần bằng nhau
+- id: c19
+  chart: scatter
+  shape: other
+  source: ons
+  question: Giá bán và số lượng bán của các món ở quán ăn có quan hệ gì?
+  tieu_de: Món giá càng cao thì số lượng bán càng ít ở quán ăn, với hệ số tương quan {r}.
+  phan_tich:
+  - Các điểm trải từ góc trên bên trái xuống góc dưới bên phải, nghĩa là giá tăng thì lượng bán giảm.
+  - Một vài điểm nằm lệch xa đám còn lại ở phía trên, đó là món {mon_le} bán nhiều dù giá cao.
+  y_nghia: Tương quan (mức hai đại lượng đi cùng nhau) chưa chứng minh nguyên nhân; món lệch nên được xem riêng.
+  cum_tu_hinh:
+  - các điểm trải từ … xuống
+  - góc dưới bên phải
+  - nằm lệch xa đám còn lại
+- id: c20
+  chart: scatter
+  shape: comparison
+  source: owid
+  question: Diện tích cửa hàng và doanh thu của các chi nhánh có đi cùng nhau không?
+  tieu_de: Chi nhánh càng rộng thì doanh thu càng cao, nhưng chi nhánh {chi_nhanh_le} nằm ngoài quy luật.
+  phan_tich:
+  - Các điểm dồn về góc trên bên phải, tức diện tích lớn đi cùng doanh thu cao.
+  - Điểm {chi_nhanh_le} nằm thấp hơn các điểm khác có cùng diện tích {dien_tich}.
+  y_nghia: Chi nhánh lệch có thể do vị trí hoặc lượng khách; cần thêm một cột về lượng khách mới kiểm chứng được.
+  cum_tu_hinh:
+  - các điểm dồn về góc trên bên phải
+  - nằm thấp hơn các điểm khác
+  - điểm … nằm ngoài quy luật
+- id: c21
+  chart: scatter
+  shape: other
+  source: nso
+  question: Số cuộc gọi chào hàng và số đơn của các nhân viên bán hàng?
+  tieu_de: Nhân viên gọi nhiều cuộc hơn thì có nhiều đơn hơn, nhưng mối quan hệ này khá thưa.
+  phan_tich:
+  - Các điểm trải rộng, không tạo thành một đường rõ ràng, dù xu hướng chung đi lên.
+  - Có nhóm {so_diem_nhom} điểm ở giữa hình có số cuộc gọi tương tự nhưng số đơn khác nhau nhiều.
+  y_nghia: Số cuộc gọi chưa giải thích hết số đơn; cần có thêm yếu tố như nhóm khách hàng được gọi để làm rõ.
+  cum_tu_hinh:
+  - các điểm trải rộng
+  - không tạo thành một đường rõ ràng
+  - xu hướng chung đi lên
+- id: c22
+  chart: stackedBar
+  shape: comparison
+  source: ons
+  question: Doanh thu mỗi tháng của quán cà phê chia theo kênh mang đi và tại chỗ ra sao?
+  tieu_de: Phần tại chỗ chiếm đa số doanh thu của quán cà phê ở hầu hết các tháng.
+  phan_tich:
+  - Đoạn màu {mau_tai_cho} ở đáy mỗi cột dày hơn đoạn {mau_mang_di} ở trên.
+  - Tổng chiều cao cột cao nhất ở {thang_dinh}, đạt {tong_dinh}.
+  y_nghia: Cột chồng cho thấy cả tổng và cơ cấu; cần kiểm tra xem tỷ trọng mang đi có tăng dần không.
+  cum_tu_hinh:
+  - đoạn màu … dày hơn
+  - tổng chiều cao cột
+  - cột cao nhất ở
+- id: c23
+  chart: stackedBar
+  shape: trend
+  source: owid
+  question: Số đơn theo từng nhóm hàng của cửa hàng mẹ và bé qua các quý?
+  tieu_de: Tổng số đơn của cửa hàng mẹ và bé tăng qua các quý, chủ yếu nhờ nhóm {nhom_1}.
+  phan_tich:
+  - Đoạn {nhom_1} dày thêm sau mỗi cột, trong khi đoạn {nhom_2} gần như giữ nguyên bề dày.
+  - Cột quý {quy_cuoi} cao nhất, đạt {tong_cuoi}.
+  y_nghia: Nhóm kéo tăng trưởng nên được theo dõi riêng; cần xem nó có đang lấn sang nhóm còn lại không.
+  cum_tu_hinh:
+  - đoạn … dày thêm
+  - giữ nguyên bề dày
+  - cột … cao nhất
+- id: c24
+  chart: stackedBar
+  shape: other
+  source: nso
+  question: Cơ cấu đơn hàng theo kích cỡ của cửa hàng áo thun qua từng tháng?
+  tieu_de: Kích cỡ {co_1} chiếm phần lớn số đơn của cửa hàng áo thun ở mọi tháng.
+  phan_tich:
+  - Đoạn màu {co_1} luôn là đoạn dày nhất trong mỗi cột.
+  - Đoạn kích cỡ nhỏ nhất ở trên cùng mỏng và gần như không đổi qua các tháng.
+  y_nghia: Cơ cấu kích cỡ ổn định gợi ý có thể giữ tồn kho theo tỷ lệ; cần xem tồn thực tế để so.
+  cum_tu_hinh:
+  - đoạn màu … luôn là đoạn dày nhất
+  - mỏng và gần như không đổi
+  - trên cùng
+- id: c25
+  chart: groupedBar
+  shape: comparison
+  source: ons
+  question: Doanh thu hai quý của từng cửa hàng trong chuỗi mỹ phẩm khác nhau thế nào?
+  tieu_de: Hầu hết cửa hàng đều bán tốt hơn ở quý sau, trừ cửa hàng {cua_hang_le}.
+  phan_tich:
+  - Với mỗi cửa hàng, cột quý sau cao hơn cột quý trước, trừ {cua_hang_le} có cột quý sau thấp hơn {chenh}.
+  - Chênh lệch lớn nhất nằm ở {cua_hang_lon}, hai cột cách nhau {chenh_lon}.
+  y_nghia: Cửa hàng đi ngược xu hướng nên được xem riêng; có thể do thay đổi quy mô hay giờ mở cửa, cần cột tương ứng để kiểm chứng.
+  cum_tu_hinh:
+  - cột quý sau cao hơn cột quý trước
+  - hai cột cách nhau
+  - đi ngược xu hướng
+- id: c26
+  chart: groupedBar
+  shape: comparison
+  source: owid
+  question: Số khách nam và nữ của tiệm tóc theo từng ngày trong tuần?
+  tieu_de: Khách nữ nhiều hơn khách nam ở mọi ngày trong tuần của tiệm tóc.
+  phan_tich:
+  - Cột màu {mau_nu} cao hơn cột màu {mau_nam} trong cả bảy nhóm ngày.
+  - Hai cột gần nhau nhất vào {ngay_gan}, chênh chỉ {chenh_nho}.
+  y_nghia: Khoảng cách thay đổi theo ngày có thể liên quan đến lịch làm của nhân viên; nên kiểm bằng dữ liệu ca làm.
+  cum_tu_hinh:
+  - cột màu … cao hơn cột màu
+  - hai cột gần nhau nhất
+  - trong cả … nhóm
+- id: c27
+  chart: groupedBar
+  shape: trend
+  source: nso
+  question: Số đơn của hai dòng sản phẩm của cửa hàng giày qua các quý?
+  tieu_de: Dòng giày thể thao tăng đều qua các quý, còn giày da gần như đi ngang.
+  phan_tich:
+  - Cột giày thể thao cao dần từ quý đầu tới quý cuối, tăng {ty_le_tang}%.
+  - Cột giày da nhìn chung cùng độ cao qua cả {so_quy} quý.
+  y_nghia: Hai dòng sản phẩm đang đi theo hai hướng; cần xem tỷ trọng của từng dòng để đánh giá tác động lên tổng doanh thu.
+  cum_tu_hinh:
+  - cột … cao dần
+  - cùng độ cao
+  - gần như đi ngang
+- id: c28
+  chart: table
+  shape: list
+  source: owid
+  question: Liệt kê các khách hàng của cửa hàng thú cưng đã mua nhiều nhất.
+  tieu_de: Danh sách có {so_dong} khách, và {khach_1} đứng đầu với {so_tien_1}.
+  phan_tich:
+  - Dòng đầu bảng là {khach_1} với {so_tien_1}, cao hơn dòng thứ hai {chenh}.
+  - Cột số tiền giảm dần từ trên xuống dưới, và dòng cuối chỉ còn {so_tien_cuoi}.
+  y_nghia: Danh sách này đủ để chọn nhóm khách chăm sóc riêng; cần thêm cột tần suất mua để biết đó là khách đều đặn hay mua một lần lớn.
+  cum_tu_hinh:
+  - dòng đầu bảng
+  - cột … giảm dần từ trên xuống
+  - dòng cuối
+- id: c29
+  chart: table
+  shape: list
+  source: ons
+  question: Cho biết các đơn hàng đang chờ giao của cửa hàng nội thất.
+  tieu_de: Cửa hàng nội thất còn {so_don_cho} đơn chờ giao, trong đó {so_don_tre} đơn đã quá hạn.
+  phan_tich:
+  - Bảng có {so_dong} dòng, mỗi dòng là một đơn kèm ngày đặt và trạng thái.
+  - Các dòng quá hạn tập trung ở cột {cot_khu_vuc} thuộc khu vực {khu_vuc_1}.
+  y_nghia: Đơn quá hạn nên được xử lý trước; để biết nguyên nhân cần thêm cột kho xuất hàng.
+  cum_tu_hinh:
+  - mỗi dòng là một
+  - các dòng … tập trung ở cột
+  - bảng có … dòng
+- id: c30
+  chart: table
+  shape: list
+  source: nso
+  question: Thống kê doanh thu và số đơn của từng cửa hàng nhượng quyền.
+  tieu_de: Bảng thống kê {so_cua_hang} cửa hàng nhượng quyền, tổng doanh thu {tong_doanh_thu}.
+  phan_tich:
+  - Cột doanh thu của {cua_hang_1} ở dòng đầu bảng lớn nhất, đạt {doanh_thu_1}.
+  - Một số dòng cuối có số đơn rất ít, chỉ {so_don_it}.
+  y_nghia: Cửa hàng có số đơn thấp nên được xem lại; cần thêm cột ngày khai trương để biết có phải điểm bán mới mở không.
+  cum_tu_hinh:
+  - cột doanh thu … lớn nhất
+  - dòng đầu bảng
+  - các dòng cuối

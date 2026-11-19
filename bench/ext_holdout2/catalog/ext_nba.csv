@@ -1,0 +1,32 @@
+bang,truong,y_nghia
+t_2023_nba_player_stats,,"Thống kê của các cầu thủ NBA mùa giải 2022-2023, mỗi dòng là một cầu thủ với các số tổng cả mùa và các tỷ lệ ném."
+t_2023_nba_player_stats,player,Tên cầu thủ.
+t_2023_nba_player_stats,pos,"Vị trí thi đấu (PG, SG, SF, PF, C, G, F)."
+t_2023_nba_player_stats,team,Mã đội bóng.
+t_2023_nba_player_stats,age,Tuổi của cầu thủ.
+t_2023_nba_player_stats,gp,Số trận đã chơi.
+t_2023_nba_player_stats,w,Số trận thắng khi cầu thủ ra sân.
+t_2023_nba_player_stats,l,Số trận thua khi cầu thủ ra sân.
+t_2023_nba_player_stats,min,Tổng số phút thi đấu cả mùa.
+t_2023_nba_player_stats,pts,Tổng số điểm ghi được cả mùa.
+t_2023_nba_player_stats,fgm,Số cú ném trúng.
+t_2023_nba_player_stats,fga,Số cú ném.
+t_2023_nba_player_stats,fg,Tỷ lệ ném trúng (phần trăm).
+t_2023_nba_player_stats,c_3_pm,Số cú ném ba điểm trúng.
+t_2023_nba_player_stats,c_3_pa,Số cú ném ba điểm.
+t_2023_nba_player_stats,c_3_p,Tỷ lệ ném ba điểm trúng (phần trăm).
+t_2023_nba_player_stats,ftm,Số quả ném phạt trúng.
+t_2023_nba_player_stats,fta,Số quả ném phạt.
+t_2023_nba_player_stats,ft,Tỷ lệ ném phạt trúng (phần trăm).
+t_2023_nba_player_stats,oreb,Số rebound tấn công.
+t_2023_nba_player_stats,dreb,Số rebound phòng thủ.
+t_2023_nba_player_stats,reb,Tổng số rebound cả mùa.
+t_2023_nba_player_stats,ast,Tổng số đường kiến tạo cả mùa.
+t_2023_nba_player_stats,tov,Số lần mất bóng.
+t_2023_nba_player_stats,stl,Tổng số lần cướp bóng cả mùa.
+t_2023_nba_player_stats,blk,Tổng số lần chắn bóng cả mùa.
+t_2023_nba_player_stats,pf,Số lỗi cá nhân.
+t_2023_nba_player_stats,fp,Tổng điểm fantasy cả mùa.
+t_2023_nba_player_stats,dd2,Số trận đạt double-double.
+t_2023_nba_player_stats,td3,Số trận đạt triple-double.
+t_2023_nba_player_stats,cot_30,"Hiệu số điểm (+/-) của đội khi cầu thủ có mặt trên sân, cộng cả mùa."

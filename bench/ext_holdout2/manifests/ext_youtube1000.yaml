@@ -1,0 +1,21 @@
+dataset:
+  name: ext_youtube1000
+  source: Bộ dữ liệu ngoài (InsightBench hoặc DACO), tải từ nguồn công khai
+  license: Không rõ (dữ liệu của người dùng)
+  period_vi: Không rõ
+  description_vi: 'Không gian làm việc "ext_youtube1000" gồm 1 bảng: top_subscribed'
+conventions_vi: []
+tables:
+  top_subscribed:
+    description_vi: Danh sách 1.000 kênh YouTube có nhiều người đăng ký nhất, mỗi
+      dòng là một kênh.
+    primary_key: []
+    columns:
+      rank: Thứ hạng của kênh theo số người đăng ký trong tệp gốc.
+      youtube_channel: Tên kênh YouTube.
+      subscribers: Số người đăng ký kênh.
+      video_views: Tổng lượt xem video của kênh.
+      video_count: Số video đã đăng của kênh.
+      category: Danh mục (thể loại) của kênh.
+      started: Năm kênh được lập.
+foreign_keys: []
