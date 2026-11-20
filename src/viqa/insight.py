@@ -952,6 +952,7 @@ class Insight:
     notes: list[str] = field(default_factory=list)  # T56b: findings that name no visible element (V3 only)
     anchor: dict[str, int] = field(default_factory=dict)  # T56b: written / kept / anchored / wrong findings (V3 only)
     fallback_reason: str = ""  # T56h: why the facts-only text was used (a short code); empty otherwise
+    drops: list[dict[str, str]] = field(default_factory=list)  # T58c: {part, reason, text} per dropped sentence
 
 
 _REASONS = (  # (words of the retry message, code); the first that matches wins
@@ -1243,15 +1244,24 @@ def sentence_problem(text: str, facts: Facts, question: str, context: LeakContex
     return ""
 
 
-def _keep_supported(text: str, facts: Facts, question: str, context: LeakContext | None = None) -> tuple[str, int]:
+def record_drop(drops: list[dict[str, str]] | None, part: str, reason: str, text: str) -> None:
+    """T58c: note one dropped sentence (`part`: phat_hien, luu_y, gia_thuyet or ket_luan) when a list is kept."""
+    if drops is not None:
+        drops.append({"part": part, "reason": reason, "text": text})
+
+
+def _keep_supported(text: str, facts: Facts, question: str, context: LeakContext | None = None,
+                    drops: list[dict[str, str]] | None = None, part: str = "") -> tuple[str, int]:
     """`text` without the sentences that carry a number the facts do not have (or break an output rule), and how
-    many were removed."""
+    many were removed (each also noted in `drops` under `part`, with the reason, T58c)."""
     kept, dropped = [], 0
     for sentence in split_sentences(text):
-        if not sentence_problem(sentence, facts, question, context):
+        reason = sentence_problem(sentence, facts, question, context)
+        if not reason:
             kept.append(sentence)
         else:
             dropped += 1
+            record_drop(drops, part, reason, sentence)
     return " ".join(kept), dropped
 
 
@@ -1291,6 +1301,7 @@ def conclusion_problem(text: str, facts: Facts, question: str, context: LeakCont
     return ""
 
 
+REPEAT_REASON = "trùng kết luận"
 REPEAT_OVERLAP = 0.6  # T57c: Jaccard overlap from which a finding with the same numbers repeats the conclusion
 
 
@@ -1302,9 +1313,11 @@ def _within(numbers: list[float], others: list[float]) -> bool:
     return all(any(_close(number, other) for other in others) for number in numbers)
 
 
-def drop_repeated_findings(parts: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+def drop_repeated_findings(parts: dict[str, Any],
+                           drops: list[dict[str, str]] | None = None) -> tuple[dict[str, Any], list[str]]:
     """T57c: a finding sentence whose numbers all stand in the conclusion (or an earlier finding) and whose words
-    overlap it (Jaccard >= REPEAT_OVERLAP) says the same thing again: it goes, with a note. Not a fallback cause."""
+    overlap it (Jaccard >= REPEAT_OVERLAP) says the same thing again: it goes, with a note (and an entry in `drops`,
+    T58c; the dropped count does not include these). Not a fallback cause."""
     seen = [parts["ket_luan"]] if parts.get("ket_luan") else []
     notes: list[str] = []
     findings = []
@@ -1317,6 +1330,7 @@ def drop_repeated_findings(parts: dict[str, Any]) -> tuple[dict[str, Any], list[
                 for earlier in seen)
             if repeat:
                 notes.append(f"trùng kết luận: {sentence}")
+                record_drop(drops, "phat_hien", REPEAT_REASON, sentence)
             else:
                 kept.append(sentence)
                 seen.append(sentence)
@@ -1325,22 +1339,26 @@ def drop_repeated_findings(parts: dict[str, Any]) -> tuple[dict[str, Any], list[
     return {**parts, "phat_hien": findings}, notes
 
 
-def _check_parts(output: InsightOutputV2, facts: Facts, question: str,
-                 context: LeakContext | None = None) -> tuple[dict[str, Any], int]:
+def _check_parts(output: InsightOutputV2, facts: Facts, question: str, context: LeakContext | None = None,
+                 drops: list[dict[str, str]] | None = None) -> tuple[dict[str, Any], int]:
     """Filter each part: unsupported sentences of findings and caveat go, a hypothesis with any digit (or a blank,
     raw SQL, raw column name: T55b) goes. The conclusion is returned as written; the caller decides whether it
     needs a second try."""
     dropped = 0
     findings = []
     for item in output.phat_hien:
-        text, count = _keep_supported(item, facts, question, context)
+        text, count = _keep_supported(item, facts, question, context, drops, "phat_hien")
         dropped += count
         if text:
             findings.append(text)
-    caveat, count = _keep_supported(output.luu_y, facts, question, context)
+    caveat, count = _keep_supported(output.luu_y, facts, question, context, drops, "luu_y")
     dropped += count
     hypothesis = output.gia_thuyet.strip()
-    if _DIGIT.search(hypothesis) or (context is not None and leak_reason(hypothesis, context)):
+    if _DIGIT.search(hypothesis):
+        record_drop(drops, "gia_thuyet", "giả thuyết có chữ số", hypothesis)
+        hypothesis, dropped = "", dropped + 1
+    elif context is not None and (reason := leak_reason(hypothesis, context)):
+        record_drop(drops, "gia_thuyet", reason, hypothesis)
         hypothesis, dropped = "", dropped + 1
     return {"ket_luan": output.ket_luan.strip(), "phat_hien": findings, "luu_y": caveat,
             "gia_thuyet": hypothesis}, dropped
@@ -1411,13 +1429,15 @@ def is_yes_no(question: str) -> bool:
 
 
 def _settle(parts: dict[str, Any], written: str, questions: list[str], vocabulary: str, cards: list[StyleCard],
-            dropped: int) -> tuple[dict[str, Any], list[str], int]:
+            dropped: int, drops: list[dict[str, str]] | None = None) -> tuple[dict[str, Any], list[str], int]:
     """Drops a hypothesis that names a factor outside the data or copies a sample card (the questions stay);
     when the model's hypothesis (`written`) is gone for any reason, a yes/no first question moves to the end."""
     hypothesis = parts["gia_thuyet"]
     if hypothesis:
         outside = external_factors(" ".join([hypothesis, *questions[:1]]), vocabulary)
         if outside or copies_a_card(hypothesis, cards):
+            record_drop(drops, "gia_thuyet", "giả thuyết nêu yếu tố ngoài dữ liệu" if outside
+                        else "giả thuyết chép thẻ mẫu", hypothesis)
             parts, dropped = {**parts, "gia_thuyet": ""}, dropped + 1
     if written.strip() and not parts["gia_thuyet"] and questions and is_yes_no(questions[0]):
         questions = [*questions[1:], questions[0]]
@@ -1475,8 +1495,9 @@ def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: Schema
                        fallback_reason="llm_error")
     questions = _clean_questions(
         [item.strip() for item in output.next_questions if item.strip()][:MAX_NEXT_QUESTIONS], context)
-    parts, dropped = _check_parts(output, facts, question, context)
-    parts, questions, dropped = _settle(parts, output.gia_thuyet, questions, vocabulary, cards or [], dropped)
+    drops: list[dict[str, str]] = []
+    parts, dropped = _check_parts(output, facts, question, context, drops)
+    parts, questions, dropped = _settle(parts, output.gia_thuyet, questions, vocabulary, cards or [], dropped, drops)
     source = "llm"
     problem = conclusion_problem(parts["ket_luan"], facts, question, context)
     if problem:
@@ -1491,11 +1512,15 @@ def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: Schema
         usage.add(extra)
         questions = _clean_questions(
             [item.strip() for item in second.next_questions if item.strip()][:MAX_NEXT_QUESTIONS], context) or questions
-        parts, dropped = _check_parts(second, facts, question, context)
-        parts, questions, dropped = _settle(parts, second.gia_thuyet, questions, vocabulary, cards or [], dropped)
+        drops = []
+        parts, dropped = _check_parts(second, facts, question, context, drops)
+        parts, questions, dropped = _settle(parts, second.gia_thuyet, questions, vocabulary, cards or [], dropped,
+                                            drops)
         source = "llm_retry"
         if last := conclusion_problem(parts["ket_luan"], facts, question, context):
+            drops = []
+            record_drop(drops, "ket_luan", last, parts["ket_luan"])
             return Insight(fallback, "facts", questions, usage, None, fallback_parts,
-                           fallback_reason=fallback_reason(last))
-    parts, notes = drop_repeated_findings(parts)
-    return Insight(compose_text(parts), source, questions, usage, None, parts, dropped, notes=notes)
+                           fallback_reason=fallback_reason(last), drops=drops)
+    parts, notes = drop_repeated_findings(parts, drops)
+    return Insight(compose_text(parts), source, questions, usage, None, parts, dropped, notes=notes, drops=drops)

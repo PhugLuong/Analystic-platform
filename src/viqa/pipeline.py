@@ -33,6 +33,7 @@ from viqa.resultshape import (
     weekday_number_group,
 )
 from viqa.safety import check_read_only
+from viqa.sqlfix import parenthesize_union_branches
 from viqa.sqlgen import generate_sql
 from viqa.sqllint import LintFinding, lint
 from viqa.valuecheck import check_values
@@ -134,6 +135,7 @@ class Pipeline:
         previous_error: str | None = None
         lint_used = False  # T29b: at most one repair per question is caused by the lint
         for attempt_no in range(self.settings.max_repairs + 1):
+            sql = parenthesize_union_branches(sql) or sql  # T58b: deterministic, not a repair
             payload: dict[str, object] = {"sql": sql, "attempt": attempt_no}
             if stage == "repair":
                 payload["error"] = previous_error or ""
@@ -255,6 +257,7 @@ class Pipeline:
         answer.usage.add(insight.usage)
         answer.insight, answer.insight_source = insight.text, insight.source
         answer.insight_parts, answer.insight_dropped = insight.parts, insight.dropped
+        answer.insight_drops = insight.drops
         answer.next_questions = insight.next_questions
         answer.insight_fallback_reason = insight.fallback_reason
         if insight.warning:

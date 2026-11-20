@@ -32,6 +32,7 @@ from viqa.insight import (
     hypothesis_overlap,
     keyed_facts,
     leak_context,
+    record_drop,
     resolve_names,
     schema_vocabulary,
     sentence_problem,
@@ -49,38 +50,48 @@ LAYOUT = re.compile(  # T56i: a sentence about where things sit on a figure, whi
 CARD_COPY = 0.6  # Jaccard overlap with any text of a chart card from which a sentence counts as a copy
 
 
+LAYOUT_REASON = "câu tả bố cục"
+WRONG_ANCHOR_REASON = "tả sai biểu đồ"
+CARD_COPY_REASON = "chép thẻ mẫu"
+
+
 def copies_chart_card(text: str, cards: list[ChartCard]) -> bool:
     """The text overlaps (Jaccard >= CARD_COPY on content words) with the title, an analysis sentence or the
     "so what" line of a chart card."""
     return any(hypothesis_overlap(text, line) >= CARD_COPY for card in cards for line in card.texts())
 
 
-def _without_layout(text: str, dropped: int, notes: list[str]) -> tuple[str, int]:
+def _without_layout(text: str, dropped: int, notes: list[str], drops: list[dict[str, str]] | None = None,
+                    part: str = "") -> tuple[str, int]:
     """`text` without the sentences about layout, the dropped count raised and a note for each (T56i)."""
     kept = []
     for sentence in split_sentences(text):
         if LAYOUT.search(sentence):
             dropped += 1
             notes.append(f"Bỏ câu tả bố cục: {sentence}")
+            record_drop(drops, part, LAYOUT_REASON, sentence)
         else:
             kept.append(sentence)
     return " ".join(kept), dropped
 
 
 def _check_parts_v3(output: InsightOutputV2, facts: Facts, question: str, context: LeakContext | None,
-                    vocab: ChartVocab, cards: list[ChartCard]) -> tuple[dict[str, Any], int, dict[str, int], list[str]]:
+                    vocab: ChartVocab, cards: list[ChartCard],
+                    drops: list[dict[str, str]] | None = None) -> tuple[dict[str, Any], int, dict[str, int], list[str]]:
     """V2's filter plus the V3 rules on the findings: wrong-way chart description and copies are dropped.
     Returns parts, dropped, anchor counts (written, kept, anchored, wrong) and the notes."""
     # V2 filter for the caveat and the hypothesis; the findings are redone below sentence by sentence.
-    base, dropped = _check_parts(output.model_copy(update={"phat_hien": []}), facts, question, context)
+    base, dropped = _check_parts(output.model_copy(update={"phat_hien": []}), facts, question, context,
+                              drops)
     stats = {"written": 0, "kept": 0, "eligible": 0, "anchored": 0, "wrong": 0}
     eligible = vocab.kind not in ANCHORLESS
     notes: list[str] = []
     if not eligible:
-        base["ket_luan"], dropped = _without_layout(base["ket_luan"], dropped, notes)
-        base["luu_y"], dropped = _without_layout(base["luu_y"], dropped, notes)
+        base["ket_luan"], dropped = _without_layout(base["ket_luan"], dropped, notes, drops, "ket_luan")
+        base["luu_y"], dropped = _without_layout(base["luu_y"], dropped, notes, drops, "luu_y")
         if LAYOUT.search(base["gia_thuyet"]):
             notes.append(f"Bỏ câu tả bố cục: {base['gia_thuyet']}")
+            record_drop(drops, "gia_thuyet", LAYOUT_REASON, base["gia_thuyet"])
             base["gia_thuyet"], dropped = "", dropped + 1
     findings = []
     for item in output.phat_hien:
@@ -90,11 +101,17 @@ def _check_parts_v3(output: InsightOutputV2, facts: Facts, question: str, contex
             if not eligible and LAYOUT.search(sentence):
                 dropped += 1
                 notes.append(f"Bỏ câu tả bố cục: {sentence}")
+                record_drop(drops, "phat_hien", LAYOUT_REASON, sentence)
             elif wrong_anchor(sentence, facts):
                 stats["wrong"] += 1
                 dropped += 1
-            elif sentence_problem(sentence, facts, question, context) or copies_chart_card(sentence, cards):
+                record_drop(drops, "phat_hien", WRONG_ANCHOR_REASON, sentence)
+            elif problem := sentence_problem(sentence, facts, question, context):
                 dropped += 1
+                record_drop(drops, "phat_hien", problem, sentence)
+            elif copies_chart_card(sentence, cards):
+                dropped += 1
+                record_drop(drops, "phat_hien", CARD_COPY_REASON, sentence)
             else:
                 kept.append(sentence)
                 stats["kept"] += 1
@@ -108,6 +125,7 @@ def _check_parts_v3(output: InsightOutputV2, facts: Facts, question: str, contex
         if kept:
             findings.append(" ".join(kept))
     if base["gia_thuyet"] and copies_chart_card(base["gia_thuyet"], cards):
+        record_drop(drops, "gia_thuyet", CARD_COPY_REASON, base["gia_thuyet"])
         base["gia_thuyet"], dropped = "", dropped + 1
     base["phat_hien"] = findings
     return base, dropped, stats, notes
@@ -148,9 +166,10 @@ def write_insight_v3(llm: LLMClient, question: str, facts: Facts, schema: Schema
     messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
 
     def made(text: str, source: str, questions: list[str], usage: Any, parts: dict[str, Any], dropped: int = 0,
-             stats: dict[str, int] | None = None, notes: list[str] | None = None, reason: str = "") -> Insight:
+             stats: dict[str, int] | None = None, notes: list[str] | None = None, reason: str = "",
+             lost: list[dict[str, str]] | None = None) -> Insight:
         return Insight(text, source, questions, usage, None, parts, dropped, vocab.kind, notes or [], stats or {},
-                       reason)
+                       reason, lost or [])
 
     try:
         output, usage = llm.complete(messages, InsightOutputV2)
@@ -160,8 +179,9 @@ def write_insight_v3(llm: LLMClient, question: str, facts: Facts, schema: Schema
         return result
     questions = _clean_questions(
         [item.strip() for item in output.next_questions if item.strip()][:MAX_NEXT_QUESTIONS], context)
-    parts, dropped, stats, notes = _check_parts_v3(output, facts, question, context, vocab, cards)
-    parts, questions, dropped = _settle(parts, output.gia_thuyet, questions, vocabulary, cards, dropped)
+    drops: list[dict[str, str]] = []
+    parts, dropped, stats, notes = _check_parts_v3(output, facts, question, context, vocab, cards, drops)
+    parts, questions, dropped = _settle(parts, output.gia_thuyet, questions, vocabulary, cards, dropped, drops)
     source = "llm"
     problem = _conclusion_problem_v3(parts["ket_luan"], facts, question, context, cards)
     if problem:
@@ -177,16 +197,21 @@ def write_insight_v3(llm: LLMClient, question: str, facts: Facts, schema: Schema
         usage.add(extra)
         questions = _clean_questions(
             [item.strip() for item in second.next_questions if item.strip()][:MAX_NEXT_QUESTIONS], context) or questions
-        parts, dropped, stats, notes = _check_parts_v3(second, facts, question, context, vocab, cards)
-        parts, questions, dropped = _settle(parts, second.gia_thuyet, questions, vocabulary, cards, dropped)
+        drops = []
+        parts, dropped, stats, notes = _check_parts_v3(second, facts, question, context, vocab, cards, drops)
+        parts, questions, dropped = _settle(parts, second.gia_thuyet, questions, vocabulary, cards, dropped, drops)
         source = "llm_retry"
         last = _conclusion_problem_v3(parts["ket_luan"], facts, question, context, cards)
         if last and fallback_reason(last) == "list_incomplete" and (listing := _listing(facts)):
             # T56h: only the list is short: keep what the model wrote and put the full list in front of it
             parts = {**parts, "ket_luan": f"{listing} {parts['ket_luan']}".strip()}
-            parts, repeats = drop_repeated_findings(parts)
-            return made(compose_text(parts), "llm_list", questions, usage, parts, dropped, stats, [*notes, *repeats])
+            parts, repeats = drop_repeated_findings(parts, drops)
+            return made(compose_text(parts), "llm_list", questions, usage, parts, dropped, stats, [*notes, *repeats],
+                        lost=drops)
         if last:
-            return made(fallback, "facts", questions, usage, fallback_parts, 0, stats, reason=fallback_reason(last))
-    parts, repeats = drop_repeated_findings(parts)
-    return made(compose_text(parts), source, questions, usage, parts, dropped, stats, [*notes, *repeats])
+            drops = []
+            record_drop(drops, "ket_luan", last, parts["ket_luan"])
+            return made(fallback, "facts", questions, usage, fallback_parts, 0, stats, reason=fallback_reason(last),
+                        lost=drops)
+    parts, repeats = drop_repeated_findings(parts, drops)
+    return made(compose_text(parts), source, questions, usage, parts, dropped, stats, [*notes, *repeats], lost=drops)
