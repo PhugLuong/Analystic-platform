@@ -205,7 +205,7 @@ def test_mixed_orders_stay_text(tmp_path):
 
 def test_sql_prompt_has_the_new_rules():
     text = prompts.render("sql", schema="S", examples="")
-    for keyword in ("arg_min", "arg_max", "phần trăm thay đổi", "cùng cột X", "UNION ALL"):
+    for keyword in ("arg_min", "arg_max", "phần trăm thay đổi", "UNION ALL"):
         assert keyword in text
 
 

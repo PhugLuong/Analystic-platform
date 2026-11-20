@@ -532,6 +532,7 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
         "insight_source": answer.insight_source,
         "insight_parts": answer.insight_parts,
         "insight_dropped": answer.insight_dropped,
+        "insight_drops": list(answer.insight_drops),
         "next_questions": list(answer.next_questions),
         "facts": list(answer.facts),
         "encoding": None,

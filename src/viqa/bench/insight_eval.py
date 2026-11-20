@@ -171,7 +171,8 @@ def _run_case(pipeline: Any, catalog: Catalog, case: InsightCase, variant: str, 
         record["error"] = f"{type(err).__name__}: {err}"
     record.update(
         insight=answer.insight, insight_parts=answer.insight_parts, insight_source=answer.insight_source,
-        insight_dropped=answer.insight_dropped, insight_chart_kind=answer.insight_chart_kind,
+        insight_dropped=answer.insight_dropped, insight_drops=answer.insight_drops,
+        insight_chart_kind=answer.insight_chart_kind,
         insight_warnings=answer.insight_warnings, insight_anchor=answer.insight_anchor,
         insight_fallback_reason=answer.insight_fallback_reason,
         next_questions=answer.next_questions, facts=answer.facts,

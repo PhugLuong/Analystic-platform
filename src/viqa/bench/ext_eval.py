@@ -307,7 +307,7 @@ def _insight_for(variant: str, base: Answer, catalog: Catalog, llm: LLMClient, s
     answer = base.model_copy(deep=True)
     answer.usage = Usage()
     answer.insight, answer.insight_source, answer.insight_parts = "", "", None
-    answer.insight_dropped, answer.next_questions, answer.facts = 0, [], []
+    answer.insight_dropped, answer.next_questions, answer.facts, answer.insight_drops = 0, [], [], []
     answer.insight_chart_kind, answer.insight_warnings, answer.insight_anchor = "", [], {}
     answer.insight_fallback_reason = ""
     for _ in pipelines[variant]._insight(answer, catalog.schema_context()):
@@ -333,7 +333,10 @@ def run_case(case: ExtCase, catalog: Catalog, llm: LLMClient, settings: Settings
             result_columns=answer.result.columns if answer.result is not None else [],
             result_head=answer.result.rows[:MAX_HEAD] if answer.result is not None else [],
             plan=answer.plan.model_dump(mode="json") if answer.plan is not None else None,
-            sql_usage=answer.usage.model_dump())
+            sql_usage=answer.usage.model_dump(),
+            attempts=[{"sql": attempt.sql, "stage": attempt.stage, "error": attempt.error,
+                       "shape_rejected": attempt.shape_rejected, "lint_rejected": attempt.lint_rejected}
+                      for attempt in answer.attempts])
         comparison = compare_results(gold, answer.result, False)
         record.update(sql_match=comparison.match, sql_strict=comparison.strict_match, sql_equiv=comparison.equiv_match,
                       sql_reason=comparison.reason)
@@ -348,6 +351,7 @@ def run_case(case: ExtCase, catalog: Catalog, llm: LLMClient, settings: Settings
                     record["variants"][variant] = {
                         "insight": written.insight, "insight_parts": written.insight_parts,
                         "insight_source": written.insight_source, "insight_dropped": written.insight_dropped,
+                        "insight_drops": written.insight_drops,
                         "insight_chart_kind": written.insight_chart_kind,
                         "insight_warnings": written.insight_warnings, "insight_anchor": written.insight_anchor,
                         "insight_fallback_reason": written.insight_fallback_reason,
@@ -417,6 +421,24 @@ def _mean(values: list[float]) -> float | None:
     return round(sum(values) / len(values), 1) if values else None
 
 
+def reason_group(reason: str) -> str:
+    """T58c: the fixed beginning of a drop reason ("tên mục không có trong kết quả X" -> without the name X)."""
+    for prefix in ("tên mục không có trong kết quả", "tên cột thô", "nhãn tiếng Anh"):
+        if reason.startswith(prefix):
+            return prefix
+    return reason.split(":")[0].strip()
+
+
+def drop_reasons(scored: list[dict[str, Any]]) -> dict[str, int]:
+    """T58c: how many sentences were dropped, by group of reason, over the scored variant records."""
+    counts: dict[str, int] = {}
+    for item in scored:
+        for drop in item.get("insight_drops") or []:
+            group = reason_group(drop.get("reason", ""))
+            counts[group] = counts.get(group, 0) + 1
+    return dict(sorted(counts.items(), key=lambda pair: (-pair[1], pair[0])))
+
+
 def compute_e2e_metrics(records: list[dict[str, Any]], variants: list[str], model: str) -> dict[str, Any]:
     """`sql_match_rate` and `exec_error_rate` over all cases; per variant `fallback_rate`, `numbers_vs_gold_rate`
     (matching numbers over measured numbers, all cases together) and mean tokens."""
@@ -441,6 +463,7 @@ def compute_e2e_metrics(records: list[dict[str, Any]], variants: list[str], mode
             "numbers_vs_gold_rate": _rate(hits, total), "numbers_hits": hits, "numbers_total": total,
             "mean_tokens": _mean([_tokens(item["usage"]) for item in scored]),
             "mean_calls": _mean([item["usage"].get("calls", 0) for item in scored]),
+            "drop_reasons": drop_reasons(scored),
             **ext_quality(records, variant), **(anchor_metrics(scored) if variant == "V3" else {})}
     return metrics
 
