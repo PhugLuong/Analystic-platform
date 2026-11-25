@@ -124,8 +124,11 @@ def test_label_check_skips_one_row_comparison_and_empty_result(catalog):
     answer, llm = _run(catalog, "So sánh doanh thu 2017 và 2018", one, plan)
     assert not answer.attempts[0].shape_rejected and len(llm.calls) == 2
     empty = "SELECT COUNT(*) AS n FROM products WHERE FALSE GROUP BY product_id"
-    answer, llm = _run(catalog, "So sánh theo năm", empty, plan)
-    assert not answer.attempts[0].shape_rejected and len(llm.calls) == 2
+    # T59a: an empty result now gets one repair of its own (no label message); the same SQL again is kept
+    answer, llm = _run(catalog, "So sánh theo năm", empty, plan, SQLCandidate(sql=empty))
+    assert answer.attempts[0].shape_rejected and "0 dòng" in answer.attempts[0].error
+    assert "không có cột tên mục" not in answer.attempts[0].error
+    assert not answer.attempts[1].shape_rejected and answer.result.row_count == 0 and len(llm.calls) == 3
 
 
 def test_label_check_still_fires_for_three_row_numeric_ranking(catalog):

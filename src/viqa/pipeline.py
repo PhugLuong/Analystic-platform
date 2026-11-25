@@ -11,6 +11,7 @@ from viqa.config import Settings
 from viqa.contracts import Answer, Attempt, Event, ExecutionResult, FollowUp, SchemaContext
 from viqa.describe import describe_data, document_result
 from viqa.executor import execute
+from viqa.fanout import check_fanout
 from viqa.followup import FollowUpCompositionError, compose_followup
 from viqa.insight import column_meanings, compute_facts, display_names, write_insight, write_insight_v2
 from viqa.insight_v3 import write_insight_v3
@@ -27,6 +28,7 @@ from viqa.resultshape import (
     limit_value,
     missing_label_column,
     month_number_dates,
+    quarter_number_dates,
     ranking_metric_missing,
     requested_count,
     spans_over_a_year,
@@ -37,6 +39,12 @@ from viqa.sqlfix import parenthesize_union_branches
 from viqa.sqlgen import generate_sql
 from viqa.sqllint import LintFinding, lint
 from viqa.valuecheck import check_values
+
+_EMPTY_RESULT_MESSAGE = (
+    "Truy vấn chạy được nhưng trả về 0 dòng. Kiểm tra lại: định dạng ngày (strftime cần mã %Y, %m), "
+    "giá trị so sánh có đúng như trong dữ liệu (chữ hoa/thường, dấu), và điều kiện JOIN, WHERE có loại hết "
+    "các dòng không. Nếu câu hỏi thật sự có đáp án rỗng thì giữ nguyên truy vấn."
+)
 
 
 class Pipeline:
@@ -134,6 +142,7 @@ class Pipeline:
         sql, stage = candidate.sql, "initial"
         previous_error: str | None = None
         lint_used = False  # T29b: at most one repair per question is caused by the lint
+        empty_used = False  # T59a: at most one repair per question is caused by an empty result
         for attempt_no in range(self.settings.max_repairs + 1):
             sql = parenthesize_union_branches(sql) or sql  # T58b: deterministic, not a repair
             payload: dict[str, object] = {"sql": sql, "attempt": attempt_no}
@@ -183,6 +192,8 @@ class Pipeline:
                 lint_warning = lint(sql, schema, question)
                 if lint_warning is None and self.settings.sql_value_check:
                     lint_warning = check_values(sql, schema, self.catalog.cursor())  # T38b
+                if lint_warning is None and self.settings.sql_fanout_check:
+                    lint_warning = check_fanout(sql, schema, self.catalog.cursor())  # T59b
                 if lint_warning is not None and not lint_used and attempt_no < self.settings.max_repairs:
                     lint_used = True
                     lint_error = lint_warning.message
@@ -195,6 +206,11 @@ class Pipeline:
             result = execute(self.catalog, composed_sql, self.settings.row_limit, self.settings.query_timeout_s)
             if result.error is None:
                 shape_error = self._shape_error(answer, result.row_count, result, composed_sql)
+                if shape_error == _EMPTY_RESULT_MESSAGE:
+                    if empty_used or attempt_no >= self.settings.max_repairs:
+                        shape_error = None  # keep the empty result; no further repair, no warning
+                    else:
+                        empty_used = True
                 answer.attempts.append(Attempt(
                     sql=sql, stage=stage, error=shape_error, shape_rejected=shape_error is not None,
                 ))
@@ -272,13 +288,15 @@ class Pipeline:
         if not (self.settings.planner and self.settings.shape_check and answer.plan):
             return None
         shape = answer.plan.answer_shape
+        if row_count == 0:  # T59a: a query that runs but returns nothing is usually a wrong filter
+            return _EMPTY_RESULT_MESSAGE
         if shape == "single_value":
             if row_count == 1:
                 cue = grouping_cue(answer.question, strong=True)  # T57b: "theo từng X" answered by one row of numbers
                 if (cue and result is not None and result.column_types
                         and all(is_numeric_type(dtype) for dtype in result.column_types)):
                     return self._grouping_message(cue)
-                return None
+                return self._time_label_error(answer.question, sql)  # T59a
             return (
                 f"Câu hỏi cần đúng một dòng kết quả nhưng truy vấn trả về {row_count} dòng. "
                 "Gộp thành một dòng (ví dụ bọc truy vấn con rồi COUNT/SUM ở ngoài, hoặc bỏ GROUP BY thừa)."
@@ -345,20 +363,27 @@ class Pipeline:
                 "`SELECT dayname(cột_ngày) AS thu, … GROUP BY dayname(cột_ngày), isodow(cột_ngày) "
                 "ORDER BY isodow(cột_ngày)`. Mọi biểu thức dùng trong ORDER BY phải có trong GROUP BY."
             )
-        pairs = month_number_dates(sql, question)
-        if not pairs:
-            return None
-        try:
-            cursor = self.catalog.cursor()
-            known = self.catalog.schema_context()
-        except Exception:  # noqa: BLE001 - the date-range probe is best effort
-            return None
-        for alias, column in pairs:
-            tables = [t.name for t in known.tables if any(c.name.lower() == column.lower() for c in t.columns)
-                      and (not alias or alias == t.name.lower() or alias not in {x.name.lower() for x in known.tables})]
-            if spans_over_a_year(cursor, tables, column):
-                return (
-                    "Dữ liệu trải trên nhiều năm nhưng truy vấn nhóm theo số tháng nên gộp tháng của các năm. "
-                    "Dùng date_trunc('month', cột_ngày) để nhóm và làm nhãn."
-                )
+        for finder, message in (
+            (month_number_dates,
+             "Dữ liệu trải trên nhiều năm nhưng truy vấn nhóm theo số tháng nên gộp tháng của các năm. "
+             "Dùng date_trunc('month', cột_ngày) để nhóm và làm nhãn."),
+            (quarter_number_dates,
+             "Dữ liệu trải trên nhiều năm nhưng truy vấn nhóm theo số quý nên gộp quý của các năm. "
+             "Dùng date_trunc('quarter', cột_ngày) để nhóm và làm nhãn, "
+             "hoặc nhóm theo cả year(cột_ngày) và quarter(cột_ngày)."),
+        ):
+            pairs = finder(sql, question)
+            if not pairs:
+                continue
+            try:
+                cursor = self.catalog.cursor()
+                known = self.catalog.schema_context()
+            except Exception:  # noqa: BLE001 - the date-range probe is best effort
+                return None
+            names = {x.name.lower() for x in known.tables}
+            for alias, column in pairs:
+                tables = [t.name for t in known.tables if any(c.name.lower() == column.lower() for c in t.columns)
+                          and (not alias or alias == t.name.lower() or alias not in names)]
+                if spans_over_a_year(cursor, tables, column):
+                    return message
         return None

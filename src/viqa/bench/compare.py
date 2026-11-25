@@ -53,6 +53,7 @@ def _projection(rows: list[tuple[Any, ...]], indices: tuple[int, ...], ordered: 
 _MONTH_START = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])-01(?: 00:00:00)?$")
 _YEAR_MONTH = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 _YEAR_START = re.compile(r"^(\d{4})-01-01(?: 00:00:00)?$")
+_PLAIN_NUMBER = re.compile(r"^-?\d+(\.\d+)?$")
 
 
 def _alternatives(values: list[Any]) -> list[list[Any]]:
@@ -71,6 +72,8 @@ def _alternatives(values: list[Any]) -> list[list[Any]]:
         alternatives.append([None if value is None else value[:7] for value in values])
         if len({year for year, _ in month_parts}) == 1:
             alternatives.append([None if value is None else float(int(value[5:7])) for value in values])
+    if all(_PLAIN_NUMBER.match(value) for value in present):
+        alternatives.append([None if value is None else float(value) for value in values])
     if all(_YEAR_START.match(value) for value in present):
         alternatives.append([None if value is None else float(int(value[:4])) for value in values])
     return alternatives

@@ -25,6 +25,7 @@ _USER_JOIN = "Truy vấn nối hai bảng bằng cột không phải khóa nối
 _USER_COMPOSITE = "Truy vấn nối hai bảng chưa đủ các cột khóa; số liệu có thể bị nhân đôi."
 _USER_STATUS = "Truy vấn có lọc theo trạng thái mà câu hỏi không nêu; hãy kiểm lại phạm vi số liệu."
 _USER_PARTITION = "Truy vấn nối các bảng cùng cấu trúc với nhau thay vì gộp; kết quả có thể sai."
+_USER_DATE_FORMAT = "Truy vấn dùng định dạng ngày không có mã %, nên phép lọc hay nhóm theo ngày có thể sai."
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,14 @@ def lint(sql: str, schema: SchemaContext, question: str) -> LintFinding | None:
     if tree is None:
         return None
     try:
+        bad_format = _bare_date_format(tree)  # T59a: first, before every other rule
+        if bad_format:
+            return LintFinding(
+                f"Định dạng ngày '{bad_format}' không có mã %, nên strftime trả nguyên chuỗi đó và mọi phép so sánh "
+                "hay nhóm theo nó đều sai. DuckDB viết `strftime(cột_ngày, '%Y-%m')`; "
+                "lọc theo năm dùng `year(cột_ngày) = 2018`.",
+                _USER_DATE_FORMAT,
+            )
         message = _partition_message(tree, schema)
         if message:
             return LintFinding(message, _USER_PARTITION)
@@ -51,6 +60,19 @@ def lint(sql: str, schema: SchemaContext, question: str) -> LintFinding | None:
         return LintFinding(message, _USER_STATUS) if message else None
     except Exception:  # noqa: BLE001 - a lint bug must never block an answer
         return None
+
+
+def _bare_date_format(tree: exp.Expression) -> str | None:
+    """T59a: first non-empty string literal argument of strftime/strptime that holds no % code, else None."""
+    for call in tree.find_all(exp.Func):
+        name = str(call.name).lower() if isinstance(call, exp.Anonymous) else call.key.lower()
+        if name not in ("strftime", "strptime", "timetostr", "strtotime", "strtodate"):
+            continue
+        args = [value for item in call.args.values() for value in (item if isinstance(item, list) else [item])]
+        for literal in args:  # direct arguments only: a literal nested in another call is not the format
+            if isinstance(literal, exp.Literal) and literal.is_string and literal.this and "%" not in literal.this:
+                return literal.this
+    return None
 
 
 def _normalize(text: str) -> str:

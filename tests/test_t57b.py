@@ -275,7 +275,7 @@ def test_single_value_with_strong_cue_and_one_numeric_row_is_rejected(catalog):
 
 
 def test_weekday_number_through_a_subquery_alias(dated):
-    cat = dated(["2022-01-03", "2022-01-04", "2022-01-05"])
+    cat = dated(["2022-01-02", "2022-01-03", "2022-01-04", "2022-01-05"])  # T59a: a Sunday, so the WHERE keeps a row
     nested = ("SELECT day_of_week, AVG(amount) AS a FROM (SELECT strftime(d, '%w') AS day_of_week, amount FROM sales) "
               "GROUP BY day_of_week")
     assert "dayname" in _shape(cat, "Doanh thu trung bình theo thứ", nested)
@@ -283,4 +283,4 @@ def test_weekday_number_through_a_subquery_alias(dated):
              "GROUP BY day_of_week")
     assert _shape(cat, "Doanh thu trung bình theo thứ", named) is None
     where_only = "SELECT amount, COUNT(*) AS n FROM sales WHERE dayofweek(d) IN (0, 6) GROUP BY amount"
-    assert _shape(cat, "Số ngày cuối tuần theo mức", where_only) is None
+    assert _shape(cat, "Các ngày cuối tuần có bao nhiêu đơn", where_only) is None

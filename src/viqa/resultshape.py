@@ -202,12 +202,19 @@ _MONTH_NUMERIC = re.compile(
     r"\bmonth\s*\(|extract\s*\(\s*month\b|date_part\s*\(\s*'month'|strftime\s*\([^)]*'%-?m'", re.I)
 _YEAR_LIKE = re.compile(r"\byear\s*\(|extract\s*\(\s*year\b|date_part\s*\(\s*'year'|date_trunc|%y", re.I)
 _MONTH_OF_YEAR = re.compile(
-    r"tháng trong năm|tháng nào trong năm|các tháng|mùa|chu kỳ"  # month-of-year wording
+    r"tháng trong năm|tháng nào trong năm|mùa|chu kỳ"  # month-of-year wording
     r"|gộp\s+(?:tất cả\s+|mọi\s+)?(?:các\s+)?năm|gộp\s+mọi\s+năm"  # explicit "merge the years"
     r"|bất kể\s+(?:các\s+)?năm|không\s+(?:phân biệt|kể)\s+(?:các\s+)?năm"
     r"|tháng\s*0?1\b\D{0,15}?tháng\s*12\b"  # "tháng 1 đến/tới tháng 12", "từ tháng 1 … tháng 12"
     r"|month of year|across (?:all )?years|regardless of (?:the )?year", re.I)
 _YEAR_FILTER = re.compile(r"\byear\b|%y|\b\d{4}-\d{2}|'\d{4}'", re.I)
+_QUARTER_NUMERIC = re.compile(r"\bquarter\s*\(|extract\s*\(\s*quarter\b|date_part\s*\(\s*'quarter'", re.I)
+_QUARTER_OF_YEAR = re.compile(
+    r"quý trong năm|quý nào trong năm|mùa|chu kỳ"
+    r"|gộp\s+(?:tất cả\s+|mọi\s+)?(?:các\s+)?năm|gộp\s+mọi\s+năm"
+    r"|bất kể\s+(?:các\s+)?năm|không\s+(?:phân biệt|kể)\s+(?:các\s+)?năm"
+    r"|quý\s*0?1\b\D{0,15}?quý\s*0?4\b"
+    r"|quarter of year|across (?:all )?years|regardless of (?:the )?year", re.I)
 
 
 def _group_bodies(select: exp.Select) -> list[exp.Expression]:
@@ -246,9 +253,9 @@ def weekday_number_group(sql: str) -> bool:
     return False
 
 
-def month_number_dates(sql: str, question: str) -> list[tuple[str, str]]:
-    """T57b: (table alias, date column) pairs of a numeric month grouped without the year; [] if not applicable."""
-    if _MONTH_OF_YEAR.search(unicodedata.normalize("NFC", question).lower()):
+def _unit_number_dates(sql: str, question: str, numeric: re.Pattern[str],
+                      exempt: re.Pattern[str]) -> list[tuple[str, str]]:
+    if exempt.search(unicodedata.normalize("NFC", question).lower()):
         return []
     tree = _outer_select(sql)
     if tree is None:
@@ -256,7 +263,7 @@ def month_number_dates(sql: str, question: str) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     for select in tree.find_all(exp.Select):
         bodies = _group_bodies(select)
-        if not any(_MONTH_NUMERIC.search(body.sql("duckdb")) for body in bodies):
+        if not any(numeric.search(body.sql("duckdb")) for body in bodies):
             continue
         if any(_YEAR_LIKE.search(body.sql("duckdb")) for body in bodies):
             continue
@@ -264,10 +271,20 @@ def month_number_dates(sql: str, question: str) -> list[tuple[str, str]]:
         if where is not None and _YEAR_FILTER.search(where.sql("duckdb")):
             continue
         for body in bodies:
-            if _MONTH_NUMERIC.search(body.sql("duckdb")):
+            if numeric.search(body.sql("duckdb")):
                 for column in body.find_all(exp.Column):
                     found.append((column.table.lower(), column.name))
     return found
+
+
+def month_number_dates(sql: str, question: str) -> list[tuple[str, str]]:
+    """T57b: (table alias, date column) pairs of a numeric month grouped without the year; [] if not applicable."""
+    return _unit_number_dates(sql, question, _MONTH_NUMERIC, _MONTH_OF_YEAR)
+
+
+def quarter_number_dates(sql: str, question: str) -> list[tuple[str, str]]:
+    """T59a: like month_number_dates, for a numeric quarter grouped without the year."""
+    return _unit_number_dates(sql, question, _QUARTER_NUMERIC, _QUARTER_OF_YEAR)
 
 
 def spans_over_a_year(cursor: object, tables: list[str], column: str) -> bool:
