@@ -48,6 +48,7 @@ class Settings:
     shape_check: bool = field(default_factory=lambda: _bool_env("SHAPE_CHECK", "1"))
     sql_lint: bool = field(default_factory=lambda: _bool_env("SQL_LINT", "1"))  # T29b
     sql_value_check: bool = field(default_factory=lambda: _bool_env("SQL_VALUE_CHECK", "1"))  # T38b
+    sql_fanout_check: bool = field(default_factory=lambda: _bool_env("SQL_FANOUT_CHECK", "1"))  # T59b
     knowledge: bool = field(default_factory=lambda: _bool_env("KNOWLEDGE", "1"))
     # T17b: one extra LLM call per answer for the insight; the benchmark always turns it off.
     insight: bool = field(default_factory=lambda: _bool_env("INSIGHT", "1"))

@@ -52,3 +52,8 @@ Giống `regional_sales` (T30) và `retail_world` (T33): bộ này **đóng băn
 **Khác bộ T36:** bộ này **được xem từng câu, kể cả câu sai**, để chẩn đoán nguyên nhân (nhất là câu theo thời gian); không dùng làm số liệu báo cáo. Mọi mốc thời gian nêu rõ năm, chưa có mốc tương đối ("tháng trước", "năm nay"). Quy ước SQL chuẩn như mục 4.
 
 Sinh và kiểm: `python bench/vnstore/build_cases_dev.py` (chạy mọi SQL chuẩn; rỗng, NULL, bằng 0 hoặc hòa ở ranh giới top N đều báo lỗi), rồi `python -m viqa.bench check-gold --cases bench/vnstore/cases_dev.yaml --db ../data/vnstore.duckdb --manifest bench/vnstore/manifest.yaml`. Bộ T36 vẫn đóng băng; `tests/test_t37.py` kiểm không câu nào trùng câu của bộ khác.
+
+## 7. Bộ giữ kín vòng 4 (T59d)
+15 câu `v4_01`–`v4_15` trong `bench/vnstore/cases_holdout4.yaml`, `split: test`, `source: vnstore-2111:<chủ đề>`: `single_table` 3, `multi_table` 5, `time_window` 3, `aggregate_rank` 3, `out_of_scope` 1 (nhân viên thu ngân không có trong dữ liệu). Cùng dữ liệu và quy ước SQL chuẩn như mục 4; mọi câu phụ thuộc trạng thái hóa đơn tự ghi "không tính đơn hủy".
+
+**Đóng băng.** Soạn ngày 21/11/2026 từ lược đồ và manifest, không xem kết quả đo hay SQL vàng của bộ nào; chỉ đọc trường `question` của `cases.yaml` và `cases_dev.yaml` để tránh trùng (`tests/test_t59d.py` kiểm). Chỉ xem số tổng, không xem từng câu sai, không dùng để chỉnh; dành cho phép đo cuối của đồ án. Sinh và kiểm: `python bench/vnstore/build_holdout4.py` (rỗng, NULL, bằng 0, quá 50 dòng hoặc hòa ở ranh giới top N đều báo lỗi), rồi `python -m viqa.bench check-gold --cases bench/vnstore/cases_holdout4.yaml --db ../data/vnstore.duckdb --manifest bench/vnstore/manifest.yaml`.

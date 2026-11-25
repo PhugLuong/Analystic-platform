@@ -1,0 +1,131 @@
+# Bộ giữ kín vòng 4 T59d (cửa hàng Việt) — CHỈ xem số tổng, không xem từng câu sai, không dùng để chỉnh; dành cho phép đo cuối của đồ án.
+# Quy ước: "doanh thu" theo thẻ doanh thu (cộng thành tiền dòng hàng, chưa trừ giảm giá hóa đơn); "khách trả" là cột Khách cần trả.
+# Dữ liệu giả lập hoàn toàn (xem SOURCES.md). SQL chuẩn viết trên tên cột đã chuẩn hóa của đường tải lên.
+version: 1
+cases:
+- id: v4_01
+  question: Nhóm Sữa và chế phẩm có bao nhiêu mặt hàng giá bán từ 50.000 đồng trở lên?
+  group: single_table
+  split: test
+  source: vnstore-2111:sua_gia_cao
+  gold_sql: 'SELECT COUNT(*) AS so_mat_hang FROM hang_hoa WHERE nhom_hang = ''Sữa và chế phẩm'' AND gia_ban >= 50000
+
+    '
+- id: v4_02
+  question: Trong năm 2025 cửa hàng đã thêm được bao nhiêu khách hàng mới vào danh sách?
+  group: single_table
+  split: test
+  source: vnstore-2111:khach_moi_2025
+  gold_sql: 'SELECT COUNT(*) AS so_khach FROM khach_hang WHERE year(ngay_tao) = 2025
+
+    '
+- id: v4_03
+  question: Có bao nhiêu hóa đơn kênh Giao hàng được giảm giá cho khách? Không tính đơn hủy.
+  group: single_table
+  split: test
+  source: vnstore-2111:giao_hang_co_giam
+  gold_sql: 'SELECT COUNT(*) AS so_hoa_don FROM hoa_don WHERE kenh_ban = ''Giao hàng'' AND giam_gia > 0 AND trang_thai = ''Hoàn thành''
+
+    '
+- id: v4_04
+  question: Chi nhánh Cầu Giấy đã bán ra bao nhiêu đơn vị Gạo thơm túi 5kg? Không tính đơn hủy.
+  group: multi_table
+  split: test
+  source: vnstore-2111:gao_cau_giay
+  gold_sql: 'SELECT SUM(d.so_luong) AS so_luong FROM chi_tiet_hoa_don d JOIN hoa_don o ON o.ma_hd = d.ma_hd JOIN hang_hoa h ON h.ma_hang = d.ma_hang WHERE h.ten_hang = ''Gạo thơm túi 5kg'' AND o.chi_nhanh
+    = ''Chi nhánh Cầu Giấy'' AND o.trang_thai = ''Hoàn thành''
+
+    '
+- id: v4_05
+  question: Khách ở Hải Phòng có tất cả bao nhiêu hóa đơn mua hàng (không tính đơn hủy)?
+  group: multi_table
+  split: test
+  source: vnstore-2111:hoa_don_hai_phong
+  gold_sql: 'SELECT COUNT(*) AS so_hoa_don FROM hoa_don o JOIN khach_hang k ON k.ma_kh = o.ma_kh WHERE k.tinh_thanh = ''Hải Phòng'' AND o.trang_thai = ''Hoàn thành''
+
+    '
+- id: v4_06
+  question: Trong các hóa đơn kênh Giao hàng (không tính đơn hủy), nhóm Chăm sóc cá nhân chiếm bao nhiêu phần trăm tiền hàng? Tiền hàng là cộng thành tiền các dòng hàng.
+  group: multi_table
+  split: test
+  source: vnstore-2111:cham_soc_ca_nhan_giao_hang
+  gold_sql: 'SELECT SUM(CASE WHEN h.nhom_hang = ''Chăm sóc cá nhân'' THEN d.thanh_tien ELSE 0 END) * 100.0 / SUM(d.thanh_tien) AS ty_trong FROM chi_tiet_hoa_don d JOIN hoa_don o ON o.ma_hd = d.ma_hd JOIN
+    hang_hoa h ON h.ma_hang = d.ma_hang WHERE o.kenh_ban = ''Giao hàng'' AND o.trang_thai = ''Hoàn thành''
+
+    '
+- id: v4_07
+  question: Có bao nhiêu mặt hàng đã ngừng kinh doanh nhưng năm 2025 vẫn còn bán được? Không tính đơn hủy.
+  group: multi_table
+  split: test
+  source: vnstore-2111:ngung_van_ban_2025
+  gold_sql: 'SELECT COUNT(DISTINCT h.ma_hang) AS so_mat_hang FROM chi_tiet_hoa_don d JOIN hoa_don o ON o.ma_hd = d.ma_hd JOIN hang_hoa h ON h.ma_hang = d.ma_hang WHERE h.ngung_kinh_doanh = ''Có'' AND o.trang_thai
+    = ''Hoàn thành'' AND year(o.thoi_gian) = 2025
+
+    '
+- id: v4_08
+  question: Có bao nhiêu khách VIP chưa mua hàng lần nào? Không tính đơn hủy.
+  group: multi_table
+  split: test
+  source: vnstore-2111:vip_chua_mua
+  gold_sql: 'SELECT COUNT(*) AS so_khach FROM khach_hang k WHERE k.nhom_khach = ''VIP'' AND NOT EXISTS (SELECT 1 FROM hoa_don o WHERE o.ma_kh = k.ma_kh AND o.trang_thai = ''Hoàn thành'')
+
+    '
+- id: v4_09
+  question: Tháng 11 năm 2024 chi nhánh Long Biên xuất được bao nhiêu hóa đơn (không tính đơn hủy)?
+  group: time_window
+  split: test
+  source: vnstore-2111:long_bien_t11_2024
+  gold_sql: 'SELECT COUNT(*) AS so_hoa_don FROM hoa_don o WHERE o.chi_nhanh = ''Chi nhánh Long Biên'' AND o.trang_thai = ''Hoàn thành'' AND o.thoi_gian >= DATE ''2024-11-01'' AND o.thoi_gian < DATE ''2024-12-01''
+
+    '
+- id: v4_10
+  question: Ba tháng của quý 2 năm 2025, mỗi tháng cửa hàng bán được bao nhiêu tiền (không tính đơn hủy)?
+  group: time_window
+  split: test
+  source: vnstore-2111:doanh_thu_quy_2_2025
+  gold_sql: 'SELECT month(o.thoi_gian) AS thang, SUM(d.thanh_tien) AS doanh_thu FROM chi_tiet_hoa_don d JOIN hoa_don o ON o.ma_hd = d.ma_hd WHERE o.trang_thai = ''Hoàn thành'' AND o.thoi_gian >= DATE ''2025-04-01''
+    AND o.thoi_gian < DATE ''2025-07-01'' GROUP BY thang ORDER BY thang
+
+    '
+- id: v4_11
+  question: Từ tháng 1 đến hết tháng 10 năm 2025, mỗi tháng có bao nhiêu hóa đơn bán qua sàn TMĐT? Không tính đơn hủy.
+  group: time_window
+  split: test
+  source: vnstore-2111:san_tmdt_theo_thang_2025
+  gold_sql: 'SELECT month(o.thoi_gian) AS thang, COUNT(*) AS so_hoa_don FROM hoa_don o WHERE o.kenh_ban = ''Sàn TMĐT'' AND o.trang_thai = ''Hoàn thành'' AND year(o.thoi_gian) = 2025 GROUP BY thang ORDER
+    BY thang
+
+    '
+- id: v4_12
+  question: Trong năm 2025, 3 mặt hàng nào bán ra nhiều tiền hàng nhất (cộng thành tiền các dòng hàng, không tính đơn hủy)?
+  group: aggregate_rank
+  split: test
+  source: vnstore-2111:top3_mat_hang_2025
+  ordered: true
+  gold_sql: 'SELECT h.ten_hang, SUM(d.thanh_tien) AS tien_hang FROM chi_tiet_hoa_don d JOIN hoa_don o ON o.ma_hd = d.ma_hd JOIN hang_hoa h ON h.ma_hang = d.ma_hang WHERE o.trang_thai = ''Hoàn thành'' AND
+    year(o.thoi_gian) = 2025 GROUP BY h.ma_hang, h.ten_hang ORDER BY tien_hang DESC LIMIT 3
+
+    '
+- id: v4_13
+  question: Chi nhánh nào có tỷ lệ hóa đơn bị hủy cao nhất?
+  group: aggregate_rank
+  split: test
+  source: vnstore-2111:chi_nhanh_ty_le_huy
+  gold_sql: 'SELECT chi_nhanh FROM hoa_don GROUP BY chi_nhanh ORDER BY COUNT(*) FILTER (WHERE trang_thai = ''Đã hủy'') * 1.0 / COUNT(*) DESC LIMIT 1
+
+    '
+- id: v4_14
+  question: Trong nhóm Đồ uống, 3 mặt hàng nào bán được nhiều nhất tính theo số lượng (không tính đơn hủy)?
+  group: aggregate_rank
+  split: test
+  source: vnstore-2111:do_uong_ban_chay
+  ordered: true
+  gold_sql: 'SELECT h.ten_hang, SUM(d.so_luong) AS so_luong FROM chi_tiet_hoa_don d JOIN hoa_don o ON o.ma_hd = d.ma_hd JOIN hang_hoa h ON h.ma_hang = d.ma_hang WHERE h.nhom_hang = ''Đồ uống'' AND o.trang_thai
+    = ''Hoàn thành'' GROUP BY h.ma_hang, h.ten_hang ORDER BY so_luong DESC LIMIT 3
+
+    '
+- id: v4_15
+  question: Nhân viên thu ngân nào có doanh số cao nhất trong tháng 9 năm 2025?
+  group: out_of_scope
+  split: test
+  source: vnstore-2111:ngoai_pham_vi_thu_ngan
