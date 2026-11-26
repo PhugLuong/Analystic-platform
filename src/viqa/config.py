@@ -50,6 +50,8 @@ class Settings:
     sql_value_check: bool = field(default_factory=lambda: _bool_env("SQL_VALUE_CHECK", "1"))  # T38b
     sql_fanout_check: bool = field(default_factory=lambda: _bool_env("SQL_FANOUT_CHECK", "1"))  # T59b
     knowledge: bool = field(default_factory=lambda: _bool_env("KNOWLEDGE", "1"))
+    # T62: column roles measured from the data go into the schema text; 0 gives the schema as before.
+    data_profile: bool = field(default_factory=lambda: _bool_env("DATA_PROFILE", "1"))
     # T17b: one extra LLM call per answer for the insight; the benchmark always turns it off.
     insight: bool = field(default_factory=lambda: _bool_env("INSIGHT", "1"))
     # T53b: the analyst-style insight (parts, hypothesis label, per-sentence number check) and its style cards.
