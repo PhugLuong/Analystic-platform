@@ -16,6 +16,8 @@ class ColumnInfo(BaseModel):
     # T37b: (min, max) ISO strings for DATE/TIMESTAMP columns; those columns carry no samples.
     value_range: tuple[str, str] | None = None
     description_vi: str = ""
+    # T62: the role of the column measured from the data (running number, unit price); "" = nothing to say.
+    role_vi: str = ""
 
 
 class TableInfo(BaseModel):
@@ -24,6 +26,9 @@ class TableInfo(BaseModel):
     row_count: int = 0
     primary_key: list[str] = Field(default_factory=list)
     description_vi: str = ""
+    # T62: a key found in the data, filled only when `primary_key` is empty; never copied into `primary_key`.
+    inferred_key: list[str] = Field(default_factory=list)
+    notes_vi: list[str] = Field(default_factory=list)
 
 
 class ForeignKey(BaseModel):
@@ -61,6 +66,8 @@ class SchemaContext(BaseModel):
         lines: list[str] = []
         for t in self.tables:
             head = f"Bảng {t.name} ({t.row_count} dòng)"
+            if t.inferred_key:
+                head += f", mỗi dòng là một ({', '.join(t.inferred_key)}) không trùng (dò từ dữ liệu)"
             if t.primary_key:
                 head += f", khóa chính: {', '.join(t.primary_key)}"
             if t.description_vi:
@@ -70,11 +77,15 @@ class SchemaContext(BaseModel):
                 line = f"  - {c.name} {c.dtype}"
                 if c.description_vi:
                     line += f": {c.description_vi}"
+                if c.role_vi:
+                    line += f" [{c.role_vi}]"
                 if c.value_range:
                     line += f" | từ {c.value_range[0]} đến {c.value_range[1]}"
                 elif c.samples:
                     line += f" | ví dụ: {', '.join(repr(s) for s in c.samples)}"
                 lines.append(line)
+            for note in t.notes_vi:
+                lines.append(f"  * {note}")
         for group in partition_groups(self.tables):
             lines.append(
                 f"Các bảng cùng cấu trúc (các phần của cùng một dữ liệu): {', '.join(group)}. "
