@@ -29,6 +29,7 @@ MAX_TABLE_COLUMNS = 15
 HYPOTHESIS_COPY = 0.6  # T53g: Jaccard overlap with a sample card's hypothesis from which it counts as a copy
 MAX_LISTED = 10  # results this small list every item's value, so the model copies instead of guessing
 MAX_SINGLE_VALUES = 4
+MAX_SINGLE_LABELS = 2  # T61: label columns told for a one-row result
 MAX_NEXT_QUESTIONS = 3
 FALLBACK_FACTS = 3
 MAX_CATEGORY_ROWS = 31
@@ -388,10 +389,25 @@ def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None, question: 
         named = _single_named(row, names, shown, don_vi, scaled, metric_vi)
         if don_vi:
             named["don_vi"] = NamedFact("don_vi", don_vi, f"Đơn vị: {don_vi}.")
+        label_cols = [i for i, kind in enumerate(kinds) if kind in {"str", "bool", "time"}
+                      and rows[0][i] is not None and _compact(rows[0][i]).strip()][:MAX_SINGLE_LABELS]
+        label_lines, label_named = [], {}
+        for rank, i in enumerate(label_cols):  # T61: the item the single row is about leads the facts
+            text = _compact(rows[0][i]).strip()
+            label_lines.append(f"{names[i]}: {text}.")
+            key = "nhan" if rank == 0 else f"nhan_{rank + 1}"
+            label_named[key] = NamedFact(key, text, f"{names[i]}: {text}.")
+        lines = [*label_lines, *lines]
+        named = {**label_named, **named}
         facts = Facts(lines, named=named, metric_vi=clean_metric_name(metric_vi), shape=shape, rate=bool(scaled),
                       don_vi=don_vi,
                       raw_numbers=raw, columns=names, items=_cells(rows, []))
         facts.count_cells = _count_cells(rows, shown)
+        if label_cols and shown:  # label-number pairing check: "snacks: 52.584,59"
+            label = _compact(rows[0][label_cols[0]]).strip()
+            facts.values[label] = float(row[shown[0]])
+            if shown[0] in scaled:
+                facts.raw_values[label] = float(rows[0][shown[0]])
         return facts
     labels = [i for i, kind in enumerate(kinds) if kind in {"str", "bool", "time"}]
     numeric_label: tuple[int, str] | None = None
@@ -961,7 +977,7 @@ _REASONS = (  # (words of the retry message, code); the first that matches wins
     ("sai cơ sở", "wrong_basis"), ("Danh sách bị cắt", "false_total"), ("số đếm như phần trăm", "pct_on_count"),
     ("mục này cho mục khác", "number_other_item"), ("tả sai biểu đồ", "wrong_anchor"),
     ("chép lại câu của thẻ", "card_copy"), ("nêu thiếu", "list_incomplete"),
-    ("không có trong kết quả", "foreign_label"),
+    ("không có trong kết quả", "foreign_label"), ("thiếu dấu tiếng Việt", "no_diacritics"),
 )
 
 
@@ -1225,10 +1241,37 @@ def number_of_another_item(text: str, facts: Facts) -> bool:
     return any(not _matches(number, items[own]) and _matches(number, others) for number in parse_numbers(rest))
 
 
+# T61: common Vietnamese words that always carry a mark; written bare they show a text that lost its diacritics.
+_BARE_WORDS = ("tong", "dat", "cua", "duoc", "khong", "co the", "gia tri", "chi so", "nhat", "nhieu", "trong",
+               "nhung", "voi", "cac", "mot", "theo", "thang", "nam", "ban", "hang", "so luong", "ty le", "tang",
+               "giam", "cao", "thap")
+MISSING_DIACRITICS = "thiếu dấu tiếng Việt"
+_QUOTED = re.compile(r"`[^`]*`|\"[^\"]*\"|“[^”]*”|‘[^’]*’")
+
+
+def missing_diacritics(text: str, facts: Facts | None = None, question: str = "") -> bool:
+    """T61: True when the text has two or more of the common always-marked words written without marks. A word that
+    is also a column name, an item name or a word of the question is data, not a lost mark, and text between quotes
+    or backticks is skipped."""
+    plain = _QUOTED.sub(" ", text).lower()
+    data = question.lower()
+    if facts is not None:
+        data += " " + " ".join([*facts.columns, *facts.items, *facts.danh_sach, facts.metric, *facts.lines]).lower()
+    known = set(re.findall(r"[^\W_]+", data))
+    hits = 0
+    for word in _BARE_WORDS:
+        if all(part in known for part in word.split()):
+            continue
+        hits += len(re.findall(r"(?<![\w])" + word.replace(" ", r"\s+") + r"(?!\w)", plain))
+    return hits >= 2
+
+
 def sentence_problem(text: str, facts: Facts, question: str, context: LeakContext | None) -> str:
     """'' when the sentence passes every output rule, else the reason (used by the filter and by the retry)."""
     if not numbers_supported(text, facts, question):
         return "số không có trong dữ kiện"
+    if missing_diacritics(text, facts, question):
+        return MISSING_DIACRITICS
     if context is not None and (reason := leak_reason(text, context)):
         return reason
     if wrong_basis(text, facts):
@@ -1279,6 +1322,8 @@ def conclusion_problem(text: str, facts: Facts, question: str, context: LeakCont
         bad = unsupported_numbers(text, facts, question) or ["(một số gắn sai mục)"]
         return (f"Kết luận có số {', '.join(dict.fromkeys(bad))} không có trong dữ kiện. "
                 "Viết lại toàn bộ JSON, chỉ dùng số trong dữ kiện.")
+    if missing_diacritics(text, facts, question):
+        return "Kết luận thiếu dấu tiếng Việt. Viết lại toàn bộ JSON, viết tiếng Việt có đủ dấu."
     if context is not None and (reason := leak_reason(text, context)):
         return (f"Kết luận có {reason}. Viết lại toàn bộ JSON, dùng tên hiển thị và tên mục thật trong dữ kiện, "
                 "không có chỗ trống hay biểu thức.")

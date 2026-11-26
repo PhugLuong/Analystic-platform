@@ -26,6 +26,7 @@ _USER_COMPOSITE = "Truy vấn nối hai bảng chưa đủ các cột khóa; s�
 _USER_STATUS = "Truy vấn có lọc theo trạng thái mà câu hỏi không nêu; hãy kiểm lại phạm vi số liệu."
 _USER_PARTITION = "Truy vấn nối các bảng cùng cấu trúc với nhau thay vì gộp; kết quả có thể sai."
 _USER_DATE_FORMAT = "Truy vấn dùng định dạng ngày không có mã %, nên phép lọc hay nhóm theo ngày có thể sai."
+_USER_SEQUENCE = "Truy vấn nhân hoặc cộng một cột số thứ tự như số lượng; chỉ số có thể sai."
 
 
 @dataclass(frozen=True)
@@ -57,7 +58,10 @@ def lint(sql: str, schema: SchemaContext, question: str) -> LintFinding | None:
         if message:
             return LintFinding(message, user_message)
         message = _status_message(tree, question)
-        return LintFinding(message, _USER_STATUS) if message else None
+        if message:
+            return LintFinding(message, _USER_STATUS)
+        message = _sequence_message(tree, schema, question)
+        return LintFinding(message, _USER_SEQUENCE) if message else None
     except Exception:  # noqa: BLE001 - a lint bug must never block an answer
         return None
 
@@ -357,3 +361,69 @@ def _table_of(tree: exp.Expression, column: exp.Column) -> str:
                 return table.name
         return column.table
     return tables[0].name if tables else "?"
+
+
+# ---- sequence columns used as quantities (T61b) ----------------------------------------------------------------------
+
+_SEQ_NAME = re.compile(r"(^|_)(seq|sequence|sequential|position|rank|idx|index)$|^add_to_cart_order$|.+_item_id$")
+_SEQ_WORDS = re.compile(r"số thứ tự|thứ tự .* trong")
+
+
+def _is_sequence(ref: tuple[str, str], schema: SchemaContext) -> bool:
+    """A column that numbers rows (position in a cart or an order), by its Vietnamese description or its name."""
+    table_name, column_name = ref
+    for table in schema.tables:
+        if table.name.lower() != table_name:
+            continue
+        for column in table.columns:
+            if column.name.lower() != column_name:
+                continue
+            text = unicodedata.normalize("NFC", column.description_vi or "").strip().lower()
+            if text.startswith(("thứ tự", "số thứ tự")) or _SEQ_WORDS.search(text):
+                return True
+        if not _SEQ_NAME.search(column_name):
+            return False
+        if column_name.endswith("_item_id") and column_name != "add_to_cart_order":
+            return [key.lower() for key in table.primary_key] != [column_name]
+        return True
+    return False
+
+
+def _factors(node: exp.Expression) -> list[exp.Expression]:
+    """The factors of a product (through parentheses and nested `*`); anything else is one factor."""
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, exp.Mul):
+        return [*_factors(node.left), *_factors(node.right)]
+    return [node]
+
+
+def _sequence_message(tree: exp.Expression, schema: SchemaContext, question: str) -> str | None:
+    schema_cols = {t.name.lower(): {c.name.lower() for c in t.columns} for t in schema.tables}
+    known = set(schema_cols)
+    asked = unicodedata.normalize("NFC", question).lower()
+    for select in _selects(tree):
+        for node in [*_direct(select, exp.Sum), *_direct(select, exp.Avg)]:
+            arg = node.this
+            if arg is None:
+                continue
+            whole = arg
+            while isinstance(whole, exp.Paren):
+                whole = whole.this
+            used = [whole] if isinstance(whole, exp.Column) else []
+            for product in arg.find_all(exp.Mul):
+                if product.find_ancestor(exp.Select) is select:
+                    used += [f for f in _factors(product) if isinstance(f, exp.Column)]
+            for column in used:
+                ref = _resolve(column, select, schema_cols, known)
+                if ref is None or not _is_sequence(ref, schema):
+                    continue
+                if re.search(r"(?<!\w)" + re.escape(ref[1]) + r"(?!\w)", asked):  # the question names the column
+                    continue
+                name = next((t.name for t in schema.tables if t.name.lower() == ref[0]), ref[0])
+                shown = next((c.name for t in schema.tables if t.name.lower() == ref[0] for c in t.columns
+                              if c.name.lower() == ref[1]), ref[1])
+                return (f"Cột {name}.{shown} là số thứ tự (ví dụ thứ tự trong giỏ hàng hoặc trong đơn), không phải "
+                        "số lượng; nhân hay cộng nó làm sai chỉ số. Nếu không có cột số lượng thì mỗi dòng là một "
+                        "đơn vị: doanh thu là SUM(đơn giá) trên các dòng, số lượng là COUNT(*).")
+    return None

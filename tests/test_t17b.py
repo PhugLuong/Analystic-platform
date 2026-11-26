@@ -94,7 +94,8 @@ def test_facts_for_a_trend_state_the_change():
 
 def test_single_row_facts_list_each_number():
     data = result([("tong", "DOUBLE"), ("so_don", "BIGINT"), ("ten", "VARCHAR")], [[1234.5, 7, "x"]])
-    assert compute_facts(data, plan("single_value")).lines == ["tong: 1.234,5.", "so_don: 7."]
+    lines = compute_facts(data, plan("single_value")).lines
+    assert lines == ["ten: x.", "tong: 1.234,5.", "so_don: 7."]  # T61: the label leads
 
 
 def test_numbers_are_read_in_vietnamese_and_plain_styles():

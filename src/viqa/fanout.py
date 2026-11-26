@@ -36,6 +36,8 @@ def _check(tree: exp.Expression, schema: SchemaContext, cursor) -> LintFinding |
     schema_cols = {table.name.lower(): {c.name.lower() for c in table.columns} for table in schema.tables}
     keys = {table.name.lower(): {k.lower() for k in table.primary_key} for table in schema.tables}
     known = set(names)
+    fk_cols = {(fk.table.lower(), c.lower()) for fk in schema.foreign_keys
+               for c in (fk.columns or [fk.column])}
     unique_cache: dict[Ref, bool] = {}
 
     def is_unique(ref: Ref) -> bool:
@@ -71,15 +73,47 @@ def _check(tree: exp.Expression, schema: SchemaContext, cursor) -> LintFinding |
                         continue
                     if is_unique(side):
                         continue
+                    if agg_name == "SUM" and any(
+                            _lookup_times_events(side, t_ref, keys, fk_cols, is_unique)
+                            for t_ref in _class_of(side, edges) if t_ref[0] == table_t):
+                        continue
                     b, t = names[side[0]], names[table_t]
                     return LintFinding(
                         f"Bảng {b} có nhiều dòng cho mỗi giá trị {b}.{cols[side]}, nên khi JOIN, mỗi dòng của {t} "
                         f"bị lặp và {agg_name} trên {t}.{cols.get((table_t, column_t), column_t)} bị tính lặp. "
                         f"Chỉ dùng {b} để lọc bằng EXISTS hoặc IN, hoặc gộp {b} theo {cols[side]} trong truy vấn "
-                        "con trước rồi mới JOIN; giữ nguyên chỉ số và điều kiện lọc.",
+                        "con trước rồi mới JOIN; giữ nguyên chỉ số và điều kiện lọc. "
+                        f"Nếu mỗi dòng của {b} là một lần bán và {t}.{cols.get((table_t, column_t), column_t)} là "
+                        "đơn giá thì phép nhân là đúng ý: giữ nguyên truy vấn.",
                         f"Truy vấn có thể tính lặp {t}.{cols.get((table_t, column_t), column_t)} do JOIN với {b}.",
                     )
     return None
+
+
+def _class_of(start: Ref, edges: list[tuple[Ref, Ref]]) -> set[Ref]:
+    """Columns equal to `start` through the join conditions of one SELECT (transitive: a = b and b = c)."""
+    found = {start}
+    queue = [start]
+    while queue:
+        current = queue.pop()
+        for left, right in edges:
+            for a, c in ((left, right), (right, left)):
+                if a == current and c not in found:
+                    found.add(c)
+                    queue.append(c)
+    return found
+
+
+def _lookup_times_events(side: Ref, other: Ref, keys: dict[str, set[str]], fk_cols: set[Ref], is_unique) -> bool:
+    """T61: SUM of an attribute of a lookup table T (its key is the join column) over the rows of B is meant to
+    multiply, unless B is a detail table of T: `side` is part of B's key and every other key column of B is not a
+    foreign key (a running number). A B without a key is not a detail table."""
+    t_key = keys.get(other[0], set())
+    if not (t_key == {other[1]} if t_key else is_unique(other)):
+        return False
+    b_key = keys.get(side[0], set())
+    detail = side[1] in b_key and all((side[0], key) not in fk_cols for key in b_key - {side[1]})
+    return not detail
 
 
 def _aggregates(select: exp.Select, schema_cols, known, scope) -> list[tuple[str, str, str]]:

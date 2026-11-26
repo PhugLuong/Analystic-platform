@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ExternalLink, MoreHorizontal, Trash2 } from "lucide
 import type { PageCard } from "../api/types";
 import { buildSpec } from "../chart/buildSpec";
 import { initialEncoding } from "../chart/initialEncoding";
+import { kpiLabel } from "../chart/kpiLabel";
 import { displayValue, formatTime } from "../format";
 import { Card } from "./Card";
 import { ChartView } from "./ChartView";
@@ -24,7 +25,9 @@ export function Kpi({ card, big = false }: { card: PageCard; big?: boolean }) {
   const record = card.result!;
   const field = card.encoding?.channels.y?.field ?? record.columns.find((column) => column.kind === "num")?.name;
   const index = record.columns.findIndex((column) => column.name === field);
-  return <div className={big ? "page-kpi big" : "page-kpi"}><strong>{displayValue(record.rows?.[0]?.[index], record.columns[index]?.kind).text}</strong><span>{big ? field : clipped(record.question, 60)}</span></div>;
+  const encoding = card.encoding ?? initialEncoding({ ...record, rows: record.rows ?? [] });
+  const name = kpiLabel(encoding, record.columns, record.rows?.[0]);
+  return <div className={big ? "page-kpi big" : "page-kpi"}>{name && <b className="kpi-label">{name}</b>}<strong>{displayValue(record.rows?.[0]?.[index], record.columns[index]?.kind).text}</strong><span>{big ? field : clipped(record.question, 60)}</span></div>;
 }
 
 const kindNames = { kpi: "Chỉ số", chart: "Biểu đồ", table: "Bảng", note: "Ghi chú" } as const;
