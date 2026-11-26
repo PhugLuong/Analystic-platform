@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ResultRecord } from "../api/types";
 import { buildSpec, compactSpec } from "../chart/buildSpec";
 import type { ChartEncoding } from "../chart/chartTypes";
+import { kpiLabel } from "../chart/kpiLabel";
 import { displayValue } from "../format";
 import { ChartView } from "./ChartView";
 
@@ -48,11 +49,12 @@ export function MiniChart({ record, encoding, selected, onOpen, onResult }: {
   const pending = record.rows === undefined;
   if (!pending && encoding.chartKind !== "kpi" && !spec) return null;
   const kpiField = encoding.channels.y?.field;
+  const kpiName = kpiLabel(encoding, record.columns, rows[0]);
   const kpiIndex = record.columns.findIndex((column) => column.name === kpiField);
   return <button ref={root} type="button" className={`mini-chart${selected ? " selected" : ""}`}
     aria-label={`Mở kết quả ${record.id}`} onClick={() => onOpen(record.id)}>
     {pending ? <span className="skeleton" aria-label="Đang tải biểu đồ" />
-      : encoding.chartKind === "kpi" ? <span className="mini-chart-kpi"><small>{kpiField}</small><strong>{displayValue(rows[0]?.[kpiIndex]).text}</strong></span>
+      : encoding.chartKind === "kpi" ? <span className="mini-chart-kpi">{kpiName && <b className="kpi-label">{kpiName}</b>}<small>{kpiField}</small><strong>{displayValue(rows[0]?.[kpiIndex]).text}</strong></span>
         : spec ? <ChartView id={record.id} spec={spec} onView={ignoreView} /> : null}
   </button>;
 }

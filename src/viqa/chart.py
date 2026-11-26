@@ -28,7 +28,7 @@ CHART_RULES: dict[str, tuple[dict[str, set[str]], dict[str, set[str]]]] = {
     "heatmap": ({"x": {"str", "time"}, "y": {"str"}, "color": {"num"}}, {}),
     "histogram": ({"x": {"num"}}, {}),
     "boxplot": ({"y": {"num"}}, {"x": {"str", "bool"}}),
-    "kpi": ({"y": {"num"}}, {}),
+    "kpi": ({"y": {"num"}}, {"x": {"str", "bool"}}),
     "table": ({}, {}),
     "lollipop": ({"x": {"str", "time", "bool"}, "y": {"num"}}, {}),
     "strip": ({"y": {"num"}}, {"x": {"str", "bool"}, "color": {"str", "bool"}}),
@@ -111,7 +111,10 @@ def recommend_chart(
                 "ordered": ordered, "reason": reason}
 
     if len(rows) == 1 and nums:
-        return spec("kpi", "Một giá trị", y=nums[0])
+        label = next((names[i] for i in texts if rows[0][i] is not None and str(rows[0][i]).strip()), None)
+        if label is None:
+            return spec("kpi", "Một giá trị", y=nums[0])
+        return spec("kpi", "Một mục", y=nums[0], x=label)  # T61: the item the value belongs to is shown with it
     # Months are often strings such as '2017-03' (the Olist conventions ask for strftime), so a date-shaped
     # first column or a "trend" plan also makes a time axis.
     dated = kinds[0] == "str" and all(isinstance(row[0], str) and _DATE.match(row[0]) for row in rows)

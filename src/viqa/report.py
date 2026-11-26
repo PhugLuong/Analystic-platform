@@ -31,6 +31,7 @@ from viqa.insight import (
     Facts,
     compute_facts,
     fmt,
+    missing_diacritics,
     numbers_supported,
     parse_numbers,
     unsupported_numbers,
@@ -624,7 +625,7 @@ def check_markdown(markdown: str, findings: Sequence[Finding], request: str, tit
                     continue
             pieces.append(_Piece(kind, f"{'#' * level} {text}", std[0] if std else ""))
         elif kind in ("para", "quote"):
-            if numbers_supported(block.text, facts, extra):
+            if numbers_supported(block.text, facts, extra) and not missing_diacritics(block.text, facts, extra):
                 counts["kept"] += 1
                 pieces.append(_Piece("para", block.text))
             elif first is not None and _fallback_text(first) not in told.setdefault(sec, set()):
@@ -634,7 +635,7 @@ def check_markdown(markdown: str, findings: Sequence[Finding], request: str, tit
             else:
                 counts["dropped"] += 1
         elif kind == "item":
-            if numbers_supported(block.text, facts, extra):
+            if numbers_supported(block.text, facts, extra) and not missing_diacritics(block.text, facts, extra):
                 counts["kept"] += 1
                 pieces.append(_Piece("item", f"{block.marker}{block.text}"))
             else:

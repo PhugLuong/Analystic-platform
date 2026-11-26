@@ -50,7 +50,7 @@ export const CHART_TYPES: Record<ChartKind, ChartType> = {
   heatmap: { label: "Nhiệt", icon: Grid3x3, ...types({ x: ["str", "time"], y: ["str"], color: ["num"] }) },
   histogram: { label: "Phân bố", icon: ChartNoAxesColumn, ...types({ x: ["num"] }) },
   boxplot: { label: "Hộp", icon: SquareSplitVertical, ...types({ y: ["num"] }, { x: ["str", "bool"] }) },
-  kpi: { label: "Chỉ số", icon: Hash, ...types({ y: ["num"] }) },
+  kpi: { label: "Chỉ số", icon: Hash, ...types({ y: ["num"] }, { x: ["str", "bool"] }) },
   table: { label: "Chỉ bảng", icon: Table, ...types({}) },
   lollipop: { label: "Kẹo mút", icon: Lollipop, ...types({ x: ["str", "time", "bool"], y: ["num"] }) },
   strip: { label: "Dải điểm", icon: Ellipsis, ...types({ y: ["num"] }, { x: ["str", "bool"], color: ["str", "bool"] }) },
