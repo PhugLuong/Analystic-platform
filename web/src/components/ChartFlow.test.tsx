@@ -122,7 +122,7 @@ describe("manual chart flow (T50c, T51b)", () => {
     vi.restoreAllMocks(); vi.mocked(embed).mockClear();
     vi.spyOn(api, "chartData").mockResolvedValue(grouped);
     vi.spyOn(api, "manualChart").mockResolvedValue(saved);
-    vi.spyOn(api, "savePage").mockImplementation(async (_wid, body) => ({ ...body, updated_at: "now", items: body.items.map((item) => ({ ...item, missing: false, result: saved })) }));
+    vi.spyOn(api, "savePageById").mockImplementation(async (_wid, pid, body) => ({ ...body, id: pid, updated_at: "now", items: body.items.map((item) => ({ ...item, missing: false, result: saved })) }));
   });
 
   it("shows the start page on an empty analysis tab: hint, divider, 6 groups and 17 kinds", () => {
@@ -318,19 +318,19 @@ describe("manual chart flow (T50c, T51b)", () => {
     expect(store.getState().app.openTabs).toContain("kq_9");
     expect(store.getState().app.session.results.map((record) => record.id)).toContain("kq_9");
     expect(screen.queryByRole("region", { name: "Biểu đồ mới" })).not.toBeInTheDocument();
-    expect(api.savePage).not.toHaveBeenCalled();
+    expect(api.savePageById).not.toHaveBeenCalled();
   });
 
   it("saves and adds to the overview page", async () => {
     const { store } = setup();
-    store.dispatch(pageLoaded({ title: "Trang", subtitle: "", updated_at: null, items: [] }));
+    store.dispatch(pageLoaded({ id: "p1", title: "Trang", subtitle: "", updated_at: null, items: [] }));
     toAnalysis();
     await drawBar();
     const save = screen.getByRole("button", { name: "Lưu và thêm vào Tổng quan" });
     await waitFor(() => expect(save).toBeEnabled(), { timeout: 3000 });
     fireEvent.click(save);
-    await waitFor(() => expect(api.savePage).toHaveBeenCalled());
-    expect(vi.mocked(api.savePage).mock.calls.at(-1)?.[1].items.at(-1)).toMatchObject({ result_id: "kq_9", session_id: "s1" });
+    await waitFor(() => expect(api.savePageById).toHaveBeenCalled());
+    expect(vi.mocked(api.savePageById).mock.calls.at(-1)?.[2].items.at(-1)).toMatchObject({ result_id: "kq_9", session_id: "s1" });
   });
 
   it("shows the API message when the preview fails", async () => {

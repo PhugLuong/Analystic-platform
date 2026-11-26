@@ -4,7 +4,7 @@ import { Provider } from "react-redux";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "../api/client";
-import type { ResultRecord } from "../api/types";
+import type { LegacyReport, ResultRecord } from "../api/types";
 import { makeStore } from "../store";
 import { sessionLoaded } from "../store/appSlice";
 import { ReportView } from "./ReportView";
@@ -17,6 +17,7 @@ const source = (id: string): ResultRecord => ({
   plan: null, warnings: [], timings_ms: {}, usage: {}, chart_spec: null,
 });
 
+const legacy = (record: ResultRecord) => record.report as LegacyReport;
 const reportRecord: ResultRecord = {
   ...source("kq_9"), question: "Viết báo cáo", question_type: "report",
   report: {
@@ -41,14 +42,14 @@ describe("ReportView", () => {
     vi.spyOn(api, "result").mockImplementation(async (_sid, rid) => source(rid));
     vi.spyOn(api, "saveReport").mockImplementation(async (_sid, _rid, body) => ({
       ...reportRecord, report: {
-        ...reportRecord.report!, ...body, edited: true,
-        sections: body.sections.map((section) => ({ ...section, source: "user" as const, question: reportRecord.report!.sections.find((item) => item.result_id === section.result_id)?.question ?? "" })),
+        ...legacy(reportRecord), ...body, edited: true,
+        sections: body.sections.map((section) => ({ ...section, source: "user" as const, question: legacy(reportRecord).sections.find((item) => item.result_id === section.result_id)?.question ?? "" })),
       },
     }));
   });
 
   it("shows no empty context paragraph and tolerates duplicate list lines", () => {
-    const duplicate = { ...reportRecord, report: { ...reportRecord.report!, context: "   ", checks: ["Giống", "Giống"] } };
+    const duplicate = { ...reportRecord, report: { ...legacy(reportRecord), context: "   ", checks: ["Giống", "Giống"] } };
     const store = makeStore();
     store.dispatch(sessionLoaded({ sid: "s1", results: [duplicate] }));
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);

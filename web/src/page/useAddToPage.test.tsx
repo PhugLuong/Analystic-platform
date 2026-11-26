@@ -17,7 +17,7 @@ const record: ResultRecord = {
 
 describe("useAddToPage", () => {
   it("does not save when Page View has not loaded", async () => {
-    const savePage = vi.spyOn(api, "savePage").mockRejectedValue(new Error("must not run"));
+    const savePage = vi.spyOn(api, "savePageById").mockRejectedValue(new Error("must not run"));
     const store = makeStore();
     const wrapper = ({ children }: PropsWithChildren) => <Provider store={store}>{children}</Provider>;
     const { result } = renderHook(() => useAddToPage("ws_x", vi.fn()), { wrapper });

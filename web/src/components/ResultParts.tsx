@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import type { View } from "vega";
-import { ChevronLeft, ChevronRight, Copy, Maximize2, MessageCircleQuestion, Minimize2, Send, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsDown, ChevronsUp, Copy, Maximize2, MessageCircleQuestion, Minimize2, Send, X, ZoomIn, ZoomOut } from "lucide-react";
 
 import { ApiError, api } from "../api/client";
 import { buildSpec } from "../chart/buildSpec";
@@ -15,7 +15,25 @@ import { KindIcon } from "./KindIcon";
 
 type ResultRecord = import("../api/types").ResultRecord;
 type AskFn = import("../api/types").AskFn;
-const MIN_CHART_HEIGHT = 160;
+const CHART_WIDTH = 480;
+const CHART_HEIGHT = 300;
+const PARENT_LABEL_LENGTH = 80;
+const ZOOM_KEY = "viqa.chart-zoom";
+const MIN_ZOOM = 50;
+const MAX_ZOOM = 200;
+const ZOOM_STEP = 10;
+const clampZoom = (value: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value)));
+function readZoom(): number {
+  try {
+    const raw = window.localStorage.getItem(ZOOM_KEY);
+    if (raw === null || raw.trim() === "") return 100;
+    const stored = Number(raw);
+    return Number.isFinite(stored) ? clampZoom(stored) : 100;
+  } catch { return 100; }
+}
+function writeZoom(value: number) {
+  try { window.localStorage.setItem(ZOOM_KEY, String(value)); } catch { /* storage unavailable */ }
+}
 const MIN_RATIO = 0.2;
 const MAX_RATIO = 0.8;
 const DEFAULT_RATIO = 0.5;
@@ -48,26 +66,18 @@ export function ResultBody({ record, encoding, onEncoding, showEncoding, onClose
 }) {
   const sid = useAppSelector((state) => state.app.session.sid);
   const running = useAppSelector((state) => state.app.ask.status === "running");
+  const parentQuestion = useAppSelector((state) => record.parent_id ? state.app.session.records[record.parent_id]?.question : undefined);
+  const parentLabel = parentQuestion ? (parentQuestion.length > PARENT_LABEL_LENGTH ? `${parentQuestion.slice(0, PARENT_LABEL_LENGTH)}…` : parentQuestion) : "kết quả trước";
   const [maximized, setMaximized] = useState(false);
   const [ratio, setRatioState] = useState(readRatio);
   const setRatio = (value: number) => { const next = clampRatio(value); setRatioState(next); writeRatio(next); };
   const bodyRef = useRef<HTMLDivElement>(null);
-  const fillRef = useRef<HTMLDivElement>(null);
-  const [fillHeight, setFillHeight] = useState(0);
+  const [zoom, setZoomState] = useState(readZoom);
+  const setZoom = (value: number) => { const next = clampZoom(value); setZoomState(next); writeZoom(next); };
   const rows = useMemo(() => record.rows ?? [], [record.rows]);
-  const baseSpec = useMemo(() => buildSpec(encoding, record.columns, rows), [encoding, record.columns, rows]);
-  // The chart grows with the stage (at least MIN_CHART_HEIGHT) so no large blank area is left below it.
-  const spec = useMemo(() => baseSpec && fillHeight > 0 ? { ...baseSpec, height: Math.max(MIN_CHART_HEIGHT, encoding.chartKind === "barH" ? Math.max(baseSpec.height, fillHeight - 8) : fillHeight - 8) } : baseSpec, [baseSpec, fillHeight, encoding.chartKind]);
-  const hasChart = baseSpec !== null;
-  useEffect(() => {
-    const node = fillRef.current;
-    if (!node || typeof ResizeObserver === "undefined") return undefined;
-    const measure = () => setFillHeight(Math.floor(node.clientHeight));
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasChart, maximized]);
+  // A compact fixed-size chart (480 x 300 at 100%) centred in the stage; the stage scrolls when the chart is larger.
+  const spec = useMemo(() => buildSpec(encoding, record.columns, rows, { width: Math.round(CHART_WIDTH * zoom / 100), height: Math.round(CHART_HEIGHT * zoom / 100) }), [encoding, record.columns, rows, zoom]);
+  const hasChart = spec !== null;
   if (record.status !== "ok") return <StatusCard status={record.status} error={record.error} sql={record.sql} scopeReason={record.plan?.scope_reason} suggestions={record.plan?.suggestions} onAsk={onAsk} disabled={running} />;
   if (record.document) return <DataDocumentView document={record.document} />;
   const kpiField = encoding.channels.y?.field;
@@ -79,11 +89,16 @@ export function ResultBody({ record, encoding, onEncoding, showEncoding, onClose
     {record.warnings.map((warning) => <p className="notice warning" key={warning}>{warning}</p>)}
     <div className="chart-row" style={split ? { flexGrow: ratio } : undefined}>
       <section className="chart-stage">
+        {spec && !isKpi && <div className="chart-zoom">
+          <button className="icon-button" type="button" aria-label="Thu nhỏ biểu đồ" title="Thu nhỏ biểu đồ" disabled={zoom <= MIN_ZOOM} onClick={() => setZoom(zoom - ZOOM_STEP)}><ZoomOut size={14} strokeWidth={1.75} /></button>
+          <input type="range" aria-label="Mức thu phóng biểu đồ" min={MIN_ZOOM} max={MAX_ZOOM} step={ZOOM_STEP} value={zoom} onChange={(event) => setZoom(Number(event.target.value))} onDoubleClick={() => setZoom(100)} />
+          <button className="icon-button" type="button" aria-label="Phóng to biểu đồ" title="Phóng to biểu đồ" disabled={zoom >= MAX_ZOOM} onClick={() => setZoom(zoom + ZOOM_STEP)}><ZoomIn size={14} strokeWidth={1.75} /></button>
+        </div>}
         <h2 className="stage-title">{record.question}</h2>
-        {record.parent_id && <p className="stage-parent">Hỏi tiếp từ <button className="parent-result" type="button" onClick={() => onOpenParent?.(record.parent_id!)}>{record.parent_id}</button></p>}
+        {record.parent_id && <p className="stage-parent">Hỏi tiếp từ <button className="parent-result" type="button" onClick={() => onOpenParent?.(record.parent_id!)}>{parentLabel}</button></p>}
         {encoding.chartKind === "kpi"
           ? <div className="kpi"><strong>{kpiValue}</strong><span>{kpiField}</span></div>
-          : spec ? <div className="chart-fill" ref={fillRef}><ChartView id={record.id} spec={spec} onView={onView} thumbnailKey={`${sid}/${record.id}`} /></div> : null}
+          : spec ? <div className="chart-fill"><ChartView id={record.id} spec={spec} onView={onView} thumbnailKey={`${sid}/${record.id}`} /></div> : null}
       </section>
       {showEncoding && <aside className="encoding-drawer" aria-label="Tùy chỉnh biểu đồ">
         <header><strong>Tùy chỉnh biểu đồ</strong><button className="icon-button" type="button" aria-label="Đóng tùy chỉnh" title="Đóng tùy chỉnh" onClick={onCloseEncoding}><X size={14} strokeWidth={1.75} /></button></header>
@@ -170,11 +185,11 @@ function ResultTable({ record, rows, maximized, onToggle, style, zoom }: { recor
   const label = maximized ? "Thu nhỏ bảng" : "Phóng to bảng";
   return <section className="result-table" style={style}>
     <header className="result-table-head">
-      <span><strong>{record.id}</strong> · {formatNumber(record.row_count)} dòng × {record.columns.length} cột</span>
+      <span>{formatNumber(record.row_count)} dòng × {record.columns.length} cột</span>
       <span className="result-table-actions">
         {zoom && <>
-          <button className="icon-button" type="button" aria-label="Thu nhỏ biểu đồ" title="Thu nhỏ biểu đồ" onClick={() => zoom.onChange(zoom.ratio - 0.1)}><ZoomOut size={14} strokeWidth={1.75} /></button>
-          <button className="icon-button" type="button" aria-label="Phóng to biểu đồ" title="Phóng to biểu đồ" onClick={() => zoom.onChange(zoom.ratio + 0.1)}><ZoomIn size={14} strokeWidth={1.75} /></button>
+          <button className="icon-button" type="button" aria-label="Thu hẹp vùng biểu đồ" title="Thu hẹp vùng biểu đồ" onClick={() => zoom.onChange(zoom.ratio - 0.1)}><ChevronsUp size={14} strokeWidth={1.75} /></button>
+          <button className="icon-button" type="button" aria-label="Mở rộng vùng biểu đồ" title="Mở rộng vùng biểu đồ" onClick={() => zoom.onChange(zoom.ratio + 0.1)}><ChevronsDown size={14} strokeWidth={1.75} /></button>
         </>}
         <button className="icon-button" type="button" aria-label={label} title={label} aria-pressed={maximized} onClick={onToggle}>{maximized ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}</button>
       </span>

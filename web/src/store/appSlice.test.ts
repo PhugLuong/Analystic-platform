@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ResultRecord } from "../api/types";
-import { appReducer, authLost, authResolved, eventReceived, questionStarted, resultsMerged, sessionLoaded, signedOut, tabClosed, tabOpened, viewResult, workspaceChanged } from "./appSlice";
+import { appReducer, authLost, questionFailed, questionStopped, authResolved, eventReceived, questionStarted, resultsMerged, sessionLoaded, signedOut, tabClosed, tabOpened, viewResult, workspaceChanged } from "./appSlice";
 
 const record = (status: ResultRecord["status"]): ResultRecord => ({
   id: "kq_1", parent_id: null, question: "Số đơn?", model_id: "fake", created_at: "", status,
@@ -216,5 +216,46 @@ describe("auth reducer", () => {
     expect(state.openTabs).toEqual([]);
     expect(state.workspace).toBeNull(); expect(state.page).toBeNull();
     expect(state.auth).toEqual({ status: "anonymous", username: null, role: "user", notice: "" });
+  });
+
+  describe("live report (T60c)", () => {
+    const charts = [{ ref: "F1", session_id: "s1", result_id: "kq_2", question: "Doanh thu theo vùng?" }];
+    const writing = () => {
+      let state = appReducer(undefined, questionStarted("Viết báo cáo"));
+      state = appReducer(state, eventReceived({ event: "report_writing", data: { title: "Doanh thu", charts } }));
+      return state;
+    };
+
+    it("builds the draft from the deltas and sets the checked text when the report arrives", () => {
+      let state = writing();
+      expect(state.ask.live).toMatchObject({ title: "Doanh thu", charts, draft: "", final: null });
+      const pieces = ["# Doanh thu\n\n", "Mở đầu **đậm**", " và hết."];
+      for (const text of pieces) state = appReducer(state, eventReceived({ event: "report_delta", data: { text } }));
+      expect(state.ask.live?.draft).toBe(pieces.join(""));
+      expect(state.ask.live?.final).toBeNull();
+      const checked = { kept: 3, replaced: 1, dropped: 0, decisions: 2 };
+      state = appReducer(state, eventReceived({ event: "report", data: { title: "Doanh thu", sections: 1, markdown: "# Doanh thu\n\nBản đã kiểm.", checked } }));
+      expect(state.ask.live).toMatchObject({ draft: pieces.join(""), final: "# Doanh thu\n\nBản đã kiểm.", checked });
+      expect(state.ask.steps.at(-1)).toMatchObject({ id: "report", label: "Viết báo cáo", detail: "1 mục" });
+    });
+
+    it("clears the draft on report_reset and keeps the rest", () => {
+      let state = appReducer(writing(), eventReceived({ event: "report_delta", data: { text: "# Dở dang" } }));
+      state = appReducer(state, eventReceived({ event: "report_reset", data: {} }));
+      expect(state.ask.live).toMatchObject({ title: "Doanh thu", charts, draft: "", final: null });
+      expect(state.view).toEqual(appReducer(writing(), eventReceived({ event: "end", data: {} })).view);
+      expect(appReducer(undefined, eventReceived({ event: "report_reset", data: {} })).ask.live).toBeNull();
+    });
+
+    it("ignores deltas with no report being written and clears the live report on a new question, stop, failure, answer and end", () => {
+      expect(appReducer(undefined, eventReceived({ event: "report_delta", data: { text: "x" } })).ask.live).toBeNull();
+      expect(appReducer(writing(), questionStarted("Câu khác")).ask.live).toBeNull();
+      expect(appReducer(writing(), questionStopped()).ask.live).toBeNull();
+      expect(appReducer(writing(), questionFailed("lỗi")).ask.live).toBeNull();
+      expect(appReducer(writing(), eventReceived({ event: "end", data: {} })).ask.live).toBeNull();
+      const answered = appReducer(writing(), eventReceived({ event: "answer", data: { ...record("ok"), id: "kq_9", question_type: "report" } }));
+      expect(answered.ask.live).toBeNull();
+      expect(answered.view).toEqual({ kind: "result", id: "kq_9" });
+    });
   });
 });

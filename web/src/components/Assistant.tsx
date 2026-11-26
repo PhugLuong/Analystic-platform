@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 
 import { api } from "../api/client";
-import type { AskFn, ResultRecord } from "../api/types";
+import { isMarkdownReport, type AskFn, type ResultRecord } from "../api/types";
 import { answerText, pastSteps, type PastStep } from "../chat/steps";
 import { initialEncoding } from "../chart/initialEncoding";
 import { useAddToPage } from "../page/useAddToPage";
@@ -86,7 +86,7 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
         <button type="button" onClick={() => onOpen(step.result_id)}><span className="step-icon" aria-hidden><StepIcon status={step.status === "ok" ? "done" : step.status === "empty" ? "warning" : "error"} /></span><span><strong>{step.question}</strong><small>{step.result_id}</small></span></button>
       </li>)}</ol>}
       <button type="button" className={`answer-text${dangerous ? " error" : ""}`} onClick={() => onOpen(record.id)}>{answerText(record)}</button>
-      {record.report?.summary.length ? <ul className="report-summary">{record.report.summary.slice(0, 3).map((item, index) => <li key={`${index}:${item}`}>{item}</li>)}</ul> : null}
+      {record.report && !isMarkdownReport(record.report) && record.report.summary.length ? <ul className="report-summary">{record.report.summary.slice(0, 3).map((item, index) => <li key={`${index}:${item}`}>{item}</li>)}</ul> : null}
       <div className="message-actions report-actions"><button type="button" className="open-report" onClick={() => onOpen(record.id)}><FileText size={14} strokeWidth={1.75} aria-hidden />Mở báo cáo</button></div>
     </article>;
   }
@@ -120,6 +120,8 @@ function ResultMessage({ record, selected, running, pageReady, added, onAsk, onE
     </div>
   </article>;
 }
+
+const clipText = (value: string, limit: number) => value.length > limit ? `${value.slice(0, limit)}…` : value;
 
 export function Assistant({ wid, screen, onAsk, onStop, onRetry, onResult, onOpen }: Props) {
   const dispatch = useAppDispatch();
@@ -193,13 +195,14 @@ export function Assistant({ wid, screen, onAsk, onStop, onRetry, onResult, onOpe
           {!starterState && workspace && <p>Đang gợi ý câu hỏi…</p>}
           {starterQuestions.length > 0 && <><span className="section-label">Gợi ý câu hỏi</span><div className="sample-chips suggestion-chips">{starterQuestions.map((sample) => <button type="button" key={sample} disabled={running} onClick={() => onAsk(sample)}>{sample}</button>)}</div></>}
         </div>}
+        {pageActions.notice && <div className="notice ok" role="status">{pageActions.notice}<button className="icon-button" type="button" aria-label="Đóng thông báo" title="Đóng" onClick={pageActions.clearNotice}><X size={14} strokeWidth={1.75} /></button></div>}
         {pageActions.error && <div className="notice error">{pageActions.error}<button className="icon-button" type="button" aria-label="Đóng" title="Đóng" onClick={pageActions.clearError}><X size={14} strokeWidth={1.75} /></button></div>}
       </div>
     </div>
     <form className="ask-form" onSubmit={submit} onKeyDown={(event) => { if (event.key === "Escape") setMentionOpen(false); }}>
       <label htmlFor="question">Câu hỏi tiếp theo</label>
       <div className="composer">
-        {parent && <div className="follow-up-chip">Hỏi tiếp từ {parent.id}<button type="button" className="icon-button" aria-label="Bỏ hỏi tiếp" title="Bỏ hỏi tiếp" onClick={() => setDismissedParent(parent.id)}><X size={14} strokeWidth={1.75} /></button></div>}
+        {parent && <div className="follow-up-chip" title={parent.question || undefined}>{parent.question ? `Hỏi tiếp: ${clipText(parent.question, 40)}` : "Hỏi tiếp kết quả trước"}<button type="button" className="icon-button" aria-label="Bỏ hỏi tiếp" title="Bỏ hỏi tiếp" onClick={() => setDismissedParent(parent.id)}><X size={14} strokeWidth={1.75} /></button></div>}
         <textarea ref={textarea} id="question" value={question} maxLength={1000} placeholder="Hỏi về dữ liệu…" onChange={(event) => setQuestion(event.target.value)} onKeyDown={keyDown} rows={2} />
         <div className="composer-tools">
           <div className="mention-control">

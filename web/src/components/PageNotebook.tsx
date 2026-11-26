@@ -47,14 +47,12 @@ export type NotebookProps = {
 };
 
 export function PageNotebook(props: NotebookProps) {
-  const noteNumbers = new Map(props.items.filter((card) => card.kind === "note").map((card, index) => [card.id, index + 1]));
   return <div className="page-notebook">
-    {props.items.map((card, index) => <NotebookCell key={card.id} {...props} card={card} index={index}
-      label={card.kind === "note" ? `ghi_chu_${noteNumbers.get(card.id)}` : card.result_id ?? card.id} />)}
+    {props.items.map((card, index) => <NotebookCell key={card.id} {...props} card={card} index={index} />)}
   </div>;
 }
 
-function NotebookCell({ card, index, label, items, menu, editing, draft, onDraft, onMenu, onEdit, onFinishNote, onCancelEdit, onChartReady, onToggleHidden, onMove, onRemove, onOpen }: NotebookProps & { card: PageCard; index: number; label: string }) {
+function NotebookCell({ card, index, items, menu, editing, draft, onDraft, onMenu, onEdit, onFinishNote, onCancelEdit, onChartReady, onToggleHidden, onMove, onRemove, onOpen }: NotebookProps & { card: PageCard; index: number }) {
   const { record, rows, spec } = useCardModel(card);
   const [sqlOpen, setSqlOpen] = useState(false);
   const menuOpen = menu === card.id;
@@ -63,7 +61,7 @@ function NotebookCell({ card, index, label, items, menu, editing, draft, onDraft
   const created = record?.created_at ? formatTime(record.created_at) : "";
   return <article className="page-card" data-card-id={card.id}>
     <div className="notebook-meta">
-      <code className="notebook-label">{label} · {kindNames[card.kind]}</code>
+      <code className="notebook-label">{kindNames[card.kind]}</code>
       <label className="notebook-show"><input type="checkbox" checked={!card.hidden} onChange={() => onToggleHidden(card.id)} />Hiện ở Bố cục</label>
       <div className="page-menu-wrap">
         <button className="icon-button" type="button" aria-label="Tùy chọn thẻ" title="Tùy chọn thẻ" aria-expanded={menuOpen} onClick={() => onMenu(card.id)}><MoreHorizontal size={16} strokeWidth={1.75} /></button>

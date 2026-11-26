@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "vega";
-import { ChartColumnBig, FileText, Loader2, MessageSquare, NotebookText, Plus, RotateCcw, Table2, X } from "lucide-react";
+import { ChartColumnBig, FileText, Loader2, MessageSquare, NotebookText, PenLine, Plus, RotateCcw, Table2, X } from "lucide-react";
 
-import type { AskFn, ResultRecord, WorkspaceSchema } from "../api/types";
+import { isMarkdownReport, type AskFn, type ResultRecord, type WorkspaceSchema } from "../api/types";
 import { ApiError, api } from "../api/client";
 import { buildSpec } from "../chart/buildSpec";
 import { CHART_TYPES, type ChartKind } from "../chart/chartTypes";
@@ -20,6 +20,7 @@ import { DataLoader } from "./DataLoader";
 import { DataPane } from "./DataPane";
 import { ResultBody } from "./ResultParts";
 import { ReportView } from "./ReportView";
+import { ReportPreparing, ReportStory } from "./ReportStory";
 import { TableView, type ColumnFocus } from "./TableView";
 
 type Tab = "data" | "analysis";
@@ -65,6 +66,13 @@ export function DataScreen({ wid, workspaceSchema, onSchemaReload, onSource, onR
   else if (!tabState.running && running) { setTabState({ tab: "analysis", viewKey, running }); if (create) setCreate(null); }
   else if (tabState.running !== running) setTabState({ ...tabState, running });
   const tab = tabState.tab;
+  // T60c: the report being written takes the analysis area as soon as its text starts; a result picked meanwhile hides it until its tab is clicked.
+  const live = ask.live;
+  const [liveState, setLiveState] = useState({ seen: live !== null, show: true });
+  if (liveState.seen !== (live !== null)) setLiveState({ seen: live !== null, show: true });
+  const liveShown = live !== null && liveState.show;
+  const reportWritten = ask.steps.some((step) => step.id === "report");
+  const preparing = running && live === null && !reportWritten && ask.reportTotal > 0;
   const selectedName = view.kind === "source" ? view.table : workspaceSchema.tables[0]?.name;
   const selectedTable = workspaceSchema.tables.find((table) => table.name === selectedName) ?? workspaceSchema.tables[0];
   const [columnFocus, setColumnFocus] = useState<ColumnFocus | undefined>();
@@ -128,16 +136,22 @@ export function DataScreen({ wid, workspaceSchema, onSchemaReload, onSource, onR
         {tab === "data" ? <div className="data-tab">
           {selectedTable ? <TableView key={selectedTable.name} wid={wid} table={selectedTable} focus={columnFocus} /> : <p className="data-empty">Workspace chưa có bảng.</p>}
         </div> : <div className="analysis-tab">
-          {pageActions.error && <div className="notice error">{pageActions.error}<button className="icon-button" type="button" aria-label="Đóng" title="Đóng" onClick={pageActions.clearError}><X size={14} strokeWidth={1.75} /></button></div>}
-          <ResultTabs ids={openTabs} activeId={creating ? undefined : activeId} records={session.records} results={session.results} encodings={encodings} creating={creating}
-            onSelect={(id) => { setCreate(null); dispatch(viewResult(id)); }} onClose={(id) => dispatch(tabClosed(id))} onNew={startCreate} />
+          {pageActions.notice && <div className="notice ok" role="status">{pageActions.notice}<button className="icon-button" type="button" aria-label="Đóng thông báo" title="Đóng" onClick={pageActions.clearNotice}><X size={14} strokeWidth={1.75} /></button></div>}
+        {pageActions.error && <div className="notice error">{pageActions.error}<button className="icon-button" type="button" aria-label="Đóng" title="Đóng" onClick={pageActions.clearError}><X size={14} strokeWidth={1.75} /></button></div>}
+          <ResultTabs ids={openTabs} activeId={creating || liveShown ? undefined : activeId} records={session.records} results={session.results} encodings={encodings} creating={creating}
+            live={live !== null ? liveShown : null} onLive={() => { setCreate(null); setLiveState((value) => ({ ...value, show: true })); }}
+            onSelect={(id) => { setCreate(null); setLiveState((value) => ({ ...value, show: false })); dispatch(viewResult(id)); }} onClose={(id) => dispatch(tabClosed(id))} onNew={startCreate} />
           {creating ? (creating.step === "build"
             ? <ChartBuilder key={creating.kind} wid={wid} tables={workspaceSchema.tables} initialTable={selectedTable?.name} kind={creating.kind} saving={saving} saveError={saveError}
               onBack={() => setCreate({ step: "start" })} onSave={(body, addToPage) => void saveManual(body, addToPage)} />
             : <ChartStart tables={workspaceSchema.tables} onPick={(kind) => { setSaveError(""); setCreate({ step: "build", kind }); }} />)
-          : ask.status === "running" ? <article className="analysis-block analysis-pending"><p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{ask.question}</p><Card title={ask.question}><div className="skeleton" aria-label="Đang xử lý"><div /><div /><div /></div></Card></article>
+          : liveShown ? <div className="report-pane"><ReportStory sid={session.sid} live={live} /></div>
+          : preparing ? <div className="report-pane"><ReportPreparing done={ask.steps.filter((step) => step.id.startsWith("report-step-") && step.status !== "running").length} total={ask.reportTotal} /></div>
+          : running && live === null && !reportWritten ? <article className="analysis-block analysis-pending"><p className="block-question"><MessageSquare size={14} strokeWidth={1.75} aria-hidden />{ask.question}</p><Card title={ask.question}><div className="skeleton" aria-label="Đang xử lý"><div /><div /><div /></div></Card></article>
             : visibleRecord && (visibleRecord.question_type === "report"
-              ? <div className="report-pane"><ReportView key={visibleRecord.id} record={visibleRecord} sid={session.sid} /></div>
+              ? <div className="report-pane">{isMarkdownReport(visibleRecord.report)
+                ? <ReportStory key={visibleRecord.id} record={visibleRecord} sid={session.sid} />
+                : <ReportView key={visibleRecord.id} record={visibleRecord} sid={session.sid} />}</div>
               : <AnalysisBlock key={visibleRecord.id} record={visibleRecord} encoding={encodings[visibleRecord.id] ?? initialEncoding(visibleRecord)}
                 requested={requestedResults} onResult={onResult} onSelect={(id) => dispatch(viewResult(id))} onAsk={onAsk}
                 pageReady={pageActions.ready} added={pageActions.added(session.sid, visibleRecord.id)} onAdd={pageActions.add}
@@ -160,7 +174,7 @@ export function DataScreen({ wid, workspaceSchema, onSchemaReload, onSource, onR
   </div>;
 }
 
-function ResultTabs({ ids, activeId, records, results, encodings, creating, onSelect, onClose, onNew }: {
+function ResultTabs({ ids, activeId, records, results, encodings, creating, live, onLive, onSelect, onClose, onNew }: {
   ids: string[];
   activeId: string | undefined;
   records: Record<string, ResultRecord>;
@@ -168,6 +182,9 @@ function ResultTabs({ ids, activeId, records, results, encodings, creating, onSe
   encodings: Record<string, ReturnType<typeof defaultEncoding>>;
   onSelect: (id: string) => void;
   creating: Create | null;
+  /** null: no report is being written; otherwise whether its tab is the one shown. */
+  live: boolean | null;
+  onLive: () => void;
   onClose: (id: string) => void;
   onNew: () => void;
 }) {
@@ -184,6 +201,9 @@ function ResultTabs({ ids, activeId, records, results, encodings, creating, onSe
         <button type="button" className="tab-close" aria-label={`Đóng ${id}`} title={`Đóng ${id}`} onClick={() => onClose(id)}><X size={12} strokeWidth={1.75} /></button>
       </div>;
     })}
+    {live !== null && <div className={live ? "result-tab active" : "result-tab"}>
+      <button type="button" role="tab" aria-selected={live} onClick={onLive}><PenLine size={14} strokeWidth={1.75} aria-hidden />Đang viết báo cáo…</button>
+    </div>}
     <div className={creating ? "result-tab new-chart-tab active" : "result-tab new-chart-tab"}>
       <button type="button" role="tab" aria-selected={creating !== null} onClick={onNew}>+ Biểu đồ mới</button>
     </div>

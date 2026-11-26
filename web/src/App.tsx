@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { workspaceIdentity } from "./api/identity";
 import { thumbnailCache } from "./chart/thumbnailCache";
 import { Loader2 } from "lucide-react";
@@ -7,6 +7,7 @@ import { ApiError, api, setUnauthorizedHandler } from "./api/client";
 import type { AskRequest, AuthMe, ReportRequestBody, ResultRecord, WorkspaceSchema } from "./api/types";
 import { postSSE } from "./api/sse";
 import { Assistant } from "./components/Assistant";
+import { AssistantResizer, useAssistantWidth } from "./components/AssistantResizer";
 import { DataLoader } from "./components/DataLoader";
 import { DataScreen } from "./components/DataScreen";
 import { LoginScreen } from "./components/LoginScreen";
@@ -17,9 +18,10 @@ import { ModelScreen } from "./components/ModelScreen";
 import { TopBar } from "./components/TopBar";
 import { UsersScreen } from "./components/UsersScreen";
 import { HomeScreen, LAST_WORKSPACE_KEY, PENDING_ASK_KEY } from "./components/HomeScreen";
+import { pickPage } from "./page/activePage";
 import { parseRoute, routeHref, type Route, type Screen } from "./routing";
 import { useAppDispatch, useAppSelector } from "./store";
-import { authLost, authResolved, bootstrapped, eventReceived, modelSelected, pageLoaded, previewLoaded, questionFailed, questionStarted, questionStopped, resultLoaded, resultsMerged, sessionLoaded, signedOut, viewResult, workspaceChanged } from "./store/appSlice";
+import { authLost, authResolved, bootstrapped, eventReceived, modelSelected, pageLoaded, pagesLoaded, previewLoaded, questionFailed, questionStarted, questionStopped, resultLoaded, resultsMerged, sessionLoaded, signedOut, viewResult, workspaceChanged } from "./store/appSlice";
 
 const PENDING_ASK_TTL_MS = 2 * 60 * 1000;
 
@@ -55,7 +57,15 @@ function AppRoutes() {
     return () => window.removeEventListener("hashchange", change);
   }, []);
   const closeCreate = useCallback(() => { window.location.hash = "#/"; }, []);
-  const missingWorkspace = () => { setFlash("Không tìm thấy workspace"); window.location.hash = "#/"; };
+  // Stable callbacks: WorkspaceRoute reloads (and aborts a running stream) when these change, and a report opens the analysis screen while it is still streaming.
+  const missingWorkspace = useCallback(() => { setFlash("Không tìm thấy workspace"); window.location.hash = "#/"; }, []);
+  const routeRef = useRef(route);
+  useEffect(() => { routeRef.current = route; }, [route]);
+  const sessionMissing = useCallback(() => {
+    const current = routeRef.current;
+    if (current.kind !== "workspace" && current.kind !== "session") return;
+    setFlash("Phiên không còn tồn tại"); window.location.hash = routeHref({ kind: "workspace", wid: current.wid, screen: current.screen });
+  }, []);
   const blockedUsers = route.kind === "users" && (auth.status === "disabled" || auth.role !== "admin");
   useEffect(() => {
     if (!blockedUsers) return;
@@ -65,7 +75,7 @@ function AppRoutes() {
   const content = route.kind === "users" ? (blockedUsers ? null : <Standalone><Rail /><UsersScreen /></Standalone>) : route.kind === "list" ? <Standalone><Rail /><HomeScreen /></Standalone> : route.kind === "new" ? <Standalone><Rail /><HomeScreen createOpen onCloseCreate={closeCreate} /></Standalone>
     : route.kind === "add" ? <AddRoute wid={route.wid} onMissing={missingWorkspace} />
       : <WorkspaceRoute key={`${route.wid}:${route.kind === "session" ? route.sid : ""}`} wid={route.wid} sid={route.kind === "session" ? route.sid : undefined} onMissing={missingWorkspace}
-        screen={route.screen} onSessionMissing={() => { setFlash("Phiên không còn tồn tại"); window.location.hash = routeHref({ kind: "workspace", wid: route.wid, screen: route.screen }); }} />;
+        screen={route.screen} onSessionMissing={sessionMissing} />;
   return <>{flash && <div className="notice error route-flash">{flash}</div>}{content}</>;
 }
 
@@ -89,12 +99,22 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
   const dispatch = useAppDispatch(); const app = useAppSelector((state) => state.app);
   const [workspaceSchema, setWorkspaceSchema] = useState<WorkspaceSchema | null>(null); const [ready, setReady] = useState(false);
   const [assistantHidden, setAssistantHidden] = useState(() => storageGet(localStorage, "viqa.assistant-hidden") === "1");
+  const assistantWidth = useAssistantWidth();
   const [presenting, setPresenting] = useState(false); const [pageLoadError, setPageLoadError] = useState("");
   const [initialScreen] = useState(screen);
   const controller = useRef<AbortController | null>(null); const lastRequest = useRef<RetryRequest | null>(null);
   const loadPreview = useCallback(async (name: string) => { try { dispatch(previewLoaded(await api.workspacePreview(wid, name))); } catch { /* table remains selectable */ } }, [dispatch, wid]);
   const loadResult = useCallback(async (id: string) => { if (!app.session.sid) return; if (app.session.records[id]?.rows) return app.session.records[id]; try { const value = await api.result(app.session.sid, id); dispatch(resultLoaded(value)); return value; } catch { return undefined; } }, [app.session.records, app.session.sid, dispatch]);
-  const loadPage = useCallback(async () => { setPageLoadError(""); try { dispatch(pageLoaded(await api.page(wid))); } catch (error) { setPageLoadError(error instanceof ApiError ? error.detail : error instanceof Error ? error.message : "Không thể tải Tổng quan"); } }, [dispatch, wid]);
+  const loadPage = useCallback(async () => {
+    setPageLoadError("");
+    try {
+      const { pages } = await api.pages(wid);
+      dispatch(pagesLoaded(pages));
+      const pid = pickPage(wid, pages);
+      if (!pid) throw new Error("Không có trang tổng quan nào");
+      dispatch(pageLoaded(await api.pageById(wid, pid)));
+    } catch (error) { setPageLoadError(error instanceof ApiError ? error.detail : error instanceof Error ? error.message : "Không thể tải Tổng quan"); }
+  }, [dispatch, wid]);
   const reloadSchema = useCallback(async () => { const value = await api.workspaceSchema(wid); setWorkspaceSchema(value); dispatch(bootstrapped({ health: app.health ?? { status: "ok", dataset: value.dataset, tables: value.tables.length, fake_llm: false }, schema: value, models: app.models })); }, [app.health, app.models, dispatch, wid]);
   useEffect(() => {
     let active = true;
@@ -143,17 +163,18 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
     if (!app.session.sid || app.ask.status === "running") return;
     const question = body.focus || "Báo cáo từ trang tổng quan";
     lastRequest.current = { kind: "report", body }; dispatch(questionStarted(question)); controller.current = new AbortController();
-    let failed = false;
+    // The analysis screen opens as soon as the server starts streaming, so the text can be read while it is written; a refused request stays where it was.
+    let opened = false;
     try {
-      await postSSE(`/api/sessions/${encodeURIComponent(app.session.sid)}/report`, { ...body, model_id: app.selectedModel }, (message) => dispatch(eventReceived(message)), controller.current.signal);
+      await postSSE(`/api/sessions/${encodeURIComponent(app.session.sid)}/report`, { ...body, model_id: app.selectedModel }, (message) => {
+        if (!opened) { opened = true; window.location.hash = routeHref({ kind: "session", wid, sid: app.session.sid, screen: "data" }); }
+        dispatch(eventReceived(message));
+      }, controller.current.signal);
     } catch (error) {
-      failed = true;
       if (!controller.current.signal.aborted) dispatch(questionFailed(error instanceof ApiError ? error.detail : error instanceof Error ? error.message : "Lỗi mạng"));
     } finally {
       try { dispatch(resultsMerged(await api.results(app.session.sid))); } catch { /* keep streamed records */ }
     }
-    if (failed) return;
-    window.location.hash = routeHref({ kind: "session", wid, sid: app.session.sid, screen: "data" });
   }, [app.ask.status, app.selectedModel, app.session.sid, dispatch, wid]);
   // Repeat the exact request that failed: follow-up context, no_clarify flag, or the report body.
   const retry = () => { const last = lastRequest.current; if (!last) return; if (last.kind === "ask") void ask(last.question, last.parentId, last.noClarify); else void writeReport(last.body); };
@@ -170,9 +191,11 @@ function WorkspaceRoute({ wid, sid, screen, onMissing, onSessionMissing }: { wid
     : screen === "page" ? <PageScreen wid={wid} presenting={presenting} onExitPresenting={() => setPresenting(false)} loadError={pageLoadError} onRetry={() => void loadPage()} onReport={writeReport} />
       : <CatalogScreen wid={wid} schema={workspaceSchema} onSchemaReload={reloadSchema} modelId={app.selectedModel || undefined} />;
   if (presenting && screen === "page") return <div className="presentation-shell">{screenContent}</div>;
-  return <div className={assistantVisible ? "app-shell" : "app-shell assistant-hidden"}>
+  const shellClass = ["app-shell", assistantVisible ? "" : "assistant-hidden", assistantVisible && assistantWidth.resizing ? "resizing" : ""].filter(Boolean).join(" ");
+  const shellStyle = assistantVisible && assistantWidth.width !== null ? { "--assistant-width": `${assistantWidth.width}px` } as CSSProperties : undefined;
+  return <div className={shellClass} style={shellStyle}>
     <Rail wid={wid} sid={sid} screen={screen} />
     <section className="workspace-center"><TopBar wid={wid} screen={screen} assistantHidden={assistantHidden} onAssistantHiddenChange={setAssistantHidden} onPresent={() => setPresenting(true)} /><div className="screen-scroll">{screenContent}</div></section>
-    {assistantVisible && <div className="assistant-column"><Assistant wid={wid} screen={screen} onAsk={(question, parentId, noClarify) => void ask(question, parentId, noClarify)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={retry} onResult={loadResult} onOpen={openResult} /></div>}
+    {assistantVisible && <div className="assistant-column"><Assistant wid={wid} screen={screen} onAsk={(question, parentId, noClarify) => void ask(question, parentId, noClarify)} onStop={() => { controller.current?.abort(); dispatch(questionStopped()); }} onRetry={retry} onResult={loadResult} onOpen={openResult} /><AssistantResizer control={assistantWidth} /></div>}
   </div>;
 }

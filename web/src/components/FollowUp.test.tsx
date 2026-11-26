@@ -78,7 +78,8 @@ it("sends the selected successful result as parent until the follow-up chip is r
   const onAsk = vi.fn();
   renderAssistant(store, { onAsk });
 
-  expect(screen.getByText("Hỏi tiếp từ kq_1")).toBeInTheDocument();
+  expect(screen.getByText("Hỏi tiếp: Liệt kê sản phẩm")).toHaveAttribute("title", "Liệt kê sản phẩm");
+  expect(screen.queryByText(/kq_1/)).not.toBeInTheDocument();
   expect(screen.getByPlaceholderText("Hỏi về dữ liệu…")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Câu hỏi tiếp theo"), { target: { value: "Chỉ lấy 3 dòng" } });
   fireEvent.click(screen.getByRole("button", { name: "Hỏi" }));
@@ -179,14 +180,23 @@ describe("Assistant conversation", () => {
   });
 
   it("adds a successful result last, disables an existing result, and omits failed results", async () => {
-    vi.spyOn(api, "savePage").mockImplementation(async (_wid, body) => ({ ...body, updated_at: "now", items: body.items.map((item) => ({ ...item, missing: false, result: null })) }));
+    vi.spyOn(api, "savePageById").mockImplementation(async (_wid, pid, body) => ({ ...body, id: pid, updated_at: "now", items: body.items.map((item) => ({ ...item, missing: false, result: null })) }));
     const failed = { ...result, id: "kq_bad", status: "error" as const, error: "Hỏng" };
     const store = assistantStore([result, failed]);
-    store.dispatch(pageLoaded({ title: "Trang", subtitle: "", updated_at: null, items: [{ id: "old", kind: "note", width: 6, text: "Cũ", missing: false, result: null }] }));
+    store.dispatch(pageLoaded({ id: "p1", title: "Trang", subtitle: "", updated_at: null, items: [{ id: "old", kind: "note", width: 6, text: "Cũ", missing: false, result: null }] }));
     renderAssistant(store);
     expect(screen.getAllByRole("button", { name: "Thêm vào Tổng quan" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Thêm vào Tổng quan" }));
-    await waitFor(() => expect(vi.mocked(api.savePage).mock.calls.at(-1)?.[1].items.at(-1)).toMatchObject({ result_id: "kq_1", session_id: "sid" }));
+    await waitFor(() => expect(vi.mocked(api.savePageById).mock.calls.at(-1)?.[2].items.at(-1)).toMatchObject({ result_id: "kq_1", session_id: "sid" }));
     expect(await screen.findByRole("button", { name: "Đã có trên Tổng quan" })).toBeDisabled();
   });
+});
+
+it("cuts a long question of the follow-up chip at 40 characters and keeps the full text as the title", () => {
+  const long = "Câu hỏi rất dài về doanh thu của từng vùng trong suốt cả năm vừa qua";
+  const store = assistantStore([{ ...result, question: long }]);
+  store.dispatch(viewResult("kq_1"));
+  renderAssistant(store);
+  const chip = screen.getByText(`Hỏi tiếp: ${long.slice(0, 40)}…`);
+  expect(chip).toHaveAttribute("title", long);
 });

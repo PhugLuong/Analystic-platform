@@ -4,15 +4,6 @@ import { ArrowRight, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 import { ApiError, api } from "../api/client";
 import type { Proposals, WorkspaceSchema } from "../api/types";
 
-function ageLabel(value: string) {
-  const time = new Date(value).getTime();
-  if (Number.isNaN(time)) return value;
-  const minutes = Math.max(0, Math.floor((Date.now() - time) / 60_000));
-  if (minutes < 60) return `${minutes} phút trước`;
-  if (minutes < 1440) return `${Math.floor(minutes / 60)} giờ trước`;
-  return new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(time));
-}
-
 function defaultSelection(value: Proposals) {
   return {
     tables: new Set(value.tables.map((item) => item.table)),
@@ -66,7 +57,7 @@ export function ProposalsPanel({ wid, schema, onSchemaReload, modelId }: { wid: 
   const tableNames = [...new Set(data.columns.map((item) => item.table))];
   const currentDescription = (table: string, column: string) => schema.tables.find((item) => item.name === table)?.columns.find((item) => item.name === column)?.description_vi ?? "";
   return <section className="proposals-panel">
-    <header><span className="proposal-label">ĐỀ XUẤT CỦA AI</span><span className="muted">{data.model_id} · {ageLabel(data.created_at)}</span></header>
+    <header><span className="proposal-label">ĐỀ XUẤT CỦA AI</span></header>
     {empty ? <p>AI không có đề xuất mới: các trường đã được duyệt hoặc tự sửa</p> : <>
       {data.tables.length > 0 && <div className="proposal-group"><h4>Mô tả bảng<GroupActions onAll={() => setGroup("tables", data.tables.map((item) => item.table), true)} onNone={() => setGroup("tables", data.tables.map((item) => item.table), false)} /></h4>
         {data.tables.map((item) => <label className="proposal-row" key={item.table}><input type="checkbox" aria-label={`Chọn bảng ${item.table}`} checked={selection.tables.has(item.table)} onChange={() => toggle("tables", item.table)} /><code>{item.table}</code><span>{item.description_vi}</span></label>)}</div>}

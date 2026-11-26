@@ -12,6 +12,9 @@ class SessionLimitError(RuntimeError):
     pass
 
 
+MAX_PAGES = 20
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat()
 
@@ -66,6 +69,17 @@ class SessionStore:
                     items TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS page_list (
+                    owner TEXT NOT NULL,
+                    page_id TEXT NOT NULL,
+                    position INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    subtitle TEXT NOT NULL,
+                    items TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (owner, page_id)
+                );
+                CREATE INDEX IF NOT EXISTS page_list_by_owner ON page_list(owner, position);
                 CREATE TABLE IF NOT EXISTS starters (
                     workspace_id TEXT PRIMARY KEY,
                     schema_sha TEXT NOT NULL,
@@ -79,6 +93,11 @@ class SessionStore:
             columns = {row["name"] for row in self._connection.execute("PRAGMA table_info(sessions)")}
             if "user_id" not in columns:  # T14a: sessions created before login have no owner
                 self._connection.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT")
+            self._connection.execute(  # T60d: the old one-page-per-owner table becomes page "p1" of the list
+                "INSERT INTO page_list(owner, page_id, position, title, subtitle, items, updated_at) "
+                "SELECT workspace_id, 'p1', 0, title, subtitle, items, updated_at FROM pages "
+                "WHERE workspace_id NOT IN (SELECT owner FROM page_list)"
+            )
 
     @property
     def connection(self) -> sqlite3.Connection:
@@ -171,6 +190,10 @@ class SessionStore:
                 "DELETE FROM pages WHERE workspace_id = ? OR substr(workspace_id, 1, ?) = ?",
                 (workspace_id, len(workspace_id) + 1, f"{workspace_id}@"),
             )
+            self._connection.execute(
+                "DELETE FROM page_list WHERE owner = ? OR substr(owner, 1, ?) = ?",
+                (workspace_id, len(workspace_id) + 1, f"{workspace_id}@"),
+            )
             self._connection.execute("DELETE FROM starters WHERE workspace_id = ?", (workspace_id,))
             cursor = self._connection.execute("DELETE FROM sessions WHERE workspace_id = ?", (workspace_id,))
             return cursor.rowcount
@@ -191,27 +214,139 @@ class SessionStore:
                 (workspace_id, schema_sha, model_id, json.dumps(questions, ensure_ascii=False), _now()),
             )
 
-    def get_page(self, workspace_id: str) -> dict[str, object] | None:
-        """The workspace's Page View (T25a): title, subtitle, ordered cards; None when never saved."""
+    @staticmethod
+    def _page_dict(row: sqlite3.Row) -> dict[str, object]:
+        return {"id": row["page_id"], "title": row["title"], "subtitle": row["subtitle"],
+                "items": json.loads(row["items"]), "updated_at": row["updated_at"]}
+
+    def _page_ids(self, owner: str) -> list[str]:
+        rows = self._connection.execute(
+            "SELECT page_id FROM page_list WHERE owner = ? ORDER BY position, page_id", (owner,)
+        ).fetchall()
+        return [row["page_id"] for row in rows]
+
+    def _renumber(self, owner: str, ids: list[str]) -> None:
+        for position, page_id in enumerate(ids):
+            self._connection.execute(
+                "UPDATE page_list SET position = ? WHERE owner = ? AND page_id = ?", (position, owner, page_id)
+            )
+
+    def _insert_page(self, owner: str, ids: list[str], index: int, title: str, subtitle: str,
+                     items: list[dict[str, object]]) -> str:
+        """Add a page at `index` of the order `ids`; the caller holds the lock and the transaction."""
+        if len(ids) >= MAX_PAGES:
+            raise ValueError(f"Mỗi người chỉ có tối đa {MAX_PAGES} trang tổng quan")
+        page_id = "p" + uuid4().hex[:8]
+        self._connection.execute(
+            "INSERT INTO page_list(owner, page_id, position, title, subtitle, items, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (owner, page_id, len(ids), title, subtitle,
+             json.dumps(items, ensure_ascii=False, separators=(",", ":")), _now()),
+        )
+        ids.insert(index, page_id)
+        self._renumber(owner, ids)
+        return page_id
+
+    def list_pages(self, owner: str) -> list[dict[str, object]]:
+        """T60d: the owner's pages in order, each with its number of non-note cards."""
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT page_id, title, position, items, updated_at FROM page_list WHERE owner = ? "
+                "ORDER BY position, page_id", (owner,)
+            ).fetchall()
+        return [{"id": row["page_id"], "title": row["title"], "position": row["position"],
+                 "cards": sum(1 for card in json.loads(row["items"]) if card.get("kind") != "note"),
+                 "updated_at": row["updated_at"]} for row in rows]
+
+    def get_page_by_id(self, owner: str, page_id: str) -> dict[str, object] | None:
         with self._lock:
             row = self._connection.execute(
-                "SELECT title, subtitle, items, updated_at FROM pages WHERE workspace_id = ?", (workspace_id,)
+                "SELECT page_id, title, subtitle, items, updated_at FROM page_list WHERE owner = ? AND page_id = ?",
+                (owner, page_id),
             ).fetchone()
-        if row is None:
-            return None
-        return {"title": row["title"], "subtitle": row["subtitle"], "items": json.loads(row["items"]),
-                "updated_at": row["updated_at"]}
+        return None if row is None else self._page_dict(row)
+
+    def create_page(self, owner: str, title: str, subtitle: str = "",
+                    items: list[dict[str, object]] | tuple[dict[str, object], ...] = ()) -> str:
+        with self._lock, self._connection:
+            ids = self._page_ids(owner)
+            return self._insert_page(owner, ids, len(ids), title, subtitle, list(items))
+
+    def save_page_by_id(self, owner: str, page_id: str, title: str, subtitle: str,
+                        items: list[dict[str, object]]) -> None:
+        with self._lock, self._connection:
+            cursor = self._connection.execute(
+                "UPDATE page_list SET title = ?, subtitle = ?, items = ?, updated_at = ? "
+                "WHERE owner = ? AND page_id = ?",
+                (title, subtitle, json.dumps(items, ensure_ascii=False, separators=(",", ":")), _now(),
+                 owner, page_id),
+            )
+            if cursor.rowcount == 0:
+                raise KeyError(page_id)
+
+    def rename_page(self, owner: str, page_id: str, title: str) -> None:
+        with self._lock, self._connection:
+            cursor = self._connection.execute(
+                "UPDATE page_list SET title = ?, updated_at = ? WHERE owner = ? AND page_id = ?",
+                (title, _now(), owner, page_id),
+            )
+            if cursor.rowcount == 0:
+                raise KeyError(page_id)
+
+    def move_page(self, owner: str, page_id: str, position: int) -> None:
+        with self._lock, self._connection:
+            ids = self._page_ids(owner)
+            if page_id not in ids:
+                raise KeyError(page_id)
+            ids.remove(page_id)
+            ids.insert(max(0, min(position, len(ids))), page_id)
+            self._renumber(owner, ids)
+
+    def duplicate_page(self, owner: str, page_id: str) -> str:
+        with self._lock, self._connection:
+            row = self._connection.execute(
+                "SELECT title, subtitle, items FROM page_list WHERE owner = ? AND page_id = ?", (owner, page_id)
+            ).fetchone()
+            if row is None:
+                raise KeyError(page_id)
+            items = json.loads(row["items"])
+            for card in items:
+                card["id"] = "c" + uuid4().hex[:8]
+            ids = self._page_ids(owner)
+            return self._insert_page(owner, ids, ids.index(page_id) + 1, f"{row['title']} (bản sao)"[:120],
+                                     row["subtitle"], items)
+
+    def delete_page(self, owner: str, page_id: str) -> None:
+        with self._lock, self._connection:
+            ids = self._page_ids(owner)
+            if page_id not in ids:
+                raise KeyError(page_id)
+            if len(ids) == 1:
+                raise ValueError("Không thể xóa trang cuối cùng")
+            self._connection.execute("DELETE FROM page_list WHERE owner = ? AND page_id = ?", (owner, page_id))
+            ids.remove(page_id)
+            self._renumber(owner, ids)
+
+    def get_page(self, workspace_id: str) -> dict[str, object] | None:
+        """The owner's first Page View (T25a, T60d): id, title, subtitle, ordered cards; None when never saved."""
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT page_id, title, subtitle, items, updated_at FROM page_list WHERE owner = ? "
+                "ORDER BY position, page_id LIMIT 1", (workspace_id,)
+            ).fetchone()
+        return None if row is None else self._page_dict(row)
 
     def save_page(self, workspace_id: str, title: str, subtitle: str, items: list[dict[str, object]]) -> None:
         with self._lock, self._connection:
+            ids = self._page_ids(workspace_id)
+            if not ids:
+                self._insert_page(workspace_id, ids, 0, title, subtitle, items)
+                return
             self._connection.execute(
-                """
-                INSERT INTO pages(workspace_id, title, subtitle, items, updated_at) VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(workspace_id) DO UPDATE SET
-                    title = excluded.title, subtitle = excluded.subtitle,
-                    items = excluded.items, updated_at = excluded.updated_at
-                """,
-                (workspace_id, title, subtitle, json.dumps(items, ensure_ascii=False, separators=(",", ":")), _now()),
+                "UPDATE page_list SET title = ?, subtitle = ?, items = ?, updated_at = ? "
+                "WHERE owner = ? AND page_id = ?",
+                (title, subtitle, json.dumps(items, ensure_ascii=False, separators=(",", ":")), _now(),
+                 workspace_id, ids[0]),
             )
 
     def owns_result(self, workspace_id: str, session_id: str, result_id: str) -> bool:

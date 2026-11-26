@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Iterator, Mapping, Sequence
 from typing import TypeVar, cast
 
 from pydantic import BaseModel
@@ -19,7 +20,7 @@ from viqa.contracts import (
     StartersOutput,
     Usage,
 )
-from viqa.llm import LLMError, Messages
+from viqa.llm import LLMError, Messages, TextStream
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -105,8 +106,73 @@ def _scripted_insight_v2(messages: Messages) -> InsightOutputV2:
                            next_questions=list(INSIGHT_QUESTIONS))
 
 
+STREAM_PIECE = 16  # characters per piece of the sample report, and the pause that makes the typing visible
+STREAM_PAUSE_S = 0.02
+_FINDING_HEAD = re.compile(r"^F(\d+)\. Câu hỏi: (.*)$")
+
+
+def _prompt_findings(system: str) -> list[tuple[int, str, list[str]]]:
+    """(number, question, fact lines) of every finding in a report prompt."""
+    found: list[tuple[int, str, list[str]]] = []
+    in_facts = False
+    for line in system.splitlines():
+        head = _FINDING_HEAD.match(line)
+        if head:
+            found.append((int(head.group(1)), head.group(2).strip(), []))
+            in_facts = False
+        elif line.strip() == "Dữ kiện:":
+            in_facts = True
+        elif in_facts and line.startswith("  - "):
+            found[-1][2].append(line[4:].strip())
+        else:
+            in_facts = False
+    return found
+
+
+def sample_report(findings: Sequence[tuple[int, str, list[str]]]) -> str:
+    """T60b: a sample Markdown report in the frame of the real writer, told from the facts of the prompt (every number
+    is copied from them, so it passes the check)."""
+    usable = [item for item in findings if item[2]]
+    lines = ["# Bức tranh đơn hàng và những điểm cần chú ý", "",
+             "Báo cáo tổng hợp các phân tích đã thực hiện trên dữ liệu bán hàng, đi từ quy mô chung tới từng chi tiết. "
+             "Thông điệp chính là các chỉ số dưới đây đủ để định hướng những quyết định tiếp theo.", "",
+             "## Tóm tắt điều hành", ""]
+    lines += [f"- {facts[0]}" for _, _, facts in usable[:5]]
+    for index, (number, question, facts) in enumerate(usable):
+        lead = "Trước hết, " if index == 0 else "Tiếp theo, "
+        lines += ["", f"## {question.rstrip('?').strip()}", "",
+                  f"{lead}số liệu cho câu hỏi này được tính trực tiếp từ dữ liệu.", "",
+                  f"![{question.rstrip('?').strip()}](chart://F{number})", "", " ".join(facts[:2]),
+                  "Điểm này gợi ý rằng ban lãnh đạo nên đặt nó cạnh các chỉ số khác trước khi kết luận."]
+    first = usable[0][2][0].rstrip(".") if usable else "dữ kiện đã tính"
+    second = usable[-1][2][0].rstrip(".") if usable else "dữ kiện đã tính"
+    lines += ["", "## Đề xuất quyết định", "",
+              f"1. **Giữ đà cho chỉ số đang tốt** — Căn cứ: {first}. Hành động: rà soát nguồn lực và kế hoạch "
+              "bán hàng để duy trì kết quả này. Chỉ số theo dõi: giá trị của chỉ số này theo từng kỳ. "
+              "Ưu tiên: Cao.",
+              f"2. **Đào sâu điểm cần hiểu thêm** — Căn cứ: {second}. Hành động: phân tích thêm theo nhóm "
+              "khách hàng và sản phẩm để tìm nguyên nhân có thể kiểm chứng. Chỉ số theo dõi: chênh lệch giữa "
+              "các nhóm. Ưu tiên: Trung bình.",
+              "", "## Lưu ý và giới hạn", "",
+              "- Đây là bài mẫu của chế độ giả lập; nguyên nhân của các biến động cần được kiểm chứng "
+              "trước khi kết luận."]
+    return chr(10).join(lines)
+
+
 class ScriptedLLM:
     """Deterministic development LLM; it never imports a provider or performs network I/O."""
+
+    def stream_text(self, messages: Messages) -> TextStream:
+        """T60b: the sample report, typed out piece by piece so the dev mode shows the streaming."""
+        text = sample_report(_prompt_findings(messages[0].get("content", "") if messages else ""))
+
+        def pieces(usage: Usage) -> Iterator[str]:
+            usage.calls += 1
+            for start in range(0, len(text), STREAM_PIECE):
+                time.sleep(STREAM_PAUSE_S)
+                yield text[start:start + STREAM_PIECE]
+
+        return TextStream(pieces)
 
     def __init__(self, scripts: Mapping[str, Sequence[str]] | None = None):
         source = scripts or DEFAULT_SCRIPTS

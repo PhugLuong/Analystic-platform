@@ -46,4 +46,13 @@ describe("chart axis text size (T28)", () => {
     unmount();
     expect(disconnect).toHaveBeenCalled();
   });
+
+  it("keeps a fixed numeric width instead of following the pane", async () => {
+    const observed = vi.fn();
+    vi.stubGlobal("ResizeObserver", class { observe = observed; disconnect = vi.fn(); });
+    render(<ChartView id="kq_1" spec={{ mark: "bar", width: 480 } as never} onView={() => undefined} />);
+    await waitFor(() => expect(mocks.current).toBe(300));
+    await Promise.resolve();
+    expect(observed).not.toHaveBeenCalled();
+  });
 });

@@ -9,8 +9,8 @@ import { makeStore } from "../store";
 import { bootstrapped, sessionLoaded } from "../store/appSlice";
 import { ResultBody, StatusCard } from "./ResultParts";
 
-const chartSpecs: { height: number }[] = [];
-vi.mock("./ChartView", () => ({ ChartView: ({ spec }: { spec: { height: number } }) => { chartSpecs.push(spec); return <div data-testid="chart" />; } }));
+const chartSpecs: { width: number | string; height: number }[] = [];
+vi.mock("./ChartView", () => ({ ChartView: ({ spec }: { spec: { width: number | string; height: number } }) => { chartSpecs.push(spec); return <div data-testid="chart" />; } }));
 
 const document_: DataDocument = {
   summary: ["Tóm tắt"], issues: [], relations: [], conventions: [],
@@ -36,20 +36,43 @@ function renderResult(record: ResultRecord, overrides: Partial<typeof props> = {
 }
 
 describe("ResultBody", () => {
-  it("sizes the chart to the measured stage height, except for horizontal bars", () => {
-    const observers: (() => void)[] = [];
-    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { observers.push(cb); } observe() {} disconnect() {} });
-    const client = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
+  it("names the parent result by its question cut at 80 characters, never by its id, and falls back to \"kết quả trước\"", () => {
+    const long = "Câu hỏi của kết quả cha ".repeat(6);
+    const parent: ResultRecord = { ...base, id: "kq_1", question: long };
+    const child: ResultRecord = { ...base, id: "kq_2", parent_id: "kq_1" };
+    const onOpenParent = vi.fn();
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "session-a", results: [parent, child] }));
+    const view = render(<Provider store={store}><ResultBody {...props} record={child} onOpenParent={onOpenParent} /></Provider>);
+    const link = view.container.querySelector(".parent-result")!;
+    expect(link).toHaveTextContent(`${long.slice(0, 80)}…`);
+    expect(link.textContent).not.toContain("kq_1");
+    fireEvent.click(link);
+    expect(onOpenParent).toHaveBeenCalledWith("kq_1");
+    view.unmount();
+    const missing = renderResult({ ...child, parent_id: "kq_7" });
+    expect(missing.container.querySelector(".parent-result")).toHaveTextContent("kết quả trước");
+    expect(missing.container.textContent).not.toContain("kq_7");
+  });
+
+  it("keeps a short parent question whole", () => {
+    const parent: ResultRecord = { ...base, id: "kq_1", question: "Doanh thu theo vùng?" };
+    const child: ResultRecord = { ...base, id: "kq_2", parent_id: "kq_1" };
+    const store = makeStore();
+    store.dispatch(sessionLoaded({ sid: "session-a", results: [parent, child] }));
+    const { container } = render(<Provider store={store}><ResultBody {...props} record={child} /></Provider>);
+    expect(container.querySelector(".parent-result")).toHaveTextContent("Doanh thu theo vùng?");
+  });
+
+  it("draws a compact fixed-size chart and stretches horizontal bars with the row count", () => {
     const record: ResultRecord = { ...base, columns: [{ name: "c", duckdb_type: "VARCHAR", kind: "str" }, { name: "n", duckdb_type: "BIGINT", kind: "num" }], rows: [["a", 1], ["b", 2]] };
     const channels = { x: { field: "c", aggregate: "none" as const }, y: { field: "n", aggregate: "none" as const } };
-    try {
-      chartSpecs.length = 0;
-      renderResult(record, { encoding: { chartKind: "barV", channels, ordered: false } });
-      expect(chartSpecs.at(-1)!.height).toBe(192);
-      chartSpecs.length = 0;
-      renderResult(record, { encoding: { chartKind: "barH", channels: { x: channels.y, y: channels.x }, ordered: false } });
-      expect(chartSpecs.at(-1)!.height).toBeGreaterThanOrEqual(192);
-    } finally { client.mockRestore(); vi.unstubAllGlobals(); }
+    chartSpecs.length = 0;
+    renderResult(record, { encoding: { chartKind: "barV", channels, ordered: false } });
+    expect(chartSpecs.at(-1)).toMatchObject({ width: 480, height: 300 });
+    const many: ResultRecord = { ...record, rows: Array.from({ length: 30 }, (_, index) => [`c${index}`, index]) };
+    renderResult(many, { encoding: { chartKind: "barH", channels: { x: channels.y, y: channels.x }, ordered: false } });
+    expect(chartSpecs.at(-1)).toMatchObject({ width: 480, height: 660 });
   });
 
   it("shows only the data document, without drawers or a data table, for describe records", () => {
@@ -64,7 +87,7 @@ describe("ResultBody", () => {
     expect(container.querySelector(".insight-text")).toBeNull();
     expect(screen.queryByText("Số liệu chính")).not.toBeInTheDocument();
     expect(container.querySelector(".chart-row")!.compareDocumentPosition(container.querySelector(".result-table")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(container.querySelector(".result-table-head")).toHaveTextContent("kq_1 · 1 dòng × 1 cột");
+    expect(container.querySelector(".result-table-head")).toHaveTextContent("1 dòng × 1 cột");
   });
 
   it("shows the key facts only inside the SQL pane", () => {
@@ -198,14 +221,14 @@ describe("ResultBody split", () => {
     expect(stored()).toBe("0.8");
   });
 
-  it("zooms the chart with the quick buttons without passing the limits", () => {
+  it("grows and shrinks the chart share with the area buttons without passing the limits", () => {
     renderResult(chartRecord, chartProps);
-    fireEvent.click(screen.getByRole("button", { name: "Phóng to biểu đồ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mở rộng vùng biểu đồ" }));
     expect(separator()).toHaveAttribute("aria-valuenow", "60");
-    fireEvent.click(screen.getByRole("button", { name: "Thu nhỏ biểu đồ" }));
-    fireEvent.click(screen.getByRole("button", { name: "Thu nhỏ biểu đồ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Thu hẹp vùng biểu đồ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Thu hẹp vùng biểu đồ" }));
     expect(separator()).toHaveAttribute("aria-valuenow", "40");
-    for (let i = 0; i < 6; i += 1) fireEvent.click(screen.getByRole("button", { name: "Phóng to biểu đồ" }));
+    for (let i = 0; i < 6; i += 1) fireEvent.click(screen.getByRole("button", { name: "Mở rộng vùng biểu đồ" }));
     expect(separator()).toHaveAttribute("aria-valuenow", "80");
   });
 
@@ -222,7 +245,9 @@ describe("ResultBody split", () => {
   it("has no separator for KPI results, table-only results or a maximized table", () => {
     const kpi = renderResult(base, { encoding: { chartKind: "kpi", channels: { y: { field: "n", aggregate: "none" } }, ordered: false } });
     expect(screen.queryByRole("separator")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mở rộng vùng biểu đồ" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Phóng to biểu đồ" })).toBeNull();
+    expect(screen.queryByRole("slider", { name: "Mức thu phóng biểu đồ" })).toBeNull();
     kpi.unmount();
     const plain = renderResult(base);
     expect(screen.queryByRole("separator")).toBeNull();
@@ -240,5 +265,52 @@ describe("ResultBody split", () => {
     expect(separator()).toHaveAttribute("aria-valuenow", "50");
     fireEvent.keyDown(separator(), { key: "ArrowDown" });
     expect(separator()).toHaveAttribute("aria-valuenow", "55");
+  });
+});
+
+describe("ResultBody chart zoom (T60a)", () => {
+  const chartRecord: ResultRecord = { ...base, columns: [{ name: "g", duckdb_type: "VARCHAR", kind: "str" }, { name: "n", duckdb_type: "BIGINT", kind: "num" }], rows: [["a", 1], ["b", 2]], row_count: 2 };
+  const chartEncoding: ChartEncoding = { chartKind: "barV", channels: { x: { field: "g", aggregate: "none" }, y: { field: "n", aggregate: "sum" } }, ordered: false };
+  afterEach(() => { vi.restoreAllMocks(); window.localStorage.clear(); });
+
+  it("zooms the chart spec with the buttons, the slider and a double-click, and stores the level", () => {
+    chartSpecs.length = 0;
+    renderResult(chartRecord, { encoding: chartEncoding });
+    expect(chartSpecs.at(-1)).toMatchObject({ width: 480, height: 300 });
+    fireEvent.click(screen.getByRole("button", { name: "Phóng to biểu đồ" }));
+    expect(chartSpecs.at(-1)).toMatchObject({ width: 528, height: 330 });
+    expect(window.localStorage.getItem("viqa.chart-zoom")).toBe("110");
+    fireEvent.click(screen.getByRole("button", { name: "Thu nhỏ biểu đồ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Thu nhỏ biểu đồ" }));
+    expect(chartSpecs.at(-1)).toMatchObject({ width: 432, height: 270 });
+    const slider = screen.getByRole("slider", { name: "Mức thu phóng biểu đồ" });
+    expect(slider).toHaveAttribute("min", "50");
+    expect(slider).toHaveAttribute("max", "200");
+    expect(slider).toHaveAttribute("step", "10");
+    fireEvent.change(slider, { target: { value: "200" } });
+    expect(chartSpecs.at(-1)).toMatchObject({ width: 960, height: 600 });
+    expect(screen.getByRole("button", { name: "Phóng to biểu đồ" })).toBeDisabled();
+    fireEvent.doubleClick(slider);
+    expect(chartSpecs.at(-1)).toMatchObject({ width: 480, height: 300 });
+    expect(window.localStorage.getItem("viqa.chart-zoom")).toBe("100");
+  });
+
+  it("restores the stored level for any result and falls back to 100 for garbage", () => {
+    window.localStorage.setItem("viqa.chart-zoom", "150");
+    chartSpecs.length = 0;
+    const first = renderResult(chartRecord, { encoding: chartEncoding });
+    expect(chartSpecs.at(-1)).toMatchObject({ width: 720, height: 450 });
+    first.unmount();
+    window.localStorage.setItem("viqa.chart-zoom", "abc");
+    renderResult(chartRecord, { encoding: chartEncoding });
+    expect(chartSpecs.at(-1)).toMatchObject({ width: 480, height: 300 });
+  });
+
+  it("has no zoom bar for a KPI or a plain table", () => {
+    const kpi = renderResult(base, { encoding: { chartKind: "kpi", channels: { y: { field: "n", aggregate: "none" } }, ordered: false } });
+    expect(screen.queryByRole("slider")).toBeNull();
+    kpi.unmount();
+    renderResult(base);
+    expect(screen.queryByRole("slider")).toBeNull();
   });
 });

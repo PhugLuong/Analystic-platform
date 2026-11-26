@@ -16,7 +16,6 @@ export function TopBar({ screen, assistantHidden = false, onAssistantHiddenChang
   const cloudWarning = workspace?.origin === "upload" && selected?.hosting === "cloud" && !dismissed;
   return <><header className="topbar">
     <nav className="crumbs" aria-label="Đường dẫn"><a className="crumb-root" href="#/">Workspace</a><span className="crumb-sep" aria-hidden>›</span><span className="crumb-ws">{workspace?.name ?? health?.dataset ?? "…"}</span>{screen && <><span className="crumb-sep" aria-hidden>›</span><span className="crumb-screen" title={screenHints[screen]}>{screenNames[screen]}</span></>}</nav>
-    <span className="badge">{workspace?.origin === "sample" ? "Mẫu" : "Của tôi"}</span><span className="badge badge-readonly">Chỉ đọc</span>
     {health?.fake_llm && <span className="badge badge-fake">Giả lập</span>}<div className="topbar-spacer" />
     {screen === "page" && <button type="button" className="presentation-button" onClick={onPresent}><Presentation size={16} strokeWidth={1.75} aria-hidden />Trình chiếu</button>}
     {(screen === "data" || screen === "page") && <button className="icon-button assistant-toggle" type="button" aria-label={assistantHidden ? "Hiện trợ lý" : "Ẩn trợ lý"} title={assistantHidden ? "Hiện trợ lý" : "Ẩn trợ lý"} onClick={() => {

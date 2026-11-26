@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
 import type { ResultRecord } from "./api/types";
@@ -60,7 +60,7 @@ describe("App", () => {
     expect(sessionStorage.getItem("viqa.sid.olist")).toBeNull();
     expect(screen.getByRole("link", { name: "ViSight" })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Số đơn theo trạng thái" }));
-    expect((await screen.findAllByText("kq_1")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/1 dòng × 2 cột/)).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /Đã chạy \d+ bước/ }));
     expect(screen.getByText("Sinh SQL và kiểm an toàn")).toBeInTheDocument();
     const calls = fetchMock.mock.calls.length;
@@ -79,8 +79,9 @@ describe("App", () => {
       if (url === "/api/workspaces/olist/schema") return json({ ...schema, workspace_id: "olist", readonly: true, edited: { tables: [], columns: [] } });
       if (url === "/api/models") return json(models);
       if (url === "/api/sessions?workspace_id=olist") return json([{ id: "s1", workspace_id: "olist", title: "Phiên", created_at: "", updated_at: "", result_count: 1 }]);
-      if (url === "/api/workspaces/olist/page" && init?.method === "PUT") { const body = JSON.parse(String(init.body)); saved.push(body); return json({ ...body, updated_at: "now", items: body.items.map((item: object) => ({ ...item, missing: false, result: answer })) }); }
-      if (url === "/api/workspaces/olist/page") return json({ title: "Trang tổng quan", subtitle: "", items: [], updated_at: null });
+      if (url === "/api/workspaces/olist/pages/p1" && init?.method === "PUT") { const body = JSON.parse(String(init.body)); saved.push(body); return json({ ...body, id: "p1", updated_at: "now", items: body.items.map((item: object) => ({ ...item, missing: false, result: answer })) }); }
+      if (url === "/api/workspaces/olist/pages") return json({ pages: [{ id: "p1", title: "Trang tổng quan", position: 0, cards: 0, updated_at: null }] });
+      if (url === "/api/workspaces/olist/pages/p1") return json({ id: "p1", title: "Trang tổng quan", subtitle: "", items: [], updated_at: null });
       if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
       if (url === "/api/sessions/s1/results/kq_1") return json(answer);
       if (url === "/api/sessions/s1/results") return json([summary]);
@@ -268,7 +269,7 @@ data: {}
 
     expect(await screen.findByText("Ý nghĩa của bảng, cột và quy tắc nghiệp vụ giúp trợ lý trả lời đúng.")).toBeInTheDocument();
     expect(document.querySelector(".screen-head")).toBeNull();
-    expect(screen.getByText("Workspace mẫu chỉ đọc.")).toBeInTheDocument();
+    expect(screen.queryByText("Workspace mẫu chỉ đọc.")).not.toBeInTheDocument();
     expect(document.querySelector(".assistant")).not.toBeInTheDocument();
   });
 
@@ -290,7 +291,8 @@ data: {}
       if (url === "/api/models") return json(models);
       if (url === "/api/sessions?workspace_id=olist") return json([{ id: "s1", workspace_id: "olist", title: "Phiên", created_at: "", updated_at: "", result_count: 1 }]);
       if (url === "/api/sessions/s1/results") return json([answer]);
-      if (url === "/api/workspaces/olist/page") return json({ title: "Trang tổng quan", subtitle: "", items: [], updated_at: null });
+      if (url === "/api/workspaces/olist/pages") return json({ pages: [{ id: "p1", title: "Trang tổng quan", position: 0, cards: 0, updated_at: null }] });
+      if (url === "/api/workspaces/olist/pages/p1") return json({ id: "p1", title: "Trang tổng quan", subtitle: "", items: [], updated_at: null });
       if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
       throw new Error(`Unexpected fetch ${url}`);
     });
@@ -314,7 +316,8 @@ data: {}
       if (url === "/api/sessions?workspace_id=olist") return json([{ id: "s1", workspace_id: "olist", title: "Phiên", created_at: "", updated_at: "", result_count: 1 }]);
       if (url === "/api/sessions/s1/results") return json([answer]);
       if (url === "/api/sessions/s1/report") return reply();
-      if (url === "/api/workspaces/olist/page") return json({ title: "Trang tổng quan", subtitle: "", updated_at: null, items: [{ id: "c1", kind: "table", width: 3, session_id: "s1", result_id: "kq_1", encoding: { chartKind: "table", channels: {}, ordered: false }, missing: false, result: answer }] });
+      if (url === "/api/workspaces/olist/pages") return json({ pages: [{ id: "p1", title: "Trang tổng quan", position: 0, cards: 0, updated_at: null }] });
+      if (url === "/api/workspaces/olist/pages/p1") return json({ id: "p1", title: "Trang tổng quan", subtitle: "", updated_at: null, items: [{ id: "c1", kind: "table", width: 3, session_id: "s1", result_id: "kq_1", encoding: { chartKind: "table", channels: {}, ordered: false }, missing: false, result: answer }] });
       if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
       throw new Error(`Unexpected fetch ${url}`);
     });
@@ -340,7 +343,8 @@ data: {}
         if (url === "/api/models") return json(models);
         if (url === "/api/sessions?workspace_id=olist") return json([{ id: "s1", workspace_id: "olist", title: "Phiên", created_at: "", updated_at: "", result_count: results.length }]);
         if (url === "/api/sessions/s1/results") return json(results);
-        if (url === "/api/workspaces/olist/page") return json({ title: "Trang tổng quan", subtitle: "", updated_at: null, items: [{ id: "c1", kind: "table", width: 3, session_id: "s1", result_id: "kq_1", encoding: { chartKind: "table", channels: {}, ordered: false }, missing: false, result: answer }] });
+        if (url === "/api/workspaces/olist/pages") return json({ pages: [{ id: "p1", title: "Trang tổng quan", position: 0, cards: 0, updated_at: null }] });
+        if (url === "/api/workspaces/olist/pages/p1") return json({ id: "p1", title: "Trang tổng quan", subtitle: "", updated_at: null, items: [{ id: "c1", kind: "table", width: 3, session_id: "s1", result_id: "kq_1", encoding: { chartKind: "table", channels: {}, ordered: false }, missing: false, result: answer }] });
         if (url.includes("/preview")) return json({ name: "orders", row_count: 3, columns: schema.tables[0].columns, rows: [["delivered"]] });
         if (url.endsWith("/ask") || url.endsWith("/report")) {
           calls.push({ url, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
@@ -399,5 +403,79 @@ data: {}
       expect(calls[1].body).not.toHaveProperty("parent_id");
       expect(calls[1].body).not.toHaveProperty("no_clarify");
     });
+  });
+});
+
+describe("assistant width handle (T60a)", () => {
+  const originalWidth = window.innerWidth;
+  const handle = () => screen.findByRole("separator", { name: "Đổi độ rộng khung trợ lý" });
+  const shell = (node: HTMLElement) => node.closest<HTMLElement>(".app-shell")!;
+  beforeEach(() => { sessionStorage.clear(); localStorage.clear(); vi.restoreAllMocks(); window.innerWidth = 1600; });
+  afterEach(() => { window.innerWidth = originalWidth; });
+
+  it("moves, clamps, resets and persists the width", async () => {
+    mockApi();
+    renderApp();
+    const bar = await handle();
+    expect(bar).toHaveAttribute("aria-orientation", "vertical");
+    expect(bar).toHaveAttribute("aria-valuemin", "300");
+    expect(bar).toHaveAttribute("aria-valuemax", "960");
+    expect(shell(bar).style.getPropertyValue("--assistant-width")).toBe("");
+    const start = Number(bar.getAttribute("aria-valuenow"));
+    fireEvent.pointerDown(bar, { clientX: 500, pointerId: 1 });
+    expect(shell(bar)).toHaveClass("resizing");
+    fireEvent.pointerMove(bar, { clientX: 400, pointerId: 1 });
+    expect(shell(bar).style.getPropertyValue("--assistant-width")).toBe(`${start + 100}px`);
+    fireEvent.pointerUp(bar, { pointerId: 1 });
+    expect(shell(bar)).not.toHaveClass("resizing");
+    expect(localStorage.getItem("viqa.assistant-width")).toBe(String(start + 100));
+    fireEvent.pointerDown(bar, { clientX: 500, pointerId: 1 });
+    fireEvent.pointerMove(bar, { clientX: -3000, pointerId: 1 });
+    expect(bar).toHaveAttribute("aria-valuenow", "960");
+    fireEvent.pointerMove(bar, { clientX: 9000, pointerId: 1 });
+    expect(bar).toHaveAttribute("aria-valuenow", "300");
+    expect(localStorage.getItem("viqa.assistant-width")).toBe("300");
+    fireEvent.pointerUp(bar, { pointerId: 1 });
+    fireEvent.doubleClick(bar);
+    expect(shell(bar).style.getPropertyValue("--assistant-width")).toBe("");
+    expect(localStorage.getItem("viqa.assistant-width")).toBeNull();
+    expect(bar).toHaveAttribute("aria-valuenow", String(start));
+  });
+
+  it("changes by 16px with the arrow keys and jumps with Home and End", async () => {
+    mockApi();
+    renderApp();
+    const bar = await handle();
+    const start = Number(bar.getAttribute("aria-valuenow"));
+    fireEvent.keyDown(bar, { key: "ArrowLeft" });
+    expect(bar).toHaveAttribute("aria-valuenow", String(start + 16));
+    fireEvent.keyDown(bar, { key: "ArrowRight" });
+    fireEvent.keyDown(bar, { key: "ArrowRight" });
+    expect(bar).toHaveAttribute("aria-valuenow", String(start - 16));
+    fireEvent.keyDown(bar, { key: "Home" });
+    expect(bar).toHaveAttribute("aria-valuenow", "300");
+    fireEvent.keyDown(bar, { key: "End" });
+    expect(bar).toHaveAttribute("aria-valuenow", "960");
+  });
+
+  it("restores a stored width and ignores a corrupt one", async () => {
+    mockApi();
+    localStorage.setItem("viqa.assistant-width", "520");
+    const first = renderApp();
+    const bar = await handle();
+    expect(shell(bar).style.getPropertyValue("--assistant-width")).toBe("520px");
+    first.unmount();
+    localStorage.setItem("viqa.assistant-width", "abc");
+    renderApp();
+    const second = await handle();
+    expect(shell(second).style.getPropertyValue("--assistant-width")).toBe("");
+  });
+
+  it("has no handle on a narrow window", async () => {
+    window.innerWidth = 900;
+    mockApi();
+    renderApp();
+    await screen.findByLabelText("Ẩn trợ lý");
+    expect(screen.queryByRole("separator", { name: "Đổi độ rộng khung trợ lý" })).toBeNull();
   });
 });
