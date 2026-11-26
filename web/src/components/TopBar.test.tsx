@@ -71,4 +71,17 @@ describe("TopBar cloud disclosure", () => {
     expect(localStorage.getItem("viqa.assistant-hidden")).toBe("1");
     expect(changed).toHaveBeenCalledWith(true);
   });
+
+  it("drops the origin and read-only labels but keeps the fake-model label", () => {
+    for (const origin of ["sample", "upload"] as const) {
+      const first = view(origin);
+      for (const text of ["Chỉ đọc", "Của tôi", "Mẫu"]) expect(screen.queryByText(text)).not.toBeInTheDocument();
+      first.unmount();
+    }
+    const store = makeStore();
+    store.dispatch(workspaceChanged({ id: "ws_x", name: "Shop", origin: "upload" }));
+    store.dispatch(bootstrapped({ health: { status: "ok", dataset: "Shop", tables: 0, fake_llm: true }, schema, models }));
+    render(<Provider store={store}><TopBar /></Provider>);
+    expect(screen.getByText("Giả lập")).toBeInTheDocument();
+  });
 });

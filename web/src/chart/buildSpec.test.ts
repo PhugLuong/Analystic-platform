@@ -33,6 +33,28 @@ const cases: Array<[ChartKind, Partial<Record<Channel, string>>]> = [
   ["boxplot", { x: "category", y: "value" }],
 ];
 
+describe("buildSpec size (T60a)", () => {
+  const size = { width: 480, height: 300 };
+  it("uses the fixed numeric width and height with fit autosize", () => {
+    const spec = buildSpec(enc("barV", { x: "category", y: "value" }), columns, rows, { width: 528, height: 330 })!;
+    expect(spec.width).toBe(528);
+    expect(spec.height).toBe(330);
+    expect(spec.autosize).toEqual({ type: "fit", contains: "padding" });
+  });
+  it("keeps the container width without a size", () => {
+    const spec = buildSpec(enc("barV", { x: "category", y: "value" }), columns, rows)!;
+    expect(spec.width).toBe("container");
+    expect(spec.height).toBe(300);
+  });
+  it("stretches horizontal bars with the row count and the zoom", () => {
+    const many = Array.from({ length: 40 }, (_, index) => [`C${index}`, "G", index, 1, "2025-01-01"]);
+    const encoding = enc("barH", { x: "value", y: "category" });
+    expect(buildSpec(encoding, columns, many, size)!.height).toBe(40 * 22);
+    expect(buildSpec(encoding, columns, many, { width: 960, height: 600 })!.height).toBe(40 * 22 * 2);
+    expect(buildSpec(encoding, columns, rows, size)!.height).toBe(300);
+  });
+});
+
 describe("buildSpec", () => {
   it("compacts a chart without changing its data or encoding", () => {
     const spec = buildSpec(enc("barV", { x: "category", y: "value" }), columns, rows)!;

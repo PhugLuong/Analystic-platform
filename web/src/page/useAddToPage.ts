@@ -17,16 +17,21 @@ export function useAddToPage(
   add: (record: ResultRecord, encoding?: ChartEncoding) => Promise<void>;
   error: string;
   clearError: () => void;
+  /** "Đã thêm vào «tên trang»" after a successful add. */
+  notice: string;
+  clearNotice: () => void;
 } {
   const dispatch = useAppDispatch();
-  const { page, session } = useAppSelector((state) => state.app);
+  const { page, session, activePageId } = useAppSelector((state) => state.app);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const ready = page !== null;
   const added = useCallback((sid: string, rid: string) => hasResult(page, sid, rid), [page]);
   const clearError = useCallback(() => setError(""), []);
+  const clearNotice = useCallback(() => setNotice(""), []);
   const add = useCallback(async (record: ResultRecord, encoding?: ChartEncoding) => {
     if (page === null) return;
-    setError("");
+    setError(""); setNotice("");
     const loaded = record.rows === undefined ? await onResult(record.id) : undefined;
     const source = loaded && "id" in loaded ? loaded : record;
     const selectedEncoding = record.rows === undefined
@@ -37,12 +42,14 @@ export function useAddToPage(
     dispatch(pageLoaded(next));
     if (!wid) return;
     try {
-      dispatch(pageLoaded(await api.savePage(wid, toInput(next))));
+      const saved = await api.savePageById(wid, activePageId ?? page.id, toInput(next));
+      dispatch(pageLoaded(saved));
+      setNotice(`Đã thêm vào «${saved.title}»`);
     } catch (caught) {
       dispatch(pageLoaded(page));
       setError(caught instanceof ApiError ? caught.detail : "Không thể lưu trang tổng quan");
     }
-  }, [dispatch, onResult, page, session.sid, wid]);
+  }, [activePageId, dispatch, onResult, page, session.sid, wid]);
 
-  return { ready, added, add, error, clearError };
+  return { ready, added, add, error, clearError, notice, clearNotice };
 }

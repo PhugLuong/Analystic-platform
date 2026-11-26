@@ -24,7 +24,7 @@ export interface VegaLayer {
 export interface VegaLiteSpec {
   $schema: string;
   autosize: { type: "fit"; contains: "padding" };
-  width: "container";
+  width: "container" | number;
   height: number;
   data: { values: Array<Record<string, unknown>> };
   mark?: Mark;
@@ -142,7 +142,11 @@ export function lumpColor(rows: unknown[][], columns: Column[], encoding: ChartE
   return result;
 }
 
-export function buildSpec(encoding: ChartEncoding, columns: Column[], rows: unknown[][]): VegaLiteSpec | null {
+/** Reference height that the box height is compared against to derive the zoom factor used by horizontal bars. */
+export const BASE_CHART_HEIGHT = 300;
+
+/** With `box` (the `size` option) the chart gets a fixed pixel box; without it the width follows its container (overview, reports, thumbnails). */
+export function buildSpec(encoding: ChartEncoding, columns: Column[], rows: unknown[][], box?: { width: number; height: number }): VegaLiteSpec | null {
   if (encoding.chartKind === "table" || encoding.chartKind === "kpi") return null;
   const { x, y, color, size } = encoding.channels;
   let sourceRows = lumpColor(rows, columns, encoding);
@@ -152,8 +156,10 @@ export function buildSpec(encoding: ChartEncoding, columns: Column[], rows: unkn
   const base = {
     $schema: "https://vega.github.io/schema/vega-lite/v6.json",
     autosize: { type: "fit" as const, contains: "padding" as const },
-    width: "container" as const,
-    height: encoding.chartKind === "barH" ? Math.max(200, rows.length * 22) : 300,
+    width: box ? box.width : "container" as const,
+    height: box
+      ? encoding.chartKind === "barH" ? Math.max(box.height, Math.round(rows.length * 22 * box.height / BASE_CHART_HEIGHT)) : box.height
+      : encoding.chartKind === "barH" ? Math.max(200, rows.length * 22) : BASE_CHART_HEIGHT,
     data: { values },
   };
   const tooltip = used.map((value) => field(value, columns));

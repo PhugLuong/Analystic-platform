@@ -44,7 +44,17 @@ def report_output(sections: list[ReportSectionOutput] | None = None, summary: li
     )
 
 
-def chat_script(writer: ReportOutput | None = None) -> list:
+def report_markdown() -> str:
+    """T60b: what the streaming writer returns (a text) in the place of the v1 `report_output()`."""
+    return ("# Báo cáo sản phẩm\n\nDữ liệu đơn hàng thử nghiệm.\n\n## Tóm tắt điều hành\n\n"
+            "- Banana dẫn đầu với 3 lần đặt.\n- Có 99 đơn hàng.\n\n"
+            "## Tổng đơn\n\n![Tổng đơn](chart://F2)\n\nCó 3 đơn hàng.\n\n"
+            "## Banana dẫn đầu\n\n![Banana](chart://F1)\n\nBanana chiếm 75% tổng.\n\n"
+            "## Đề xuất quyết định\n\n1. **Ưu tiên nhập Banana** — Căn cứ: Banana dẫn đầu với 3 lần đặt. "
+            "Hành động: nhập thêm. Chỉ số theo dõi: số lần đặt. Ưu tiên: Cao.\n")
+
+
+def chat_script(writer: ReportOutput | str | None = None) -> list:
     script = [planner("report"), ReportPlanOutput(title="Sản phẩm", questions=[Q1, Q2, " tổng số  đơn hàng? ", Q3]),
               planner(), SQLCandidate(sql=RANKING_SQL), planner(), SQLCandidate(sql=COUNT_SQL),
               planner("out_of_scope")]
@@ -62,28 +72,30 @@ def test_chat_report_runs_planned_steps_stores_them_and_checks_numbers(catalog, 
     llms = []
 
     def factory(_):
-        llms.append(FakeLLM(chat_script(report_output())))
+        llms.append(FakeLLM(chat_script(report_markdown())))
         return llms[-1]
 
     with make_client(catalog, monkeypatch, tmp_path, factory, settings=Settings(**SETTINGS)) as client:
         sid = create_session(client)
         stream = _ask(client, sid)
         names = [name for name, _ in stream]
-        assert names == ["schema", "plan", "report_plan"] + ["report_step"] * 6 + ["report", "answer", "end"]
+        deltas = names.count("report_delta")
+        assert deltas >= 2
+        assert names == ["schema", "plan", "report_plan"] + ["report_step"] * 6 + ["report_writing"] \
+            + ["report_delta"] * deltas + ["report", "answer", "end"]  # T60b: the text is written before the report
         assert stream[2][1]["questions"] == [Q1, Q2, Q3]  # the duplicate (case, spaces, "?") is dropped
         record = stream[-2][1]
         assert record["id"] == "kq_4" and record["status"] == "ok" and record["question_type"] == "report"
         assert [step["status"] for step in record["report_steps"]] == ["ok", "ok", "out_of_scope"]
         report = record["report"]
-        first, second = report["sections"]
-        assert (first["heading"], first["text"], first["source"], first["result_id"]) == \
-            ("Tổng đơn", "Có 3 đơn hàng.", "llm", "kq_2")
-        assert second["source"] == "facts" and second["result_id"] == "kq_1" and "75" not in second["text"]
-        assert "Banana = 3" in second["text"]
-        assert report["summary"] == ["Banana dẫn đầu với 3 lần đặt."] and report["summary_source"] == "llm"
-        assert report["recommendations"] == ["Ưu tiên nhập Banana."]
-        assert f"Không phân tích được câu: {Q3}" in report["limitations"]
-        assert report["checked"] == {"llm": 1, "facts": 1, "dropped": 3}
+        markdown = report["markdown"]
+        assert report["format"] == "markdown" and report["source"] == "llm"
+        assert [(chart["ref"], chart["result_id"]) for chart in report["charts"]] == [("F2", "kq_2"), ("F1", "kq_1")]
+        assert "Có 3 đơn hàng." in markdown and "75%" not in markdown and "Banana = 3" in markdown  # told by facts
+        assert "- Banana dẫn đầu với 3 lần đặt." in markdown and "99 đơn" not in markdown
+        assert "Ưu tiên nhập Banana" in markdown
+        assert report["checked"]["replaced"] == 1 and report["checked"]["dropped"] == 1
+        assert report["checked"]["decisions"] == 1
         steps = client.get(f"/api/sessions/{sid}/results").json()
         assert [item.get("origin") for item in steps[:3]] == ["report"] * 3
         assert steps[0]["facts"] and steps[0]["insight"] == ""
@@ -94,15 +106,15 @@ def test_report_steps_are_capped_by_settings(catalog, monkeypatch, tmp_path) -> 
     def factory(_):
         return FakeLLM([planner("report"), ReportPlanOutput(title="t", questions=[Q1, Q2, "Câu ba", "Câu bốn"]),
                         planner(), SQLCandidate(sql=RANKING_SQL), planner(), SQLCandidate(sql=COUNT_SQL),
-                        report_output(sections=[], summary=[])])
+                        "# T\n\nMở đầu."])  # no decisions call is scripted: the section then says so
 
     with make_client(catalog, monkeypatch, tmp_path, factory,
                      settings=Settings(**SETTINGS, report_steps=2)) as client:
         sid = create_session(client)
         record = _ask(client, sid)[-2][1]
     assert len(record["report_steps"]) == 2 and record["status"] == "ok"
-    assert [part["result_id"] for part in record["report"]["sections"]] == ["kq_1", "kq_2"]  # told by facts
-    assert record["report"]["summary_source"] == "facts"
+    assert [chart["result_id"] for chart in record["report"]["charts"]] == ["kq_1", "kq_2"]  # told by facts
+    assert record["report"]["markdown"].count("chart://F") == 2
 
 
 def test_writer_failure_falls_back_to_facts_and_no_findings_is_an_error(catalog, monkeypatch, tmp_path) -> None:
@@ -112,14 +124,14 @@ def test_writer_failure_falls_back_to_facts_and_no_findings_is_an_error(catalog,
     with make_client(catalog, monkeypatch, tmp_path, factory, settings=Settings(**SETTINGS)) as client:
         record = _ask(client, create_session(client))[-2][1]
     assert record["status"] == "ok" and record["report"]["source"] == "facts"
-    assert len(record["report"]["sections"]) == 2 and any("Không viết được báo cáo" in w for w in record["warnings"])
+    assert len(record["report"]["charts"]) == 2 and any("Không viết được báo cáo" in w for w in record["warnings"])
 
     def nothing(_):
         return FakeLLM([planner("report"), ReportPlanOutput(title="t", questions=[Q3]), planner("out_of_scope")])
 
     with make_client(catalog, monkeypatch, tmp_path / "b", nothing, settings=Settings(**SETTINGS)) as client:
         record = _ask(client, create_session(client))[-2][1]
-    assert record["status"] == "error" and record["report"]["sections"] == []
+    assert record["status"] == "error" and record["report"]["markdown"] == ""
 
 
 def test_pipeline_stops_at_report_only_when_asked(catalog) -> None:
@@ -134,7 +146,7 @@ def test_pipeline_stops_at_report_only_when_asked(catalog) -> None:
 
 def test_page_report_uses_chosen_results_and_rejects_bad_cards(catalog, monkeypatch, tmp_path) -> None:
     scripts = [[SQLCandidate(sql=RANKING_SQL)], [SQLCandidate(sql=COUNT_SQL)], [SQLCandidate(sql="SELECT nope")],
-               [report_output(sections=[ReportSectionOutput(finding=1, heading="Đơn", text="Có 3 đơn.")])]]
+               [report_markdown()]]
     calls = []
 
     def factory(_):
@@ -153,19 +165,26 @@ def test_page_report_uses_chosen_results_and_rejects_bad_cards(catalog, monkeypa
             assert response.status_code == 400, bad
         assert client.post(url, json={"cards": cards + cards[:1]}).status_code == 422
         stream = events(client.post(url, json={"cards": cards, "focus": "Tổng quan đơn hàng"}))
-        assert [name for name, _ in stream] == ["report_plan", "report", "answer", "end"]
+        names = [name for name, _ in stream]
+        assert names == ["report_plan", "report_writing"] + ["report_delta"] * (len(names) - 5) \
+            + ["report", "answer", "end"]
         assert stream[0][1] == {"title": "", "questions": [], "chosen": 2}  # extra = 0: no planning call
         record = stream[-2][1]
         assert record["question"] == "Tổng quan đơn hàng" and record["question_type"] == "report"
-        assert [part["result_id"] for part in record["report"]["sections"]] == ["kq_2", "kq_1"]
-        assert record["report"]["sections"][0]["source"] == "llm"
+        assert [chart["result_id"] for chart in record["report"]["charts"]] == ["kq_1", "kq_2"]  # text order
+        assert record["report"]["source"] == "llm" and record["report"]["format"] == "markdown"
         report_card = [{"session_id": sid, "result_id": record["id"]}]
         assert client.post(url, json={"cards": report_card}).status_code == 400  # a report is not a finding
 
 
 def test_report_edit_keeps_references_and_marks_user_text(catalog, monkeypatch, tmp_path) -> None:
     def factory(_):
-        return FakeLLM(chat_script(report_output()))
+        return FakeLLM(chat_script(report_markdown()))
+
+    def v1_record(checked, findings, source, page):  # T60b: an old (section) record, as T18a stored it
+        return compose_report(report_output(), findings, REQUEST)
+
+    monkeypatch.setattr("viqa.report.markdown_record", v1_record)
 
     with make_client(catalog, monkeypatch, tmp_path, factory, settings=Settings(**SETTINGS)) as client:
         sid = create_session(client)
@@ -212,11 +231,12 @@ def test_a_step_the_planner_calls_a_report_still_runs_as_an_analysis(catalog, mo
     def factory(_):
         return FakeLLM([planner("report"), ReportPlanOutput(title="t", questions=[Q2]),
                         planner("report"), SQLCandidate(sql=COUNT_SQL),
-                        report_output(sections=[ReportSectionOutput(finding=1, heading="Đơn", text="Có 3 đơn.")])])
+                        "# T\n\n## Đơn\n\n![Đơn](chart://F1)\n\nCó 3 đơn."])
 
     with make_client(catalog, monkeypatch, tmp_path, factory, settings=Settings(**SETTINGS)) as client:
         record = _ask(client, create_session(client))[-2][1]
-    assert record["report_steps"][0]["status"] == "ok" and record["report"]["sections"][0]["source"] == "llm"
+    assert record["report_steps"][0]["status"] == "ok" and record["report"]["source"] == "llm"
+    assert "Có 3 đơn." in record["report"]["markdown"]
 
 
 def test_a_provider_timeout_in_the_writer_still_gives_a_report_from_facts(catalog, monkeypatch, tmp_path) -> None:
@@ -224,7 +244,7 @@ def test_a_provider_timeout_in_the_writer_still_gives_a_report_from_facts(catalo
         raise TimeoutError("Request timed out")
 
     def factory(_):
-        return FakeLLM(chat_script() + [timeout])
+        return FakeLLM(chat_script() + [timeout, timeout])  # T60f: a failed short draft is written once more
 
     with make_client(catalog, monkeypatch, tmp_path, factory, settings=Settings(**SETTINGS)) as client:
         record = _ask(client, create_session(client))[-2][1]

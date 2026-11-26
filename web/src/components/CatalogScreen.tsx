@@ -117,7 +117,6 @@ function CatalogTab({ wid, schema, onSchemaReload, modelId }: { wid: string; sch
       </>}
       <a className="catalog-link" href={`/api/workspaces/${encodeURIComponent(wid)}/catalog.csv`} download><Download size={15} strokeWidth={1.75} aria-hidden />Tải file mẫu</a>
     </div>
-    {schema.readonly && <p className="muted">Workspace mẫu chỉ đọc.</p>}
     {result && <div className="notice ok" role="status">
       <span>Đã cập nhật {result.applied_tables} bảng, {result.applied_columns} trường.</span>
       {result.skipped.length > 0 && <><span>Bỏ qua {result.skipped.length} dòng</span><button type="button" onClick={() => setDetails((value) => !value)}>Xem chi tiết</button></>}
@@ -187,7 +186,6 @@ function RulesTab({ wid, schema, onSchemaReload }: { wid: string; schema: Worksp
   return <div className="rules-tab">
     <section>
       <h2 className="section-title">Quy tắc của bạn</h2>
-      {readonly && <p className="muted">Workspace mẫu chỉ đọc.</p>}
       {!readonly && <div className="catalog-toolbar">
         <button type="button" onClick={() => { setDraft(""); setEditing(rules.length); }}><Plus size={15} strokeWidth={1.75} aria-hidden />Thêm quy tắc</button>
         <button type="button" onClick={() => input.current?.click()}><Upload size={15} strokeWidth={1.75} aria-hidden />Tải quy tắc lên</button>

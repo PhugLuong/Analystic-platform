@@ -5,11 +5,13 @@ import { ApiError, api } from "../api/client";
 import type { PageCard, PageView, ReportRequestBody } from "../api/types";
 import { formatTime } from "../format";
 import type { Placed } from "../page/grid";
+import { rememberPage } from "../page/activePage";
 import { applyLayouts, move, noteCard, remove, toggleHidden, toInput } from "../page/pageOps";
 import { useAppDispatch, useAppSelector } from "../store";
-import { pageLoaded, viewResult } from "../store/appSlice";
+import { pageLoaded, pagesLoaded, viewResult } from "../store/appSlice";
 import { PageLayout } from "./PageLayout";
 import { PageNotebook } from "./PageNotebook";
+import { PageTabs } from "./PageTabs";
 
 type Props = {
   wid: string;
@@ -24,6 +26,12 @@ type Tab = "notebook" | "layout";
 const TAB_KEY = "viqa.page-tab";
 const SAVE_DELAY_MS = 500;
 const HISTORY_LIMIT = 30;
+const DIRECT_REPORT_CARDS = 5;
+const REPORT_CARD_LIMIT = 12;
+const REPORT_NOTES = 10;
+const REPORT_NOTE_CHARS = 500;
+
+const failure = (reason: unknown, fallback: string) => reason instanceof ApiError ? reason.detail : reason instanceof Error ? reason.message : fallback;
 
 function savedTab(): Tab {
   try { return localStorage.getItem(TAB_KEY) === "layout" ? "layout" : "notebook"; } catch { return "notebook"; }
@@ -31,7 +39,7 @@ function savedTab(): Tab {
 
 export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRetry, onReport }: Props) {
   const dispatch = useAppDispatch();
-  const { page } = useAppSelector((state) => state.app);
+  const { page, pages, activePageId } = useAppSelector((state) => state.app);
   const [error, setError] = useState("");
   const [menu, setMenu] = useState("");
   const [editing, setEditing] = useState<"title" | "subtitle" | string>("");
@@ -47,14 +55,14 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
   const pending = useRef<{ base: PageView; next: PageView } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const chartReady = useCallback(() => undefined, []);
-  const shownPage = page ?? (loadError ? { title: "Trang tổng quan", subtitle: "", items: [], updated_at: null } : null);
+  const shownPage = page ?? (loadError ? { id: "", title: "Trang tổng quan", subtitle: "", items: [], updated_at: null } : null);
   const visible = useMemo(() => (page?.items ?? []).filter((card) => !card.hidden), [page?.items]);
 
   const save = useCallback(async (next: PageView, prior: PageView, record = true) => {
     setError("");
     dispatch(pageLoaded(next));
     try {
-      const saved = await api.savePage(wid, toInput(next));
+      const saved = await api.savePageById(wid, next.id, toInput(next));
       dispatch(pageLoaded(saved));
       if (record) { setPast((steps) => [...steps, prior].slice(-HISTORY_LIMIT)); setFuture([]); }
       return true;
@@ -65,15 +73,16 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
     }
   }, [dispatch, wid]);
 
-  const flush = useCallback(() => {
+  /** Saves the waiting change at once; resolves false when that save failed. */
+  const flush = useCallback(async () => {
     clearTimeout(timer.current);
     const waiting = pending.current;
     pending.current = null;
-    if (waiting) void save(waiting.next, waiting.base);
+    return waiting ? await save(waiting.next, waiting.base) : true;
   }, [save]);
   const flushRef = useRef(flush);
   useEffect(() => { flushRef.current = flush; }, [flush]);
-  useEffect(() => () => flushRef.current(), []);
+  useEffect(() => () => { void flushRef.current(); }, []);
 
   const persist = async (next: PageView) => {
     if (!page) return;
@@ -87,11 +96,11 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
     pending.current = { base: pending.current?.base ?? page, next };
     dispatch(pageLoaded(next));
     clearTimeout(timer.current);
-    timer.current = setTimeout(flush, SAVE_DELAY_MS);
+    timer.current = setTimeout(() => void flush(), SAVE_DELAY_MS);
   };
   const step = async (direction: "undo" | "redo") => {
     if (!page) return;
-    flush();
+    await flush();
     const source = direction === "undo" ? past : future;
     const target = source.at(-1);
     if (!target) return;
@@ -99,6 +108,72 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
     if (direction === "undo") { setPast(past.slice(0, -1)); setFuture([...future, page].slice(-HISTORY_LIMIT)); }
     else { setFuture(future.slice(0, -1)); setPast([...past, page].slice(-HISTORY_LIMIT)); }
   };
+
+  const showPage = useCallback((view: PageView) => {
+    dispatch(pageLoaded(view));
+    rememberPage(wid, view.id);
+    setPast([]); setFuture([]); setEditing(""); setMenu("");
+  }, [dispatch, wid]);
+  const refreshList = useCallback(async () => { dispatch(pagesLoaded((await api.pages(wid)).pages)); }, [dispatch, wid]);
+  // Pending edits are saved first so they land on the page they were made on; history is per page, so switching clears it.
+  const openPage = async (pid: string) => {
+    if (pid === activePageId) return;
+    if (!await flush()) return;
+    setError("");
+    try { showPage(await api.pageById(wid, pid)); } catch (reason) { setError(failure(reason, "Không thể mở trang")); }
+  };
+  const createPage = async () => {
+    if (!await flush()) return;
+    setError("");
+    try { const view = await api.createPage(wid); await refreshList(); showPage(view); } catch (reason) { setError(failure(reason, "Không thể thêm trang")); }
+  };
+  const duplicatePage = async (pid: string) => {
+    if (!await flush()) return;
+    setError("");
+    try { const view = await api.duplicatePage(wid, pid); await refreshList(); showPage(view); } catch (reason) { setError(failure(reason, "Không thể nhân bản trang")); }
+  };
+  const renamePage = async (pid: string, title: string) => {
+    if (!await flush()) return;
+    setError("");
+    try {
+      dispatch(pagesLoaded((await api.patchPage(wid, pid, { title })).pages));
+      if (page && page.id === pid) dispatch(pageLoaded({ ...page, title }));
+    } catch (reason) { setError(failure(reason, "Không thể đổi tên trang")); }
+  };
+  const movePage = async (pid: string, direction: -1 | 1) => {
+    const index = pages.findIndex((entry) => entry.id === pid);
+    if (index < 0) return;
+    setError("");
+    try { dispatch(pagesLoaded((await api.patchPage(wid, pid, { position: index + direction })).pages)); } catch (reason) { setError(failure(reason, "Không thể chuyển trang")); }
+  };
+  const deletePage = async (pid: string) => {
+    const index = pages.findIndex((entry) => entry.id === pid);
+    const wasOpen = pid === activePageId;
+    setError("");
+    if (wasOpen) { clearTimeout(timer.current); pending.current = null; }
+    try {
+      const { pages: rest } = await api.deletePage(wid, pid);
+      dispatch(pagesLoaded(rest));
+      if (!wasOpen) return;
+      const before = pages[index - 1]?.id ?? rest[0]?.id;
+      if (before) showPage(await api.pageById(wid, before));
+    } catch (reason) { setError(failure(reason, "Không thể xóa trang")); }
+  };
+  const openRef = useRef(openPage);
+  useEffect(() => { openRef.current = openPage; });
+  useEffect(() => {
+    if (!presenting) return;
+    const turn = (event: globalThis.KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || (event.target as Element | null)?.closest?.("input, textarea, select")) return;
+      const direction = event.key === "PageDown" || event.key === "ArrowRight" ? 1 : event.key === "PageUp" || event.key === "ArrowLeft" ? -1 : 0;
+      const next = direction ? pages[pages.findIndex((entry) => entry.id === activePageId) + direction] : undefined;
+      if (!next) return;
+      event.preventDefault();
+      void openRef.current(next.id);
+    };
+    document.addEventListener("keydown", turn);
+    return () => document.removeEventListener("keydown", turn);
+  }, [activePageId, pages, presenting]);
 
   useEffect(() => {
     const close = (event: MouseEvent) => {
@@ -123,16 +198,24 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
     try { localStorage.setItem(TAB_KEY, value); } catch { /* private mode */ }
   };
   const eligibleCards = shownPage.items.filter((card) => card.kind !== "note" && !card.missing && card.result?.status === "ok" && card.result.question_type !== "report" && card.session_id && card.result_id);
+  // What the page itself says (title, subtitle, note cards); the report reads it for wording only.
+  const pageContext = (): NonNullable<ReportRequestBody["page"]> => ({
+    title: shownPage.title, subtitle: shownPage.subtitle,
+    notes: shownPage.items.filter((card) => card.kind === "note" && (card.text ?? "").trim()).slice(0, REPORT_NOTES).map((card) => (card.text ?? "").slice(0, REPORT_NOTE_CHARS)),
+  });
+  const cardRefs = (cards: PageCard[]) => cards.map((card) => ({ session_id: card.session_id!, result_id: card.result_id! }));
+  // A full page is written about as it stands; a short one first asks how much the assistant may add.
   const openReport = () => {
+    if (eligibleCards.length >= DIRECT_REPORT_CARDS) {
+      void onReport({ cards: cardRefs(eligibleCards.slice(0, REPORT_CARD_LIMIT)), extra: 0, focus: "", page: pageContext() });
+      return;
+    }
     setReportCards(new Set(eligibleCards.map((card) => card.id)));
-    setReportFocus(""); setReportExtra(0); setReportOpen(true);
+    setReportFocus(""); setReportExtra(Math.min(3, DIRECT_REPORT_CARDS - eligibleCards.length)); setReportOpen(true);
   };
   const submitReport = async () => {
-    if (!reportCards.size || reportCards.size > 12) return;
-    await onReport({
-      cards: eligibleCards.filter((card) => reportCards.has(card.id)).map((card) => ({ session_id: card.session_id!, result_id: card.result_id! })),
-      extra: reportExtra, focus: reportFocus.trim(),
-    });
+    if (!reportCards.size || reportCards.size > REPORT_CARD_LIMIT) return;
+    await onReport({ cards: cardRefs(eligibleCards.filter((card) => reportCards.has(card.id))), extra: reportExtra, focus: reportFocus.trim(), page: pageContext() });
     setReportOpen(false);
   };
 
@@ -175,6 +258,7 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
 
   return <main className={presenting ? "page-screen presenting" : "page-screen"}>
     {presenting && <button className="exit-presentation" type="button" onClick={onExitPresenting}><X size={16} strokeWidth={1.75} aria-hidden />Thoát trình chiếu</button>}
+    <div className="page-scroll">
     {(loadError || error) && <div className="notice error page-error">{error || loadError}{loadError && <button type="button" onClick={onRetry}>Thử lại</button>}</div>}
     <div className="page-frame">
       <header className="page-head">
@@ -186,7 +270,7 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
         {!presenting && <div className="page-head-actions">
           <button className="icon-button" type="button" aria-label="Hoàn tác" title="Hoàn tác" disabled={!past.length} onClick={() => void step("undo")}><Undo2 size={16} strokeWidth={1.75} /></button>
           <button className="icon-button" type="button" aria-label="Làm lại" title="Làm lại" disabled={!future.length} onClick={() => void step("redo")}><Redo2 size={16} strokeWidth={1.75} /></button>
-          {eligibleCards.length > 0 && <button type="button" onClick={openReport}><FileText size={16} strokeWidth={1.75} aria-hidden />Viết báo cáo</button>}
+          {eligibleCards.length > 0 && <button type="button" title="Viết báo cáo phân tích cho toàn bộ trang này" onClick={openReport}><FileText size={16} strokeWidth={1.75} aria-hidden />Viết báo cáo</button>}
           <button className="add-note" type="button" onClick={addNote}><StickyNote size={16} strokeWidth={1.75} aria-hidden />Thêm ghi chú</button>
         </div>}
       </header>
@@ -210,8 +294,13 @@ export function PageScreen({ wid, presenting, onExitPresenting, loadError, onRet
             onMove={(id, direction) => { setMenu(""); void persist({ ...shownPage, items: move(shownPage.items, id, direction) }); }}
             onRemove={(id) => { setMenu(""); void persist({ ...shownPage, items: remove(shownPage.items, id) }); }} onOpen={(card) => { setMenu(""); open(card); }} />}
     </div>
+    </div>
+    {!presenting && pages.length > 0 && <PageTabs pages={pages} activeId={activePageId} onOpen={(pid) => void openPage(pid)} onCreate={() => void createPage()} onRename={(pid, value) => void renamePage(pid, value)}
+      onDuplicate={(pid) => void duplicatePage(pid)} onMove={(pid, direction) => void movePage(pid, direction)} onDelete={(pid) => void deletePage(pid)} />}
+    {presenting && pages.length > 0 && <div className="page-counter" aria-live="polite">Trang {Math.max(1, pages.findIndex((entry) => entry.id === activePageId) + 1)}/{pages.length}</div>}
     {reportOpen && <div className="dialog-backdrop"><section className="report-dialog" role="dialog" aria-modal="true" aria-label="Viết báo cáo">
       <div className="dialog-head"><h2>Viết báo cáo</h2><button type="button" className="icon-button" aria-label="Đóng" title="Đóng" onClick={() => setReportOpen(false)}><X size={16} strokeWidth={1.75} /></button></div>
+      <p className="report-intro">Trang có {eligibleCards.length} biểu đồ. Trợ lý sẽ phân tích thêm các khía cạnh liên quan để báo cáo đủ ý.</p>
       <label>Trọng tâm báo cáo (tùy chọn)<textarea maxLength={500} value={reportFocus} onChange={(event) => setReportFocus(event.target.value)} /></label>
       <fieldset><legend>Chọn kết quả</legend>{eligibleCards.map((card) => <label key={card.id} className="report-card-choice"><input type="checkbox" checked={reportCards.has(card.id)} onChange={() => setReportCards((current) => { const next = new Set(current); if (next.has(card.id)) next.delete(card.id); else next.add(card.id); return next; })} />{card.result?.question ?? card.result_id}</label>)}</fieldset>
       {reportCards.size > 12 && <p className="field-error">Chọn tối đa 12 kết quả</p>}

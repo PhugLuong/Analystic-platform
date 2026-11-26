@@ -1,4 +1,4 @@
-import type { ApplyProposalsBody, ChartDataRequest, ChartDataResponse, ManualChartRequest, ModelLayout, Relation, RelationInput, CatalogUploadResult, ChartEditResponse, HealthResponse, AuthMe, KnowledgeItem, NotesBody, RegisterResult, ResetRequestResult, ModelInfo, PageView, PageViewInput, PreviewResponse, Proposals, ReportSaveBody, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, SqlExplanation, StartersResponse, UserCreateBody, UserRow, UserUpdateBody, WorkspaceSchema, WorkspaceSummary } from "./types";
+import type { ApplyProposalsBody, ChartDataRequest, ChartDataResponse, ManualChartRequest, ModelLayout, Relation, RelationInput, CatalogUploadResult, ChartEditResponse, HealthResponse, AuthMe, KnowledgeItem, NotesBody, RegisterResult, ResetRequestResult, ModelInfo, PageList, PageView, PageViewInput, PreviewResponse, Proposals, MarkdownReportSaveBody, ReportSaveBody, ResultRecord, RulesUploadResult, SchemaResponse, SessionSummary, SqlExplanation, StartersResponse, UserCreateBody, UserRow, UserUpdateBody, WorkspaceSchema, WorkspaceSummary } from "./types";
 import type { ChartEncoding } from "../chart/chartTypes";
 
 export class ApiError extends Error {
@@ -74,6 +74,9 @@ export const api = {
   saveReport: (sid: string, rid: string, body: ReportSaveBody) => request<ResultRecord>(`/api/sessions/${encodeURIComponent(sid)}/results/${encodeURIComponent(rid)}/report`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   }),
+  saveMarkdownReport: (sid: string, rid: string, body: MarkdownReportSaveBody) => request<ResultRecord>(`/api/sessions/${encodeURIComponent(sid)}/results/${encodeURIComponent(rid)}/report`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }),
   saveEncoding: (sid: string, rid: string, encoding: ChartEncoding) => request<{ id: string; encoding: ChartEncoding }>(`/api/sessions/${encodeURIComponent(sid)}/results/${encodeURIComponent(rid)}/encoding`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ encoding }),
   }),
@@ -110,4 +113,17 @@ export const api = {
   savePage: (wid: string, body: PageViewInput) => request<PageView>(`/api/workspaces/${encodeURIComponent(wid)}/page`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   }),
+  pages: (wid: string) => request<PageList>(`/api/workspaces/${encodeURIComponent(wid)}/pages`),
+  createPage: (wid: string, title?: string) => request<PageView>(`/api/workspaces/${encodeURIComponent(wid)}/pages`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(title ? { title } : {}),
+  }),
+  pageById: (wid: string, pid: string) => request<PageView>(`/api/workspaces/${encodeURIComponent(wid)}/pages/${encodeURIComponent(pid)}`),
+  savePageById: (wid: string, pid: string, body: PageViewInput) => request<PageView>(`/api/workspaces/${encodeURIComponent(wid)}/pages/${encodeURIComponent(pid)}`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }),
+  patchPage: (wid: string, pid: string, body: { title?: string; position?: number }) => request<PageList>(`/api/workspaces/${encodeURIComponent(wid)}/pages/${encodeURIComponent(pid)}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }),
+  duplicatePage: (wid: string, pid: string) => request<PageView>(`/api/workspaces/${encodeURIComponent(wid)}/pages/${encodeURIComponent(pid)}/duplicate`, { method: "POST" }),
+  deletePage: (wid: string, pid: string) => request<PageList>(`/api/workspaces/${encodeURIComponent(wid)}/pages/${encodeURIComponent(pid)}`, { method: "DELETE" }),
 };

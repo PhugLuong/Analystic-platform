@@ -3,7 +3,7 @@ import type { View } from "vega";
 import { ArrowDown, ArrowUp, FileDown, Pencil, Printer, RotateCcw, Trash2, X } from "lucide-react";
 
 import { ApiError, api } from "../api/client";
-import type { Report, ReportSaveBody, ReportSection, ResultRecord } from "../api/types";
+import { isMarkdownReport, type LegacyReport as Report, type ReportSaveBody, type ReportSection, type ResultRecord } from "../api/types";
 import { buildSpec } from "../chart/buildSpec";
 import { initialEncoding } from "../chart/initialEncoding";
 import { reportHtml } from "../report/reportHtml";
@@ -28,7 +28,7 @@ const draftOf = (report: Report): Draft => ({
 
 export function ReportView({ record, sid }: { record: ResultRecord; sid: string }) {
   const dispatch = useAppDispatch();
-  const report = record.report;
+  const report = isMarkdownReport(record.report) ? null : record.report;
   const [loaded, setLoaded] = useState<Record<string, LoadedResult>>(() => Object.fromEntries((report?.sections ?? []).map((section) => [`${section.session_id}/${section.result_id}`, { status: "loading" as const }])));
   // Keys whose result already arrived. Never mark a key before its response is applied: React.StrictMode
   // runs the effect, cleans it up and runs it again, so an in-flight marker would swallow the second run.
@@ -104,7 +104,7 @@ export function ReportView({ record, sid }: { record: ResultRecord; sid: string 
     {saveError && <div className="notice error" role="alert">{saveError}</div>}
     <header className="report-header">
       {editing ? <><input aria-label="Tiêu đề báo cáo" maxLength={200} value={draft.title} onChange={(event) => { setDraft({ ...draft, title: event.target.value }); if (event.target.value.trim()) setTitleError(""); }} />{titleError && <span className="field-error">{titleError}</span>}</> : <h1>{report.title}</h1>}
-      <p className="report-meta">{record.id} · {shownSections.length} mục{report.edited && <span>Đã sửa</span>}</p>
+      <p className="report-meta">{shownSections.length} mục{report.edited && <span>Đã sửa</span>}</p>
     </header>
     {editing ? <textarea aria-label="Bối cảnh" value={draft.context} onChange={(event) => setDraft({ ...draft, context: event.target.value })} /> : (report.context ?? "").trim() ? <p className="report-context">{report.context}</p> : null}
     <ReportList title="Tóm tắt" value={editing ? draft.summary : report.summary} editing={editing} onChange={(value) => setDraft({ ...draft, summary: value })} />

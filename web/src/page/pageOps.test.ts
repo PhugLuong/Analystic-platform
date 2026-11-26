@@ -37,7 +37,7 @@ describe("pageOps", () => {
   });
 
   it("strips resolved fields when creating PUT input", () => {
-    const page: PageView = { title: "Trang", subtitle: "Mô tả", updated_at: null, items: [{
+    const page: PageView = { id: "p1", title: "Trang", subtitle: "Mô tả", updated_at: null, items: [{
       id: "kq_1-sid", kind: "kpi", width: 2, session_id: "sid", result_id: "kq_1",
       encoding: encoding("kpi"), missing: false, result: record(),
     }] };
@@ -48,7 +48,7 @@ describe("pageOps", () => {
   });
 
   it("derives width from the layout and keeps stored layouts and hidden flags", () => {
-    const page: PageView = { title: "T", subtitle: "", updated_at: null, items: [
+    const page: PageView = { id: "p1", title: "T", subtitle: "", updated_at: null, items: [
       { id: "a", kind: "chart", width: 3, layout: { x: 0, y: 0, w: 12, h: 4 }, hidden: true, missing: false, result: null },
       { id: "b", kind: "note", width: 6, text: "x", missing: false, result: null },
     ] };

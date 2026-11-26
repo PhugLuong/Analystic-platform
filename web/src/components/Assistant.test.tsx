@@ -164,7 +164,7 @@ describe("Assistant full records and follow-up chip (T25l)", () => {
     const { unmount } = mount(store);
     for (const [id, shown] of [["kq_1", true], ["kq_2", false], ["kq_3", false], ["kq_4", false]] as const) {
       act(() => { store.dispatch(viewResult(id)); });
-      expect(screen.queryByText(`Hỏi tiếp từ ${id}`) !== null).toBe(shown);
+      expect(screen.queryByText(/^Hỏi tiếp/) !== null).toBe(shown);
     }
     unmount();
   });

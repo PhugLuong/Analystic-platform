@@ -136,7 +136,7 @@ describe("CatalogScreen", () => {
 
   it("keeps the sample workspace read-only", () => {
     mockFetch(); show({ ...schema, readonly: true });
-    expect(screen.getByText("Workspace mẫu chỉ đọc.")).toBeInTheDocument();
+    expect(screen.queryByText("Workspace mẫu chỉ đọc.")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tải catalog lên" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sửa price" })).not.toBeInTheDocument();
     expect(screen.queryByText("Thao tác")).not.toBeInTheDocument();

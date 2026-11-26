@@ -18,7 +18,8 @@ export function ChartView({ id, spec, onView, thumbnailKey }: { id: string; spec
       if (!live) { result.view.finalize(); return; }
       view = result.view; onView(view);
       // Vega's container width is only re-read on window resize; follow the pane by setting the width signal ourselves, so only the plot area changes and fonts stay fixed.
-      if (typeof ResizeObserver !== "undefined" && target.current) {
+      // A fixed numeric width (analysis result) keeps its size; the stage scrolls instead.
+      if (typeof ResizeObserver !== "undefined" && target.current && typeof spec.width !== "number") {
         observer = new ResizeObserver((entries) => {
           const width = Math.round(entries[entries.length - 1]?.contentRect.width ?? 0);
           if (view && width > 0 && width !== Math.round(view.width())) void view.width(width).runAsync();

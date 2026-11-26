@@ -4,9 +4,9 @@ Rule: new fields must have defaults so older producers keep working.
 """
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ColumnInfo(BaseModel):
@@ -184,6 +184,45 @@ class ReportOutput(BaseModel):
     limitations: list[str]
 
 
+class ReportMarkdown(BaseModel):
+    """T60b: the report as one Markdown text, for a writer that cannot stream."""
+    markdown: str
+
+
+class Decision(BaseModel):
+    title: str
+    basis: str
+    action: str
+    kpi: str
+    priority: Literal["Cao", "Trung bình", "Thấp"]
+
+
+class DecisionsOutput(BaseModel):
+    decisions: list[Decision]
+
+
+PAGE_NOTE_CHARS = 500
+PAGE_NOTES = 10
+
+
+class PageContext(BaseModel):
+    """T60b: what the user wrote on the Overview page; read for wording only, never a source of numbers."""
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    title: str = Field(default="", max_length=200)
+    subtitle: str = Field(default="", max_length=500)
+    notes: list[Annotated[str, Field(max_length=PAGE_NOTE_CHARS)]] = Field(default_factory=list, max_length=PAGE_NOTES)
+
+    @model_validator(mode="after")
+    def drop_empty_notes(self) -> PageContext:
+        self.notes = [note for note in self.notes if note.strip()]
+        return self
+
+    @property
+    def empty(self) -> bool:
+        return not (self.title or self.subtitle or self.notes)
+
+
 ChartKind = Literal[
     "barV", "barH", "stackedBar", "groupedBar", "line", "area", "scatter", "pie", "heatmap", "histogram", "boxplot",
     "kpi", "table",
@@ -342,7 +381,7 @@ class Answer(BaseModel):
 
 EventType = Literal[
     "schema", "knowledge", "plan", "document", "sql", "repair", "result", "stats", "insight", "chart", "rag", "error",
-    "done", "report_plan", "report_step", "report",
+    "done", "report_plan", "report_step", "report", "report_writing", "report_delta", "report_reset",
 ]
 
 

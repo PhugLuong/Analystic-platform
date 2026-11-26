@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ResultRecord, WorkspaceSchema } from "../api/types";
 import { makeStore } from "../store";
-import { bootstrapped, pageLoaded, questionStarted, sessionLoaded, viewResult, workspaceChanged } from "../store/appSlice";
+import { bootstrapped, eventReceived, pageLoaded, questionStarted, sessionLoaded, viewResult, workspaceChanged } from "../store/appSlice";
 import { ApiError, api } from "../api/client";
 import { DataScreen } from "./DataScreen";
 
@@ -263,7 +263,7 @@ describe("DataScreen", () => {
     }
     expect(screen.getByRole("button", { name: "Loại biểu đồ" })).toBeInTheDocument();
     const header = container.querySelector(".result-table-head")!;
-    expect(header).toHaveTextContent("kq_1 · 2 dòng × 2 cột");
+    expect(header).toHaveTextContent("2 dòng × 2 cột");
     expect(container.querySelectorAll(".result-table tbody tr")).toHaveLength(2);
     expect(container.querySelector(".result-body")).not.toHaveClass("table-max");
     fireEvent.click(screen.getByRole("button", { name: "Phóng to bảng" }));
@@ -418,19 +418,21 @@ describe("DataScreen", () => {
   });
 
   it("adds successful results to the end of Page View and disables results already present", async () => {
-    vi.spyOn(api, "savePage").mockImplementation(async (_wid, body) => ({ ...body, updated_at: "now", items: body.items.map((item) => ({ ...item, missing: false, result: item.result_id === "kq_1" ? result() : null })) }));
+    vi.spyOn(api, "savePageById").mockImplementation(async (_wid, pid, body) => ({ ...body, id: pid, updated_at: "now", items: body.items.map((item) => ({ ...item, missing: false, result: item.result_id === "kq_1" ? result() : null })) }));
     const { store } = setup();
     store.dispatch(sessionLoaded({ sid: "s1", results: [result()] }));
-    store.dispatch(pageLoaded({ title: "Trang", subtitle: "", updated_at: null, items: [{ id: "old", kind: "note", width: 6, text: "Cũ", missing: false, result: null }] }));
+    store.dispatch(pageLoaded({ id: "p1", title: "Trang", subtitle: "", updated_at: null, items: [{ id: "old", kind: "note", width: 6, text: "Cũ", missing: false, result: null }] }));
     fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
     fireEvent.click(await screen.findByRole("button", { name: "Thêm vào Tổng quan" }));
-    await waitFor(() => expect(vi.mocked(api.savePage).mock.calls.at(-1)?.[1].items.map((item) => item.id)[0]).toBe("old"));
-    expect(vi.mocked(api.savePage).mock.calls.at(-1)?.[1].items.at(-1)).toMatchObject({ result_id: "kq_1", session_id: "s1" });
+    await waitFor(() => expect(vi.mocked(api.savePageById).mock.calls.at(-1)?.[2].items.map((item) => item.id)[0]).toBe("old"));
+    expect(vi.mocked(api.savePageById).mock.calls.at(-1)?.[2].items.at(-1)).toMatchObject({ result_id: "kq_1", session_id: "s1" });
     expect(await screen.findByRole("button", { name: "Đã có trên Tổng quan" })).toBeDisabled();
+    expect(vi.mocked(api.savePageById).mock.calls.at(-1)?.[1]).toBe("p1");
+    expect(screen.getByText("Đã thêm vào «Trang»")).toBeInTheDocument();
   });
 
   it("disables Page View actions until the page has loaded without saving", async () => {
-    const savePage = vi.spyOn(api, "savePage");
+    const savePage = vi.spyOn(api, "savePageById");
     const { store } = setup();
     store.dispatch(sessionLoaded({ sid: "s1", results: [result()] }));
     fireEvent.click(screen.getByRole("tab", { name: "Phân tích" }));
@@ -443,8 +445,8 @@ describe("DataScreen", () => {
   });
 
   it("restores Page View and dismisses the server detail when saving fails", async () => {
-    vi.spyOn(api, "savePage").mockRejectedValue(new ApiError(400, "Thẻ không hợp lệ"));
-    const prior = { title: "Trang", subtitle: "", updated_at: null, items: [{ id: "old", kind: "note" as const, width: 6 as const, text: "Cũ", missing: false, result: null }] };
+    vi.spyOn(api, "savePageById").mockRejectedValue(new ApiError(400, "Thẻ không hợp lệ"));
+    const prior = { id: "p1", title: "Trang", subtitle: "", updated_at: null, items: [{ id: "old", kind: "note" as const, width: 6 as const, text: "Cũ", missing: false, result: null }] };
     const { store } = setup();
     store.dispatch(sessionLoaded({ sid: "s1", results: [result()] }));
     store.dispatch(pageLoaded(prior));
@@ -485,5 +487,67 @@ describe("DataScreen", () => {
     expect(await screen.findByText("Dữ liệu gồm 1 bảng.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Thêm vào Tổng quan" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tùy chỉnh biểu đồ" })).not.toBeInTheDocument();
+  });
+
+  describe("Markdown report being written (T60c)", () => {
+    const sections = { checked: { kept: 1, replaced: 0, dropped: 0, decisions: 1 } };
+    const writing = (store: ReturnType<typeof setup>["store"]) => act(() => {
+      store.dispatch(questionStarted("Viết báo cáo"));
+      store.dispatch(eventReceived({ event: "report_plan", data: { title: "", questions: ["Q?"], chosen: 1 } }));
+    });
+
+    it("shows the preparation text with the steps done before the text starts", async () => {
+      const { store } = setup();
+      store.dispatch(sessionLoaded({ sid: "s1", results: [result()] }));
+      await writing(store);
+      act(() => { store.dispatch(eventReceived({ event: "report_step", data: { index: 0, question: "Q?", status: "running" } })); });
+      expect(screen.getByText("Đang chuẩn bị số liệu…")).toBeInTheDocument();
+      expect(screen.getByText("0/1 bước phân tích đã xong")).toBeInTheDocument();
+      act(() => { store.dispatch(eventReceived({ event: "report_step", data: { index: 0, question: "Q?", status: "ok", result_id: "kq_1" } })); });
+      expect(screen.getByText("1/1 bước phân tích đã xong")).toBeInTheDocument();
+    });
+
+    it("replaces the selected result with the live text, lets a result tab take over and the live tab bring it back, then shows the saved report", async () => {
+      const { store, container } = setup();
+      store.dispatch(sessionLoaded({ sid: "s1", results: [result()] }));
+      store.dispatch(viewResult("kq_1"));
+      await writing(store);
+      act(() => {
+        store.dispatch(eventReceived({ event: "report_writing", data: { title: "Doanh thu", charts: [] } }));
+        store.dispatch(eventReceived({ event: "report_delta", data: { text: "# Doanh thu\n\nĐoạn mở đầu." } }));
+      });
+      const liveTab = screen.getByRole("tab", { name: "Đang viết báo cáo…" });
+      expect(liveTab).toHaveAttribute("aria-selected", "true");
+      expect(container.querySelector(".report-story.writing")).not.toBeNull();
+      expect(screen.queryByRole("tab", { name: /Số đơn theo trạng thái/ })).toHaveAttribute("aria-selected", "false");
+
+      fireEvent.click(screen.getByRole("tab", { name: /Số đơn theo trạng thái/ }));
+      expect(container.querySelector(".report-story")).toBeNull();
+      expect(container.querySelector(".stage-title")).toHaveTextContent("Số đơn theo trạng thái");
+      expect(screen.getByRole("tab", { name: "Đang viết báo cáo…" })).toHaveAttribute("aria-selected", "false");
+      fireEvent.click(screen.getByRole("tab", { name: "Đang viết báo cáo…" }));
+      expect(container.querySelector(".report-story.writing")).not.toBeNull();
+
+      const report = { format: "markdown" as const, title: "Doanh thu", markdown: "# Doanh thu\n\nĐoạn mở đầu.", charts: [], source: "llm" as const, edited: false, ...sections };
+      act(() => {
+        store.dispatch(eventReceived({ event: "report", data: { title: "Doanh thu", sections: 0, markdown: report.markdown, checked: report.checked } }));
+        store.dispatch(eventReceived({ event: "answer", data: result({ id: "kq_2", question: "Viết báo cáo", question_type: "report", report }) }));
+      });
+      expect(store.getState().app.ask.live).toBeNull();
+      expect(container.querySelector(".report-story")).not.toBeNull();
+      expect(container.querySelector(".report-story.writing")).toBeNull();
+      expect(screen.getByRole("button", { name: "Sao chép nội dung" })).toBeEnabled();
+      expect(screen.queryByRole("tab", { name: "Đang viết báo cáo…" })).not.toBeInTheDocument();
+    });
+
+    it("still shows an older report record without a format with the old report view", async () => {
+      const { store, container } = setup();
+      const legacy = { title: "Báo cáo cũ", context: "", summary: [], summary_source: "facts" as const, sections: [], checks: [], recommendations: [], limitations: [], source: "facts" as const, edited: false };
+      store.dispatch(sessionLoaded({ sid: "s1", results: [result({ id: "kq_5", question_type: "report", report: legacy })] }));
+      store.dispatch(viewResult("kq_5"));
+      expect(await screen.findByRole("heading", { name: "Báo cáo cũ" })).toBeInTheDocument();
+      expect(container.querySelector(".report-view")).not.toBeNull();
+      expect(container.querySelector(".report-story")).toBeNull();
+    });
   });
 });

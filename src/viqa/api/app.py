@@ -27,7 +27,7 @@ from viqa.catalog import Catalog
 from viqa.chart import is_ordered as _is_ordered
 from viqa.chartedit import ChartEditError, edit_chart
 from viqa.config import Settings
-from viqa.contracts import Answer, ColumnRef, Event, FollowUp
+from viqa.contracts import Answer, ColumnRef, Event, FollowUp, PageContext
 from viqa.executor import execute
 from viqa.explain import explain_sql
 from viqa.insight import Facts, column_meanings, compute_facts
@@ -45,6 +45,8 @@ from viqa.report import (
     Finding,
     ReportAgent,
     finding_from_record,
+    strip_unknown_charts,
+    table_markdown,
 )
 from viqa.safety import check_read_only
 from viqa.starters import schema_sha, suggest_starters
@@ -98,9 +100,12 @@ class ReportRequest(BaseModel):
     extra: int = Field(default=0, ge=0, le=MAX_REPORT_EXTRA)
     focus: str | None = Field(default=None, max_length=500)
     model_id: str | None = None
+    page: PageContext | None = None  # T60b: what the Overview page says (title, subtitle, notes); empty is ignored
 
     @model_validator(mode="after")
     def unique_cards(self) -> ReportRequest:
+        if self.page is not None and self.page.empty:
+            self.page = None
         if len({(card.session_id, card.result_id) for card in self.cards}) != len(self.cards):
             raise ValueError("kết quả bị chọn trùng")
         return self
@@ -120,6 +125,7 @@ class ReportEditRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     title: str = Field(min_length=1, max_length=200)
+    markdown: str | None = Field(default=None, max_length=60000)  # T60b: the text of a Markdown report
     context: str = Field(default="", max_length=2000)
     summary: list[ReportLine] = Field(default_factory=list, max_length=8)
     sections: list[ReportSectionEdit] = Field(default_factory=list, max_length=20)
@@ -344,6 +350,19 @@ class PageRequest(BaseModel):
         if len({card.id for card in self.items}) != len(self.items):
             raise ValueError("mã thẻ bị trùng")
         return self
+
+
+class PageCreateRequest(BaseModel):
+    """T60d: a new Overview page; an empty or missing title means "Trang <n>"."""
+    model_config = ConfigDict(extra="forbid")
+    title: str | None = None
+
+
+class PagePatchRequest(BaseModel):
+    """T60d: rename and/or move a page. The title is checked by the route so a bad one is 400, not 422."""
+    model_config = ConfigDict(extra="forbid")
+    title: str | None = None
+    position: int | None = None
 
 
 class SessionTitleRequest(BaseModel):
@@ -1031,9 +1050,10 @@ def create_app(
         except (PermissionError, KeyError, WorkspaceImportError) as exc:
             raise workspace_error(exc) from exc
 
-    def page_view(wid: str) -> dict[str, object]:
-        """`wid` is the page key: the workspace id, plus "@<user id>" once login is on."""
-        saved = store.get_page(wid) or {"title": "Trang tổng quan", "subtitle": "", "items": [], "updated_at": None}
+    def page_view(wid: str, pid: str | None = None) -> dict[str, object]:
+        """`wid` is the page key: the workspace id, plus "@<user id>" once login is on. `pid` None: first page."""
+        saved = (store.get_page(wid) if pid is None else store.get_page_by_id(wid, pid)) or {
+            "title": "Trang tổng quan", "subtitle": "", "items": [], "updated_at": None}
         items = []
         for card in saved["items"]:  # type: ignore[union-attr]
             entry = dict(card)
@@ -1058,18 +1078,108 @@ def create_app(
         known_workspace(wid)
         return page_view(page_key(wid, http))
 
-    @app.put("/api/workspaces/{wid}/page")
-    def put_page(wid: str, request: PageRequest, http: Request) -> dict[str, object]:
-        known_workspace(wid)
+    def checked_cards(wid: str, request: PageRequest, http: Request) -> list[dict[str, object]]:
         user = user_of(http)
         for card in request.items:
             if card.kind != "note" and (not store.owns_result(wid, str(card.session_id), str(card.result_id))
                                         or not can_use_session(user, str(card.session_id))):
                 raise HTTPException(status_code=400, detail=f"Thẻ {card.id}: kết quả không thuộc không gian này")
-        items = [card.model_dump(exclude_none=True) for card in request.items]
+        return [card.model_dump(exclude_none=True) for card in request.items]
+
+    @app.put("/api/workspaces/{wid}/page")
+    def put_page(wid: str, request: PageRequest, http: Request) -> dict[str, object]:
+        known_workspace(wid)
+        items = checked_cards(wid, request, http)
         key = page_key(wid, http)
         store.save_page(key, request.title, request.subtitle, items)
         return page_view(key)
+
+    def page_list_view(key: str) -> dict[str, object]:
+        if not store.list_pages(key):
+            store.create_page(key, "Trang tổng quan")
+        return {"pages": store.list_pages(key)}
+
+    def page_or_404(key: str, pid: str) -> None:
+        if store.get_page_by_id(key, pid) is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy trang")
+
+    @app.get("/api/workspaces/{wid}/pages")
+    def list_pages(wid: str, http: Request) -> dict[str, object]:
+        known_workspace(wid)
+        return page_list_view(page_key(wid, http))
+
+    @app.post("/api/workspaces/{wid}/pages")
+    def create_page(wid: str, http: Request, request: PageCreateRequest | None = None) -> dict[str, object]:
+        known_workspace(wid)
+        key = page_key(wid, http)
+        page_list_view(key)  # an owner with no page yet gets the default first page before the new one
+        title = ((request.title if request else None) or "").strip()
+        if len(title) > 120:
+            raise HTTPException(status_code=400, detail="Tiêu đề trang tối đa 120 ký tự")
+        if not title:
+            taken = {str(page["title"]) for page in store.list_pages(key)}
+            number = 2
+            while f"Trang {number}" in taken:
+                number += 1
+            title = f"Trang {number}"
+        try:
+            pid = store.create_page(key, title)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return page_view(key, pid)
+
+    @app.get("/api/workspaces/{wid}/pages/{pid}")
+    def get_page_by_id(wid: str, pid: str, http: Request) -> dict[str, object]:
+        known_workspace(wid)
+        key = page_key(wid, http)
+        page_or_404(key, pid)
+        return page_view(key, pid)
+
+    @app.put("/api/workspaces/{wid}/pages/{pid}")
+    def put_page_by_id(wid: str, pid: str, request: PageRequest, http: Request) -> dict[str, object]:
+        known_workspace(wid)
+        key = page_key(wid, http)
+        page_or_404(key, pid)
+        items = checked_cards(wid, request, http)
+        store.save_page_by_id(key, pid, request.title, request.subtitle, items)
+        return page_view(key, pid)
+
+    @app.patch("/api/workspaces/{wid}/pages/{pid}")
+    def patch_page(wid: str, pid: str, request: PagePatchRequest, http: Request) -> dict[str, object]:
+        known_workspace(wid)
+        key = page_key(wid, http)
+        page_or_404(key, pid)
+        if request.title is not None:
+            title = request.title.strip()
+            if not title or len(title) > 120:
+                raise HTTPException(status_code=400, detail="Tiêu đề trang phải có từ 1 đến 120 ký tự")
+            store.rename_page(key, pid, title)
+        if request.position is not None:
+            count = len(store.list_pages(key))
+            store.move_page(key, pid, max(0, min(request.position, count - 1)))
+        return {"pages": store.list_pages(key)}
+
+    @app.post("/api/workspaces/{wid}/pages/{pid}/duplicate")
+    def duplicate_page(wid: str, pid: str, http: Request) -> dict[str, object]:
+        known_workspace(wid)
+        key = page_key(wid, http)
+        page_or_404(key, pid)
+        try:
+            copy = store.duplicate_page(key, pid)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return page_view(key, copy)
+
+    @app.delete("/api/workspaces/{wid}/pages/{pid}")
+    def delete_page(wid: str, pid: str, http: Request) -> dict[str, object]:
+        known_workspace(wid)
+        key = page_key(wid, http)
+        page_or_404(key, pid)
+        try:
+            store.delete_page(key, pid)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"pages": store.list_pages(key)}
 
     @app.get("/api/workspaces/{wid}/schema")
     def workspace_schema(wid: str) -> dict[str, object]:
@@ -1472,7 +1582,8 @@ def create_app(
             record["origin"] = "report"
             result_id = store.add(sid, record)
             return Finding(question=question, status=str(record["status"]), facts=facts,
-                           session_id=sid, result_id=result_id)
+                           session_id=sid, result_id=result_id,
+                           table=table_markdown(step.result.columns, step.result.rows) if facts.lines else "")
 
         return analyze
 
@@ -1481,7 +1592,7 @@ def create_app(
 
     def report_events(answer: Answer, fields: dict[str, object], sid: str, workspace_id: str,
                       question_catalog: Catalog, llm: LLMClient, model_id: str, findings: list[Finding],
-                      extra: int | None) -> Iterator[str]:
+                      extra: int | None, page: PageContext | None = None) -> Iterator[str]:
         """Runs the report agent, streams its events and leaves the report fields of the record in `fields`."""
         methods = method_context(knowledge, "report", answer.question) if knowledge is not None and current.knowledge \
             else []
@@ -1495,12 +1606,12 @@ def create_app(
         agent = ReportAgent(llm, question_catalog.schema_context(), methods, current.report_steps, writer)
         analyze = analyzer(sid, workspace_id, question_catalog, llm, model_id)
         try:
-            for event in agent.run(answer.question, analyze, findings, extra):
+            for event in agent.run(answer.question, analyze, findings, extra, page):
                 yield _sse(event.type, event.payload)
         finally:  # steps already stored stay listed on the report record, even when the agent stops midway
             answer.usage.add(agent.usage)
             fields.update({"question_type": "report", "report": agent.report, "report_steps": agent.steps})
-        if agent.report is None or not agent.report["sections"]:
+        if agent.report is None or not (agent.report.get("markdown") or agent.report.get("sections")):
             answer.error = agent.warning or "Không viết được báo cáo"
         elif agent.warning:
             answer.warnings.append(hidden(agent.warning, model_id))
@@ -1525,14 +1636,15 @@ def create_app(
             findings.append(finding_from_record(record, card.session_id))
         llm, model_id = model_client(request.model_id)
         question_catalog = workspaces.catalog(workspace_id)
-        question = request.focus or DEFAULT_REQUEST
+        title = request.page.title.strip() if request.page is not None else ""
+        question = request.focus or (f"Báo cáo phân tích trang «{title}»" if title else DEFAULT_REQUEST)
 
         def stream() -> Iterator[str]:
             answer = Answer(question=question)
             fields: dict[str, object] = {}
             try:
                 yield from report_events(answer, fields, sid, workspace_id, question_catalog, llm, model_id,
-                                         findings, request.extra)
+                                         findings, request.extra, request.page)
             except Exception as error:  # noqa: BLE001 - the SSE contract converts all failures
                 answer.error = hidden(f"{type(error).__name__}: {error}", model_id)
                 yield _sse("error", {"message": answer.error, "internal": True})
@@ -1558,6 +1670,14 @@ def create_app(
         old = record.get("report")
         if record.get("question_type") != "report" or not isinstance(old, dict):
             raise HTTPException(status_code=400, detail="Kết quả này không phải báo cáo")
+        if old.get("format") == "markdown":  # T60b: the user's text is kept as written; only dead charts go
+            if request.markdown is None:
+                raise HTTPException(status_code=400, detail="Thiếu nội dung báo cáo")
+            refs = [str(chart.get("ref")) for chart in old.get("charts", []) if isinstance(chart, dict)]
+            report = {**old, "title": request.title, "markdown": strip_unknown_charts(request.markdown, refs),
+                      "source": "user", "edited": True}
+            store.update_fields(sid, rid, {"report": report})
+            return {**record, "report": report}
         known = {(str(part.get("session_id")), str(part.get("result_id"))): part
                  for part in old.get("sections", []) if isinstance(part, dict)}
         sections = []

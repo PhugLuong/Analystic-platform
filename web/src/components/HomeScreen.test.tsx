@@ -180,10 +180,11 @@ describe("HomeScreen", () => {
     await waitFor(() => expect(screen.queryByText("Tên mới")).not.toBeInTheDocument());
   });
 
-  it("gives the sample workspace a badge and no three-dot menu", async () => {
+  it("gives the sample workspace no badge and no three-dot menu", async () => {
     mockServer([sample]);
     renderHome();
-    await screen.findByText("Mẫu");
+    await screen.findAllByText("Olist — thương mại điện tử Brazil");
+    expect(screen.queryByText("Mẫu")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tùy chọn" })).not.toBeInTheDocument();
   });
 

@@ -103,21 +103,36 @@ export type ReportSource = "llm" | "facts" | "user";
 export interface ReportSection {
   heading: string; text: string; source: ReportSource; question: string; session_id: string; result_id: string;
 }
-export interface Report {
+export interface LegacyReport {
+  format?: undefined;
   title: string; context: string; summary: string[]; summary_source: ReportSource;
   sections: ReportSection[]; checks: string[]; recommendations: string[]; limitations: string[];
   source: "llm" | "facts"; edited: boolean; checked?: { llm: number; facts: number; dropped: number };
 }
+export interface ReportChartRef { ref: string; session_id: string; result_id: string; question: string }
+export interface MarkdownReport {
+  format: "markdown"; title: string; markdown: string; charts: ReportChartRef[];
+  checked: { kept: number; replaced: number; dropped: number; decisions: number };
+  source: ReportSource; edited: boolean; page?: { title: string; subtitle: string } | null;
+}
+/** A report is the older section-based record or the Markdown one (T60b); only the latter carries `format`. */
+export type Report = LegacyReport | MarkdownReport;
+export const isMarkdownReport = (report: Report | null | undefined): report is MarkdownReport => report?.format === "markdown";
+/** Number of chart sections of either kind of report. */
+export const reportSectionCount = (report: Report): number => isMarkdownReport(report) ? report.charts.length : report.sections.length;
 export interface ReportStep { question: string; status: ResultStatus; result_id: string }
 export interface ReportSaveBody {
   title: string; context: string; summary: string[];
   sections: Array<Pick<ReportSection, "heading" | "text" | "session_id" | "result_id">>;
   checks: string[]; recommendations: string[]; limitations: string[];
 }
+export interface MarkdownReportSaveBody { title: string; markdown: string }
 export interface ReportRequestBody {
   cards: Array<{ session_id: string; result_id: string }>;
   extra: number;
   focus: string;
+  /** What the open Overview page says: read for wording only (T60b). */
+  page?: { title: string; subtitle: string; notes: string[] };
 }
 
 export type QuestionType = "describe" | "analyze" | "report" | "out_of_scope" | "clarify";
@@ -226,7 +241,7 @@ export interface HealthResponse {
 }
 
 export interface InsightParts { ket_luan: string; phat_hien: string[]; luu_y: string; gia_thuyet: string }
-export type SSEEventName = "schema" | "knowledge" | "plan" | "document" | "sql" | "repair" | "result" | "stats" | "insight" | "report_plan" | "report_step" | "report" | "error" | "answer" | "end" | (string & {});
+export type SSEEventName = "schema" | "knowledge" | "plan" | "document" | "sql" | "repair" | "result" | "stats" | "insight" | "report_plan" | "report_step" | "report_writing" | "report_delta" | "report_reset" | "report" | "error" | "answer" | "end" | (string & {});
 export interface SSEMessage<T = Record<string, unknown>> { event: SSEEventName; data: T }
 
 export interface Proposals {
@@ -253,7 +268,10 @@ export interface PageCardInput {
   hidden?: boolean;
 }
 export interface PageCard extends PageCardInput { missing: boolean; result: ResultRecord | null }
-export interface PageView { title: string; subtitle: string; items: PageCard[]; updated_at: string | null }
+export interface PageView { id: string; title: string; subtitle: string; items: PageCard[]; updated_at: string | null }
+/** One row of GET /api/workspaces/{wid}/pages (T60d): `cards` counts the non-note cards. */
+export interface PageSummary { id: string; title: string; position: number; cards: number; updated_at: string | null }
+export interface PageList { pages: PageSummary[] }
 export interface PageViewInput { title: string; subtitle: string; items: PageCardInput[] }
 
 export interface KnowledgeRef { id: string; title: string }

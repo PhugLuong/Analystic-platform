@@ -1,4 +1,4 @@
-import type { ResultRecord } from "../api/types";
+import { reportSectionCount, type ResultRecord } from "../api/types";
 
 /** Detail of the "Viết nhận xét" step by where the insight text came from. */
 export function insightStepDetail(source: unknown): string {
@@ -25,7 +25,7 @@ export function pastSteps(record: ResultRecord): PastStep[] {
         status: step.status === "ok" ? "done" : step.status === "empty" ? "warning" : "error",
       });
     });
-    if (record.report) steps.push({ label: "Viết báo cáo", detail: `${record.report.sections.length} mục`, status: "done" });
+    if (record.report) steps.push({ label: "Viết báo cáo", detail: `${reportSectionCount(record.report)} mục`, status: "done" });
     return steps;
   }
   const steps: PastStep[] = [{
@@ -60,7 +60,7 @@ export function pastSteps(record: ResultRecord): PastStep[] {
 export function answerText(record: ResultRecord): string {
   switch (record.status) {
     case "ok":
-      if (record.question_type === "report" && record.report) return `Báo cáo "${record.report.title}": ${record.report.sections.length} mục.`;
+      if (record.question_type === "report" && record.report) return `Báo cáo "${record.report.title}": ${reportSectionCount(record.report)} mục.`;
       if (record.question_type === "describe" && record.document) {
         const issues = record.document.issues.length;
         return `Tài liệu mô tả ${record.document.tables.length} bảng: ${issues ? `${issues} vấn đề chất lượng` : "không phát hiện vấn đề chất lượng"}.`;
