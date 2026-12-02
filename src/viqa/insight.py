@@ -11,6 +11,9 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
+from sqlglot import exp, parse_one
+from sqlglot.errors import SqlglotError
+
 from viqa import prompts
 from viqa.contracts import AnalysisPlan, ExecutionResult, InsightOutput, InsightOutputV2, SchemaContext, Usage
 from viqa.kinds import column_kind
@@ -365,6 +368,60 @@ def _without_names(rows: list[list[Any]], names: list[str], index: int, plan: An
                  items=_cells(rows, []), no_names=True)
 
 
+_RATE_COLUMN = re.compile(r"rate|ratio|pct|percent|ty_?le|ti_?le|phan_?tram", re.IGNORECASE)
+_PARENT_CTE = re.compile(r"^kq_\d+$", re.IGNORECASE)
+
+
+def _words(text: str) -> list[str]:
+    return fold(text).replace("_", " ").split()
+
+
+def _carried_columns(sql: str) -> set[str]:
+    """T69: output names of the final SELECT that are plain columns of a parent-result CTE (`kq_<n>`): context."""
+    try:
+        tree = parse_one(sql, read="duckdb")
+    except SqlglotError:
+        return set()
+    if not isinstance(tree, exp.Select):
+        return set()
+    parents = {cte.alias.lower() for cte in tree.find_all(exp.CTE) if _PARENT_CTE.match(cte.alias or "")}
+    if not parents:
+        return set()
+    source = tree.args.get("from_") or tree.args.get("from")
+    joined = bool(tree.args.get("joins"))
+    only = source.this.name.lower() if isinstance(getattr(source, "this", None), exp.Table) and not joined else ""
+    carried: set[str] = set()
+    for projection in tree.expressions:
+        inner = projection.this if isinstance(projection, exp.Alias) else projection
+        if isinstance(inner, exp.Column) and (inner.table.lower() in parents or not inner.table and only in parents):
+            carried.add(projection.alias_or_name.lower())
+    return carried
+
+
+def pick_value_column(names: list[str], nums: list[int], plan: AnalysisPlan | None, sql: str = "") -> int:
+    """T69: the numeric column the facts are about. In order: a column named like a plan metric; the only rate-like
+    column when a metric is a rate; the first column a follow-up query computed itself (not carried from the parent
+    result `kq_<n>`); else the first numeric column."""
+    metrics = [m.split("=", 1)[0] for m in plan.metrics] if plan is not None else []
+    wanted_all = [w for metric in metrics if (w := _words(clean_metric_name(metric)))]
+    for exact in (True, False):  # an exact name anywhere beats a column that only contains the words
+        for wanted in wanted_all:
+            for i in nums:
+                column = _words(names[i])
+                if column == wanted if exact else set(wanted) <= set(column):
+                    return i
+    if any(_RATE_STRONG.search(m) or _PERCENT_NAME.search(m) for m in metrics):
+        rated = [i for i in nums if _RATE_COLUMN.search(fold(names[i]))]
+        if len(rated) == 1:
+            return rated[0]
+    if sql:
+        carried = _carried_columns(sql)
+        fresh = [i for i in nums if names[i].lower() not in carried]
+        if carried and fresh and len(fresh) < len(nums):
+            return fresh[0]
+    return nums[0]
+
+
 def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None, question: str = "", sql: str = "",
                   meanings: dict[str, str] | None = None) -> Facts:
     """`sql` (LIMIT) and `meanings` (column -> Vietnamese meaning, for 0/1 codes) are optional: without them a cut
@@ -418,10 +475,10 @@ def compute_facts(result: ExecutionResult, plan: AnalysisPlan | None, question: 
         labels, nums = [nums[0]], nums[1:]  # T18a: "review_score, so_luong" reads as a category list
         numeric_label = (labels[0], label_prefix(rows, labels[0], names[labels[0]], meanings or {}, plan))
     if not labels and nums and shape in {"ranking", "list"}:
-        return _without_names(rows, names, nums[0], plan)
+        return _without_names(rows, names, pick_value_column(names, nums, plan, sql), plan)
     if not labels or not nums:
         return Facts([f"Kết quả có {fmt(len(rows))} dòng."])
-    value = nums[0]
+    value = pick_value_column(names, nums, plan, sql)
     # Two label columns (state × month): each row is one combination, so no trend is read along the first one.
     monthly = {i: all(_MONTH_START.match(_compact(row[i])) for row in rows) for i in labels}
     decoded: dict[int, dict[Any, str]] = {}
