@@ -565,6 +565,15 @@ def clean_metric_name(text: str) -> str:
     return "" if is_sql_expression(cleaned) else cleaned
 
 
+def with_currency(facts_block: str, currency: str) -> str:
+    """T67: the facts block of an insight prompt plus, when the workspace has a money unit, the line that tells the
+    writer to name it after an amount. Without a unit the block is returned unchanged."""
+    if not currency:
+        return facts_block
+    return (f"{facts_block}\nĐơn vị tiền của dữ liệu: {currency}. "
+            f"Khi nêu một số tiền, ghi đơn vị {currency} ngay sau con số.")
+
+
 def count_name(text: str) -> str:
     """T55f: the display name of a count that the planner called a rate: the rate words are dropped."""
     stripped = re.sub(r"\s+", " ", _RATE_WORDS.sub(" ", text)).strip(" ,;:-()")
@@ -995,7 +1004,8 @@ def write_insight(llm: LLMClient, question: str, facts: Facts, schema: SchemaCon
     fallback = written or " ".join(facts.lines[:FALLBACK_FACTS])
     numbered = "\n".join(f"{index}. {line}" for index, line in enumerate(facts.lines, start=1))
     guide = "\n".join(f"- {item.prompt_line()}" for item in methods or []) or "- (không có)"
-    system = prompts.render("insight", facts=numbered, tables=_tables(schema), methods=guide, examples=examples)
+    system = prompts.render("insight", facts=with_currency(numbered, schema.currency), tables=_tables(schema),
+                            methods=guide, examples=examples)
     try:
         output, usage = llm.complete(
             [{"role": "system", "content": system}, {"role": "user", "content": question}], InsightOutput,
@@ -1072,6 +1082,7 @@ class LeakContext:
     allowed: frozenset[str] = frozenset()
     known: frozenset[str] = frozenset()  # T57c: sample values of the text columns of the tables the SQL uses
     haystack: str = ""  # T57c: what the reader was shown (items, question, facts, names), lowercased
+    question_text: str = ""  # T67: the question and the metric display name, lowercased: words the user already reads
 
 
 def leak_context(facts: Facts, schema: SchemaContext | None, question: str = "") -> LeakContext:
@@ -1080,7 +1091,8 @@ def leak_context(facts: Facts, schema: SchemaContext | None, question: str = "")
         columns |= {column.name for table in schema.tables for column in table.columns}
     words = {token.lower() for token in _NAME_TOKEN.findall(question)}
     return LeakContext(frozenset(name.lower() for name in columns if name), frozenset(facts.items | words),
-                       known_values(facts, schema), _shown_text(facts, question))
+                       known_values(facts, schema), _shown_text(facts, question),
+                       f"{question} {facts.metric_vi}".lower())
 
 
 _MIN_KNOWN = 3  # a known value shorter than this ("No", "A") is too likely to be an ordinary word
@@ -1166,6 +1178,8 @@ def leak_reason(text: str, context: LeakContext) -> str:
     for name in context.columns:  # an English label such as "Total freight cost:" is the column name spelt out
         phrase = name.replace("_", " ")
         if "_" in name and phrase in plain and name not in context.allowed and phrase not in context.allowed:
+            if re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", context.question_text):
+                continue  # T67: the user's own words ("doanh thu"), not an English label
             return f"nhãn tiếng Anh {phrase}"
     return ""
 
@@ -1530,8 +1544,8 @@ def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: Schema
     vocabulary = schema_vocabulary(schema)
     context = leak_context(facts, schema, question)
     names = resolve_names(facts, schema, names)
-    system = prompts.render("insight_v2", facts=keyed_facts(facts, names), tables=_tables(schema), methods=guide,
-                            cards=style_cards_block(cards or []))
+    system = prompts.render("insight_v2", facts=with_currency(keyed_facts(facts, names), schema.currency),
+                            tables=_tables(schema), methods=guide, cards=style_cards_block(cards or []))
     messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
     try:
         output, usage = llm.complete(messages, InsightOutputV2)

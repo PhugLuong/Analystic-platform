@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { ApiError, api } from "../api/client";
 import type { ChartDataField, ChartDataResponse, Column, TableSchema, TimeUnit } from "../api/types";
 import { buildSpec } from "../chart/buildSpec";
+import { columnTitle } from "../chart/title";
 import { DEFAULT_TIME_UNIT, ROW_COUNT, ROW_COUNT_COLUMN, dropAggregate, isRowCount, keepCompatible } from "../chart/manualDefaults";
 import { CHART_GROUPS, CHART_TYPES, accepts, chartChannels, type Channel, type ChannelField, type ChartEncoding, type ChartKind } from "../chart/chartTypes";
 import { displayValue, formatNumber } from "../format";
@@ -197,7 +198,7 @@ export function ChartBuilder({ wid, tables, initialTable, kind, saving, saveErro
           {!ready ? <p className="chart-builder-empty">{EMPTY_HINT}</p>
             : current?.error ? <div className="notice error">{current.error}</div>
             : loading ? <div className="skeleton" aria-label="Đang tải biểu đồ"><div /><div /><div /></div>
-            : display?.chartKind === "kpi" ? <div className="kpi"><strong>{kpi}</strong><span>{kpiField}</span></div>
+            : display?.chartKind === "kpi" ? <div className="kpi"><strong>{kpi}</strong><span>{columnTitle(response?.columns.find((column) => column.name === kpiField), kpiField ?? "")}</span></div>
             : display?.chartKind === "table" && response ? <DataTable columns={response.columns} rows={rows.slice(0, 20)} computed={false} />
             : spec ? <ChartView id="manual-preview" spec={spec} onView={noop} /> : null}
         </div>

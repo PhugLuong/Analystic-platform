@@ -190,7 +190,7 @@ cases:
     gold_sql: |
       SELECT seller_state AS bang, COUNT(*) AS so_nguoi_ban FROM sellers GROUP BY seller_state
   - id: st26
-    question: Khách hàng phân bố theo các bang như thế nào?
+    question: Mỗi bang có bao nhiêu khách hàng?
     group: single_table
     split: test
     source: target-case:3.2
@@ -228,7 +228,7 @@ cases:
       SELECT SUM(oi.price) / COUNT(DISTINCT o.order_id) AS gia_tri_tb_don
       FROM order_items oi JOIN orders o ON o.order_id = oi.order_id WHERE o.order_status = 'delivered'
   - id: mt03
-    question: Trung bình mỗi khách hàng mang lại bao nhiêu doanh thu?
+    question: Trung bình mỗi khách hàng có đơn đã giao mang lại bao nhiêu doanh thu?
     group: multi_table
     split: test
     source: vikash:revenue-analysis
@@ -685,7 +685,7 @@ cases:
         WHERE o.order_status = 'delivered' GROUP BY 1, 2)
       SELECT bang, danh_muc, doanh_thu FROM r QUALIFY ROW_NUMBER() OVER (PARTITION BY bang ORDER BY doanh_thu DESC) = 1
   - id: ar21
-    question: 5 danh mục lớn nhất mỗi danh mục chiếm bao nhiêu phần trăm tổng doanh thu?
+    question: 5 danh mục có doanh thu cao nhất, mỗi danh mục chiếm bao nhiêu phần trăm tổng doanh thu của các danh mục?
     group: aggregate_rank
     split: test
     ordered: true

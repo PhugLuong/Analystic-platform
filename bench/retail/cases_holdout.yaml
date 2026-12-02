@@ -19,7 +19,7 @@ cases:
 
     '
 - id: ho03
-  question: Có bao nhiêu món hàng có giá từ 1.000 BRL trở lên?
+  question: Tính trên mọi đơn hàng, có bao nhiêu món hàng có giá từ 1.000 BRL trở lên?
   group: single_table
   split: test
   source: holdout-1411:mon-hang-gia-cao
@@ -183,7 +183,7 @@ cases:
 
     '
 - id: ho22
-  question: Mỗi quý của năm 2017 có bao nhiêu đơn hàng?
+  question: Mỗi quý của năm 2017 (quý 1 đến 4) có bao nhiêu đơn hàng?
   group: time_window
   split: test
   source: holdout-1411:don-theo-quy-2017

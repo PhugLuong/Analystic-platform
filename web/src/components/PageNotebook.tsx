@@ -5,6 +5,7 @@ import type { PageCard } from "../api/types";
 import { buildSpec } from "../chart/buildSpec";
 import { initialEncoding } from "../chart/initialEncoding";
 import { kpiLabel } from "../chart/kpiLabel";
+import { chartTitle, columnTitle } from "../chart/title";
 import { displayValue, formatTime } from "../format";
 import { Card } from "./Card";
 import { ChartView } from "./ChartView";
@@ -27,7 +28,7 @@ export function Kpi({ card, big = false }: { card: PageCard; big?: boolean }) {
   const index = record.columns.findIndex((column) => column.name === field);
   const encoding = card.encoding ?? initialEncoding({ ...record, rows: record.rows ?? [] });
   const name = kpiLabel(encoding, record.columns, record.rows?.[0]);
-  return <div className={big ? "page-kpi big" : "page-kpi"}>{name && <b className="kpi-label">{name}</b>}<strong>{displayValue(record.rows?.[0]?.[index], record.columns[index]?.kind).text}</strong><span>{big ? field : clipped(record.question, 60)}</span></div>;
+  return <div className={big ? "page-kpi big" : "page-kpi"}>{name && <b className="kpi-label">{name}</b>}<strong>{displayValue(record.rows?.[0]?.[index], record.columns[index]?.kind).text}</strong><span>{big ? columnTitle(record.columns[index], field ?? "") : clipped(chartTitle(record.question), 60)}</span></div>;
 }
 
 const kindNames = { kpi: "Chỉ số", chart: "Biểu đồ", table: "Bảng", note: "Ghi chú" } as const;
@@ -60,7 +61,7 @@ function NotebookCell({ card, index, items, menu, editing, draft, onDraft, onMen
   const [sqlOpen, setSqlOpen] = useState(false);
   const menuOpen = menu === card.id;
   const isEditing = editing === card.id;
-  const title = card.missing ? "Kết quả đã bị xóa" : card.kind === "note" ? "Ghi chú" : record?.question ?? card.result_id ?? "Kết quả";
+  const title = card.missing ? "Kết quả đã bị xóa" : card.kind === "note" ? "Ghi chú" : (record ? chartTitle(record.question) : card.result_id) ?? "Kết quả";
   const created = record?.created_at ? formatTime(record.created_at) : "";
   return <article className="page-card" data-card-id={card.id}>
     <div className="notebook-meta">

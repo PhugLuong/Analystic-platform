@@ -9,6 +9,8 @@ export interface Column {
   duckdb_type: string;
   kind: ColumnKind;
   computed?: boolean;
+  label_vi?: string;
+  unit?: string;
   description_vi?: string;
   source?: KnowledgeSource;
   general_vi?: string;

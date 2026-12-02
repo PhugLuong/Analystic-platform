@@ -8,6 +8,7 @@ import { buildSpec } from "../chart/buildSpec";
 import { CHART_TYPES, type ChartKind } from "../chart/chartTypes";
 import { defaultEncoding } from "../chart/defaultEncoding";
 import { initialEncoding } from "../chart/initialEncoding";
+import { chartTitle } from "../chart/title";
 import { downloadCsv } from "../csv";
 import { useAppDispatch, useAppSelector } from "../store";
 import { encodingChanged, resultsMerged, tabClosed, tabOpened, viewResult, viewSource } from "../store/appSlice";
@@ -29,7 +30,10 @@ type TabState = { tab: Tab; viewKey: string; running: boolean };
 type Create = { step: "start" } | { step: "build"; kind: ChartKind };
 
 const TAB_LABEL_LENGTH = 28;
-const tabLabel = (question: string) => question.length > TAB_LABEL_LENGTH ? `${question.slice(0, TAB_LABEL_LENGTH)}…` : question;
+const tabLabel = (question: string) => {
+  const title = chartTitle(question);
+  return title.length > TAB_LABEL_LENGTH ? `${title.slice(0, TAB_LABEL_LENGTH)}…` : title;
+};
 
 export function DataScreen({ wid, workspaceSchema, onSchemaReload, onSource, onResult, onAsk }: {
   wid: string;

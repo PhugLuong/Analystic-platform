@@ -43,7 +43,7 @@ cases:
 
     '
 - id: hp06
-  question: Có bao nhiêu bang có dưới 10 người bán?
+  question: Trong số các bang có người bán, có bao nhiêu bang có dưới 10 người bán?
   group: single_table
   split: test
   source: holdout-1511:bang-it-nguoi-ban
@@ -136,7 +136,7 @@ cases:
 
     '
 - id: hp17
-  question: Các đơn đã giao được khách trả góp từ 6 kỳ trở lên có tổng số tiền thanh toán là bao nhiêu?
+  question: Trong các đơn đã giao, tổng số tiền của những lần thanh toán trả góp từ 6 kỳ trở lên là bao nhiêu?
   group: multi_table
   split: test
   source: holdout-1511:tra-gop-dai-tien
@@ -337,7 +337,7 @@ cases:
 
     '
 - id: hp40
-  question: Trong 8 tháng đầu năm 2018, tháng nào có điểm đánh giá trung bình cao nhất (tính theo tháng đặt hàng)?
+  question: Trong 8 tháng đầu năm 2018, tính trên mọi đơn hàng có đánh giá, tháng nào có điểm đánh giá trung bình cao nhất (tính theo tháng đặt hàng)?
   group: time_window
   split: test
   source: holdout-1511:thang-diem-cao-2018

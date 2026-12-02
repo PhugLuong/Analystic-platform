@@ -153,3 +153,18 @@ describe("buildSpec", () => {
     expect(buildSpec(enc("kpi", { y: "value" }), columns, rows)).toBeNull();
   });
 });
+
+describe("axis titles (T67)", () => {
+  it("shows the Vietnamese label and the money unit, else the column name", () => {
+    const labelled: Column[] = [
+      { name: "category", kind: "str", duckdb_type: "VARCHAR", label_vi: "Danh mục" },
+      { name: "amount", kind: "num", duckdb_type: "DOUBLE", label_vi: "Doanh thu", unit: "BRL" },
+      { name: "value", kind: "num", duckdb_type: "BIGINT" },
+    ];
+    const spec = buildSpec(enc("barV", { x: "category", y: "amount" }), labelled, rows)! as { encoding: Record<string, { title?: string }> };
+    expect(spec.encoding.x.title).toBe("Danh mục");
+    expect(spec.encoding.y.title).toBe("Doanh thu (BRL)");
+    const plain = buildSpec(enc("barV", { x: "category", y: "value" }), labelled, rows)! as { encoding: Record<string, { title?: string }> };
+    expect(plain.encoding.y.title).toBe("value");
+  });
+});

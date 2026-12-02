@@ -118,7 +118,7 @@ cases:
 
     '
 - id: ss14
-  question: Tổng doanh số của vùng East chênh lệch bao nhiêu so với vùng West?
+  question: Tổng doanh số vùng East trừ đi tổng doanh số vùng West thì được bao nhiêu?
   group: single_table
   split: test
   source: bird-train/superstore/76
@@ -248,12 +248,12 @@ cases:
 
     '
 - id: ss29
-  question: Ở vùng West, 5 nhóm hàng (sub-category) nào có mức giảm giá trung bình cao nhất?
+  question: Ở vùng West, 6 nhóm hàng (sub-category) nào có mức giảm giá trung bình cao nhất?
   group: aggregate_rank
   split: test
   source: bird-pattern
   gold_sql: 'SELECT pr.sub_category, AVG(s.discount) AS giam_gia_tb FROM west_superstore s JOIN product pr ON pr.product_id = s.product_id AND pr.region = s.region GROUP BY pr.sub_category ORDER BY giam_gia_tb
-    DESC LIMIT 5
+    DESC LIMIT 6
 
     '
 - id: ss30

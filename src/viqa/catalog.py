@@ -8,6 +8,7 @@ from typing import Any
 import duckdb
 
 from viqa.contracts import ColumnInfo, ForeignKey, SchemaContext, TableInfo
+from viqa.manifest import manifest_currency
 from viqa.profile import profile_schema
 
 # Second safety layer: no file/network access, no extension autoload, settings locked.
@@ -93,7 +94,12 @@ class Catalog:
                                     description_vi=meta.get("description_vi", "")))
         fks = [ForeignKey(**fk) for fk in self.manifest.get("foreign_keys", [])]
         conventions = list(self.manifest.get("conventions_vi", []))
-        return profile_schema(cur, SchemaContext(tables=tables, foreign_keys=fks, conventions=conventions))
+        return profile_schema(cur, SchemaContext(tables=tables, foreign_keys=fks, conventions=conventions,
+                                                 currency=self.currency()))
+
+    def currency(self) -> str:
+        """T67: the money unit of the data: the manifest key `currency`, else a code in a convention, else ''."""
+        return manifest_currency(self.manifest)
 
     def _value_range(self, cur: duckdb.DuckDBPyConnection, table: str, column: str,
                      dtype: str) -> tuple[str, str] | None:

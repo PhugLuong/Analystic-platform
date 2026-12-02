@@ -48,7 +48,7 @@ SUPERSTORE = [
     ("bird:71", "Số khách hàng ở bang Texas gấp bao nhiêu phần trăm số khách hàng ở bang Indiana?",
      "SELECT COUNT(DISTINCT customer_id) FILTER (WHERE state = 'Texas') * 100.0 / "
      "COUNT(DISTINCT customer_id) FILTER (WHERE state = 'Indiana') FROM people"),
-    ("bird:76", "Tổng doanh số của vùng East chênh lệch bao nhiêu so với vùng West?",
+    ("bird:76", "Tổng doanh số vùng East trừ đi tổng doanh số vùng West thì được bao nhiêu?",
      "SELECT (SELECT SUM(sales) FROM east_superstore) - (SELECT SUM(sales) FROM west_superstore)"),
     ("bird:80", "Năm 2016, khách hàng doanh nghiệp (Corporate) nào ở bang Rhode Island đặt nhiều đơn nhất tại vùng East?",
      f"SELECT p.customer_name FROM east_superstore s {P} WHERE p.segment = 'Corporate' AND p.state = 'Rhode Island' "
@@ -80,9 +80,9 @@ SUPERSTORE = [
      f"SELECT ship_mode FROM {ALL} s GROUP BY ship_mode ORDER BY COUNT(DISTINCT order_id) DESC LIMIT 1"),
     ("pattern:ratio", "Tỷ suất lợi nhuận (lợi nhuận chia doanh số, tính theo %) của từng danh mục sản phẩm.",
      f"SELECT pr.category, SUM(s.profit) * 100.0 / SUM(s.sales) AS ty_suat FROM {ALL} s {PR} GROUP BY pr.category ORDER BY ty_suat DESC"),
-    ("pattern:topn", "Ở vùng West, 5 nhóm hàng (sub-category) nào có mức giảm giá trung bình cao nhất?",
+    ("pattern:topn", "Ở vùng West, 6 nhóm hàng (sub-category) nào có mức giảm giá trung bình cao nhất?",
      f"SELECT pr.sub_category, AVG(s.discount) AS giam_gia_tb FROM west_superstore s {PR} GROUP BY pr.sub_category "
-     "ORDER BY giam_gia_tb DESC LIMIT 5"),
+     "ORDER BY giam_gia_tb DESC LIMIT 6"),
     ("pattern:group", "Số khách hàng khác nhau của từng phân khúc.",
      "SELECT segment, COUNT(DISTINCT customer_id) AS so_khach FROM people GROUP BY segment ORDER BY so_khach DESC"),
 ]
@@ -103,11 +103,11 @@ CAR = [
      f"SELECT COUNT(DISTINCT d.order_number) FROM orderdetails d {OD} WHERE d.quantity_ordered * d.price_each > 4000 AND o.status = 'Cancelled'"),
     ("bird:15", "Tổng giá trị của các đơn hàng bị hủy là bao nhiêu?",
      f"SELECT SUM(d.quantity_ordered * d.price_each) FROM orderdetails d {OD} WHERE o.status = 'Cancelled'"),
-    ("bird:16", "Tổng giá trị bán ra của dòng sản phẩm Motorcycles là bao nhiêu?",
+    ("bird:16", "Tổng giá trị (số lượng nhân đơn giá) của mọi dòng hàng thuộc dòng sản phẩm Motorcycles, tính cả đơn đã hủy, là bao nhiêu?",
      f"SELECT SUM(d.quantity_ordered * d.price_each) FROM orderdetails d {PD} WHERE pr.product_line = 'Motorcycles'"),
     ("bird:17", "Có bao nhiêu đơn hàng có mua sản phẩm thuộc dòng Planes?",
      f"SELECT COUNT(DISTINCT d.order_number) FROM orderdetails d {PD} WHERE pr.product_line = 'Planes'"),
-    ("bird:19", "Giá trị trung bình mỗi đơn hàng đối với hàng của nhà cung cấp Exoto Designs trong năm 2005 là bao nhiêu?",
+    ("bird:19", "Trong năm 2005, tính riêng phần hàng của nhà cung cấp Exoto Designs, giá trị trung bình mỗi đơn có hàng của nhà cung cấp này là bao nhiêu?",
      f"SELECT SUM(d.quantity_ordered * d.price_each) / COUNT(DISTINCT d.order_number) FROM orderdetails d {PD} {OD} "
      "WHERE pr.product_vendor = 'Exoto Designs' AND year(o.order_date) = 2005"),
     ("bird:22", "Tổng số tiền mà các khách hàng ở Mỹ (USA) đã thanh toán là bao nhiêu?",
@@ -126,7 +126,7 @@ CAR = [
      "WHERE o.status = 'Shipped' AND o.order_date BETWEEN '2003-01-01' AND '2004-12-31'"),
     ("bird:54", "Số tiền trung bình mỗi lần thanh toán trong nửa đầu năm 2004 là bao nhiêu?",
      "SELECT AVG(amount) FROM payments WHERE payment_date BETWEEN '2004-01-01' AND '2004-06-30'"),
-    ("bird:64", "Mẫu 18th Century Vintage Horse Carriage đã bán tổng cộng bao nhiêu chiếc và giá bán bình quân mỗi chiếc là bao nhiêu?",
+    ("bird:64", "Mẫu 18th Century Vintage Horse Carriage đã bán tổng cộng bao nhiêu chiếc, và giá bán bình quân mỗi chiếc (tổng tiền bán chia tổng số chiếc) là bao nhiêu?",
      f"SELECT SUM(d.quantity_ordered), SUM(d.quantity_ordered * d.price_each) / SUM(d.quantity_ordered) "
      f"FROM orderdetails d {PD} WHERE pr.product_name = '18th Century Vintage Horse Carriage'"),
     ("bird:65", "Đơn hàng số 10252 có bao nhiêu loại sản phẩm?",
@@ -154,7 +154,7 @@ CAR = [
     ("bird:117", "3 sản phẩm bán chạy nhất năm 2003 (theo số lượng) là gì và bán được bao nhiêu chiếc?",
      f"SELECT pr.product_name, SUM(d.quantity_ordered) AS so_luong FROM orderdetails d {OD} {PD} "
      "WHERE year(o.order_date) = 2003 GROUP BY pr.product_name ORDER BY so_luong DESC LIMIT 3"),
-    ("pattern:group", "Doanh thu (số lượng nhân đơn giá) theo từng dòng sản phẩm, xếp từ cao xuống thấp.",
+    ("pattern:group", "Doanh thu (số lượng nhân đơn giá, tính mọi đơn kể cả đơn đã hủy) theo từng dòng sản phẩm, xếp từ cao xuống thấp.",
      f"SELECT pr.product_line, SUM(d.quantity_ordered * d.price_each) AS doanh_thu FROM orderdetails d {PD} "
      "GROUP BY pr.product_line ORDER BY doanh_thu DESC"),
     ("pattern:trend", "Số đơn hàng theo từng năm đặt hàng.",

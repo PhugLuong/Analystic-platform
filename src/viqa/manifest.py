@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -67,8 +68,16 @@ class _ForeignKey(_StrictModel):
 class _Manifest(_StrictModel):
     dataset: _Dataset
     conventions_vi: list[str]
+    currency: str | None = None  # T67: optional money unit of the dataset, e.g. "BRL"
     tables: dict[str, _Table]
     foreign_keys: list[_ForeignKey]
+
+    @model_serializer(mode="wrap")
+    def _drop_absent_currency(self, handler: Any) -> dict[str, Any]:
+        data = handler(self)
+        if data.get("currency") is None:
+            data.pop("currency", None)
+        return data
 
     @model_validator(mode="after")
     def validate_references(self) -> _Manifest:
@@ -90,6 +99,23 @@ class _Manifest(_StrictModel):
                 if column not in self.tables[foreign_key.ref_table].columns:
                     raise ValueError(f"Khóa ngoại nhắc cột chưa khai báo: {foreign_key.ref_table}.{column}")
         return self
+
+
+_CONVENTION_CURRENCY = re.compile(r"(?:tiền tệ|đơn vị tiền)[^()\n]{0,60}\(([A-Z]{3})\)", re.IGNORECASE)
+MAX_CURRENCY_CHARS = 10
+
+
+def manifest_currency(manifest: dict[str, Any]) -> str:
+    """T67: the money unit: the optional root key `currency`, else the 3-letter code in a convention
+    ("Tiền tệ là real Brazil (BRL)"), else ''."""
+    declared = manifest.get("currency")
+    if isinstance(declared, str) and declared.strip():
+        return declared.strip()[:MAX_CURRENCY_CHARS]
+    for sentence in manifest.get("conventions_vi", []):
+        match = _CONVENTION_CURRENCY.search(str(sentence))
+        if match:
+            return match.group(1)
+    return ""
 
 
 def load_manifest(path: str | Path) -> dict[str, Any]:

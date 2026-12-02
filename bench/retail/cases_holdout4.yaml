@@ -141,7 +141,7 @@ cases:
 
     '
 - id: h4_17
-  question: Trong năm 2018, tháng nào có nhiều đơn giao trễ nhất (tính theo tháng đặt hàng)?
+  question: Trong năm 2018, tháng nào (tháng 1 đến 12) có nhiều đơn giao trễ nhất (tính theo tháng đặt hàng)?
   group: time_window
   split: test
   source: holdout-2111:thang-giao-tre-2018
@@ -150,7 +150,7 @@ cases:
 
     '
 - id: h4_18
-  question: Trong 3 quý đầu năm 2018, thời gian giao hàng trung bình của các đơn đặt ở mỗi quý là bao nhiêu ngày?
+  question: Trong 3 quý đầu năm 2018, thời gian giao hàng trung bình của các đơn đặt ở mỗi quý (quý 1 đến 3) là bao nhiêu ngày?
   group: time_window
   split: test
   source: holdout-2111:giao-hang-3-quy-2018
@@ -159,7 +159,7 @@ cases:
 
     '
 - id: h4_19
-  question: Giá trị đơn trung bình của từng tháng trong nửa đầu năm 2018 là bao nhiêu?
+  question: Giá trị đơn trung bình của từng tháng (tháng 1 đến 6) trong nửa đầu năm 2018 là bao nhiêu?
   group: time_window
   split: test
   source: holdout-2111:aov-6-thang-2018

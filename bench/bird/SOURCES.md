@@ -54,6 +54,7 @@ Trong `superstore`, bảng `people` và `product` có **một dòng cho mỗi c�
 | `ss04` (BIRD 7) Floor Lamp ở vùng Central | Nối `product` chỉ theo mã, ra 18 | Nối theo (mã, vùng), ra 6 |
 | `ss01` (BIRD 3) Số đơn của Aimee Bixby | Chỉ đếm vùng Central | Đếm mọi vùng như câu hỏi |
 | `ss14` (BIRD 76) Chênh lệch doanh số East − West | Nối hai bảng theo khách rồi cộng | Hai tổng độc lập |
+| `ss29` Ở vùng West, nhóm hàng có mức giảm giá trung bình cao nhất | `LIMIT 5` nhưng Phones, Chairs và Tables cùng 0,2 ở hạng 4–6, nên 5 nhóm chọn tùy ý | Đổi 5 → 6 (hạng 7 là Copiers 0,144) vì hòa ở biên |
 | `ss17` (BIRD 94) Dòng hàng nội thất giao Standard Class | Thiếu điều kiện `Furniture` | Thêm điều kiện |
 | `cr09`, `cr11` (BIRD 19, 26) Giá trị trung bình mỗi đơn | Chia cho số dòng hàng | Chia cho số đơn khác nhau |
 | `cr08` (BIRD 17) Số đơn có hàng Planes | Đếm dòng hàng | Đếm đơn khác nhau |
@@ -100,6 +101,17 @@ Với `regional_sales` (T30) thêm các điểm sau. Dữ liệu gốc lưu `Uni
 | `rw57` (BIRD 102) Giá trung bình hàng giao bởi United Package năm 1997 | Dùng `UnitPrice` của dòng chi tiết đơn (không có) | Dùng giá niêm yết của sản phẩm, trung bình trên từng dòng đơn |
 | `rw19` (BIRD 20), `rw25` (BIRD 184), `rw26` (BIRD 185) | `UnitPrice` trên dòng đơn; đếm dòng thay vì cộng số lượng | Giá trị = số lượng × giá niêm yết; cộng số lượng đặt; đếm dòng đơn |
 | `rw27` (BIRD 301) Chênh giá hai sản phẩm Chef Anton's | Kết quả số thực 0,6499999… | `ROUND(…, 2)` = 0,65 |
+| `rw55` (BIRD 224) Số sản phẩm Condiments bán năm 1997 (cộng số lượng đặt) | Gốc BIRD đếm 10 dòng | SQL chuẩn cộng số lượng ra 421, vì câu tiếng Việt nói "cộng số lượng đặt" |
 | Bỏ | BIRD 74 (hai nhà cung cấp cùng 5 sản phẩm), BIRD 225 (nhiều đơn cùng 5 sản phẩm khác nhau) | Không có đáp án duy nhất, không dùng |
 
 Cũng áp dụng quy tắc đóng băng như `regional_sales`: không sửa câu hỏi hay SQL sau khi đo lần đầu; chỉ xem số tổng; chạy phải thêm `--allow-test`; dành cho T12.
+
+## 7. Rà soát T63 (26/11)
+Rà soát làm **trước** lượt đo cuối, không xem kết quả mô hình. Với các bộ giữ kín chỉ nói lại câu hỏi; đáp án chuẩn không đổi, trừ `ss29`.
+- `cr07`: nói rõ tính cả đơn đã hủy, giá trị = số lượng nhân đơn giá.
+- `cr09`: nói rõ chỉ tính phần hàng của nhà cung cấp, trung bình mỗi đơn có hàng của họ.
+- `cr16`: nói rõ giá bình quân = tổng tiền bán chia tổng số chiếc.
+- `cr28`: nói rõ doanh thu = số lượng nhân đơn giá, tính mọi đơn kể cả đơn đã hủy.
+- `ss14`: nói rõ là hiệu hai tổng doanh số (East trừ West).
+- `ss29`: đổi 5 → 6 nhóm (câu hỏi và `LIMIT`) vì hòa ở biên; đáp án chuẩn đổi theo.
+- `rw55`: không đổi câu; ghi lý do ở mục 4 (cộng số lượng ra 421, gốc BIRD đếm 10 dòng).
