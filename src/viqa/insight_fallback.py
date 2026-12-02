@@ -9,7 +9,7 @@ from typing import Any
 
 from viqa.chart_vocab import _EXTREME_WORDS, _TIME_KINDS, NO_CHART, ChartVocab, trend_extremes
 from viqa.insight import FALLBACK_FACTS, Facts, fmt, is_pct_key, leak_context, leak_reason, pct, period_label
-from viqa.metricname import alias_words, is_identifier
+from viqa.metricname import alias_words, display_name, is_identifier
 
 MAX_FINDINGS = 2
 MAX_SINGLE_SHOWN = 3
@@ -164,7 +164,7 @@ def _column_label(facts: Facts, column: str, number: int, meanings: dict[str, st
         return column
     if words := alias_words(facts.sql, column, meanings):
         return words
-    meaning = meanings.get(column, "").strip()
+    meaning = display_name(meanings.get(column, ""))
     if meaning and not is_identifier(meaning, facts.columns):
         return meaning
     if alone and facts.metric_vi and not is_identifier(facts.metric_vi, facts.columns):
@@ -241,7 +241,7 @@ def metric_words(facts: Facts, meanings: dict[str, str]) -> str:
         return shown
     if words := alias_words(facts.sql, facts.metric, meanings):
         return words
-    own = meanings.get(facts.metric, "").strip()
+    own = display_name(meanings.get(facts.metric, ""))
     return own if own and not is_identifier(own, facts.columns) else _PLAIN_VALUE
 
 
