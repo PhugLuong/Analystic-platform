@@ -35,6 +35,7 @@ from viqa.insight import (
     numbers_supported,
     parse_numbers,
     unsupported_numbers,
+    with_currency,
 )
 from viqa.insight import _compact as compact_value
 from viqa.knowledge.model import KnowledgeItem
@@ -697,7 +698,7 @@ def _decision_line(number: int, decision: Any) -> str:
 
 
 def ensure_decisions(llm: LLMClient, markdown: str, findings: Sequence[Finding],
-                     request: str) -> tuple[str, int, Usage, str | None]:
+                     request: str, currency: str = "") -> tuple[str, int, Usage, str | None]:
     """The text with a decisions section that has at least one list item. When the writer left none, one short
     call asks for the decisions only; each is checked against the numbers of all findings. Returns the text, the
     number of decisions, the usage of the extra call and a warning when that call failed."""
@@ -715,7 +716,8 @@ def ensure_decisions(llm: LLMClient, markdown: str, findings: Sequence[Finding],
     usage = Usage()
     warning: str | None = None
     items: list[str] = []
-    system = prompts.render("report_decisions", findings=_findings_block(findings), summary=summary or "(chưa có)")
+    system = prompts.render("report_decisions", findings=with_currency(_findings_block(findings), currency),
+                            summary=summary or "(chưa có)")
     try:
         output, usage = llm.complete([{"role": "system", "content": system}, {"role": "user", "content": request}],
                                      DecisionsOutput)
@@ -879,8 +881,9 @@ class ReportAgent:
         usable_numbers = [number for number, finding in enumerate(chosen, start=1) if finding.usable]
         yield Event(type="report_writing", payload={"title": shown or request[:TITLE_CHARS],
                                                     "charts": chart_refs(chosen, usable_numbers)})
-        system = prompts.render("report", findings=_findings_block(chosen), page=_page_block(page),
-                                methods=_methods(self.methods))
+        currency = getattr(self.schema, "currency", "")
+        system = prompts.render("report", findings=with_currency(_findings_block(chosen), currency),
+                                page=_page_block(page), methods=_methods(self.methods))
         messages = [{"role": "system", "content": system}, {"role": "user", "content": request}]
         draft: list[str] = []
         failure: str | None = None
@@ -920,7 +923,8 @@ class ReportAgent:
             source = "facts"
         else:
             checked = check_markdown(text, chosen, request, plan.title)
-            final, count, usage, warning = ensure_decisions(self.writer, checked.markdown, chosen, request)
+            final, count, usage, warning = ensure_decisions(self.writer, checked.markdown, chosen, request,
+                                                            currency)
             self.usage.add(usage)
             self.warning = warning
             checked = CheckedMarkdown(final, checked.title, {**checked.checked, "decisions": count}, checked.charts)
