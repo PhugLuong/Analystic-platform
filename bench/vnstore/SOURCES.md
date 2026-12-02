@@ -57,3 +57,7 @@ Sinh và kiểm: `python bench/vnstore/build_cases_dev.py` (chạy mọi SQL chu
 15 câu `v4_01`–`v4_15` trong `bench/vnstore/cases_holdout4.yaml`, `split: test`, `source: vnstore-2111:<chủ đề>`: `single_table` 3, `multi_table` 5, `time_window` 3, `aggregate_rank` 3, `out_of_scope` 1 (nhân viên thu ngân không có trong dữ liệu). Cùng dữ liệu và quy ước SQL chuẩn như mục 4; mọi câu phụ thuộc trạng thái hóa đơn tự ghi "không tính đơn hủy".
 
 **Đóng băng.** Soạn ngày 21/11/2026 từ lược đồ và manifest, không xem kết quả đo hay SQL vàng của bộ nào; chỉ đọc trường `question` của `cases.yaml` và `cases_dev.yaml` để tránh trùng (`tests/test_t59d.py` kiểm). Chỉ xem số tổng, không xem từng câu sai, không dùng để chỉnh; dành cho phép đo cuối của đồ án. Sinh và kiểm: `python bench/vnstore/build_holdout4.py` (rỗng, NULL, bằng 0, quá 50 dòng hoặc hòa ở ranh giới top N đều báo lỗi), rồi `python -m viqa.bench check-gold --cases bench/vnstore/cases_holdout4.yaml --db ../data/vnstore.duckdb --manifest bench/vnstore/manifest.yaml`.
+
+## 8. Rà soát T63 (26/11)
+Rà soát làm **trước** lượt đo cuối, không xem kết quả mô hình. Chỉ đổi cách nói câu hỏi; đáp án chuẩn không đổi, kể cả ở bộ giữ kín.
+- `vs17`, `vs22`, `v4_10`: "bán được bao nhiêu tiền" đổi thành "tiền hàng", nói rõ là cộng thành tiền các dòng hàng, chưa trừ giảm giá, không tính đơn hủy (`vs22` chia 31 ngày).

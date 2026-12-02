@@ -1,5 +1,6 @@
 import type { Column } from "../api/types";
 import type { ChartEncoding, ChannelField } from "./chartTypes";
+import { columnTitle } from "./title";
 
 type VegaField = {
   field?: string;
@@ -47,7 +48,7 @@ function field(value: ChannelField, columns: Column[], extra: Partial<VegaField>
   return {
     field: value.field,
     type,
-    title: value.field,
+    title: columnTitle(column, value.field),
     ...(format ? { format } : {}),
     ...(value.aggregate !== "none" ? { aggregate: value.aggregate } : {}),
     ...extra,

@@ -138,7 +138,7 @@ cases:
 
     '
 - id: vs17
-  question: Tháng 10 năm 2025 cửa hàng bán được bao nhiêu tiền (không tính đơn hủy)?
+  question: Tháng 10 năm 2025 cửa hàng bán được bao nhiêu tiền hàng (cộng thành tiền các dòng hàng, chưa trừ giảm giá, không tính đơn hủy)?
   group: time_window
   split: test
   source: vnstore-1611:thang_10_2025
@@ -183,7 +183,7 @@ cases:
 
     '
 - id: vs22
-  question: Trung bình mỗi ngày của tháng 12 năm 2024 cửa hàng bán được bao nhiêu tiền? (Lấy doanh thu cả tháng chia 31 ngày, không tính đơn hủy.)
+  question: Trung bình mỗi ngày của tháng 12 năm 2024 cửa hàng bán được bao nhiêu tiền hàng? (Lấy tổng thành tiền các dòng hàng cả tháng, chưa trừ giảm giá, chia 31 ngày; không tính đơn hủy.)
   group: time_window
   split: test
   source: vnstore-1611:tb_ngay_thang_12

@@ -235,7 +235,7 @@ def test_ask_success_streams_ordered_events_and_stores_results(catalog, monkeypa
         assert answer["id"] == "kq_1" and answer["status"] == "ok"
         assert answer["tables_used"] == ["products"]
         assert answer["columns"] == [
-            {"name": "total", "duckdb_type": "HUGEINT", "kind": "num", "computed": True}
+            {"name": "total", "duckdb_type": "HUGEINT", "kind": "num", "computed": True, "label_vi": "", "unit": ""}
         ]
         assert isinstance(answer["rows"][0][0], int)
 

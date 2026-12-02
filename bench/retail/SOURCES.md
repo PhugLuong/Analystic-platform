@@ -92,3 +92,15 @@ Dữ liệu Olist: Kaggle `olistbr/brazilian-ecommerce`, giấy phép CC BY-NC-S
 **Cách soạn (21/11/2026).** Chỉ dựa vào lược đồ, 16 quy ước trong `manifest.yaml` và định nghĩa chỉ số trong `src/viqa/knowledge/builtin/`; không xem kết quả đo, câu sai hay SQL vàng của bộ nào. Chỉ đọc trường `question` của `cases.yaml`, `cases_dev2.yaml`, `cases_holdout.yaml`, `cases_holdout2.yaml` để tránh trùng (test kiểm). Câu hỏi không nhắm vào một loại lỗi nào: câu ngắn và dài, có hoặc không có định nghĩa trong câu, ngưỡng, so hai kỳ, tỷ lệ, theo từng nhóm, xu hướng theo tháng, top N. `build_holdout4.py` chạy mọi `gold_sql` trên `data/olist.duckdb`, không chấp nhận kết quả rỗng, NULL, hay 0 ở câu một dòng, và kiểm giá trị thứ N khác thứ N+1 ở câu top N. `check-gold` báo 0 vấn đề.
 
 **Quy tắc đóng băng.** Không sửa `question`, `gold_sql` hay `group` sau khi đã chạy đo lần đầu (SQL vàng sai thì ghi báo cáo và loại câu khỏi mẫu số); chỉ xem số tổng, không đọc từng câu sai, không dùng để chỉnh prompt, tri thức hay từ khóa; chạy phải thêm `--allow-test`, chỉ cho phép đo cuối.
+
+## 9. Rà soát T63 (26/11)
+Rà soát làm **trước** lượt đo cuối, không xem kết quả mô hình. Chỉ đổi cách nói câu hỏi; đáp án chuẩn (`gold_sql`) không đổi, kể cả ở các bộ giữ kín.
+- `st26`: nói rõ "bao nhiêu khách hàng" mỗi bang (đáp án đếm `customer_unique_id`).
+- `mt03`: nói rõ chỉ tính khách có đơn đã giao.
+- `ar21`: nói rõ phần trăm trên tổng doanh thu của các danh mục.
+- `ho03`: nói rõ tính trên mọi đơn hàng.
+- `ho22`: nói rõ có đủ quý 1 đến 4.
+- `h4_17`, `h4_18`, `h4_19`: nói rõ phạm vi tháng hoặc quý (tháng 1 đến 12, quý 1 đến 3, tháng 1 đến 6).
+- `hp06`: chỉ tính các bang có người bán.
+- `hp17`: nói rõ tổng tiền của những lần thanh toán trả góp từ 6 kỳ trở lên trong các đơn đã giao.
+- `hp40`: nói rõ tính trên mọi đơn hàng có đánh giá.

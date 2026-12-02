@@ -37,6 +37,7 @@ from viqa.insight import (
     schema_vocabulary,
     sentence_problem,
     split_sentences,
+    with_currency,
 )
 from viqa.knowledge.model import KnowledgeItem
 from viqa.knowledge.styles import ChartCard, chart_cards_block
@@ -161,8 +162,8 @@ def write_insight_v3(llm: LLMClient, question: str, facts: Facts, schema: Schema
     names = ", ".join(  # an identifier is no display name (T56i): the aggregate over its source column, else words
         (alias_words(facts.sql, part, meanings) or _PLAIN) if is_identifier(part, facts.columns) else part
         for part in resolve_names(facts, schema, names).split(", "))
-    system = prompts.render("insight_v3", facts=keyed_facts(facts, names), tables=_tables(schema), methods=guide,
-                            vocab=vocab.block(), cards=chart_cards_block(cards))
+    system = prompts.render("insight_v3", facts=with_currency(keyed_facts(facts, names), schema.currency),
+                            tables=_tables(schema), methods=guide, vocab=vocab.block(), cards=chart_cards_block(cards))
     messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
 
     def made(text: str, source: str, questions: list[str], usage: Any, parts: dict[str, Any], dropped: int = 0,

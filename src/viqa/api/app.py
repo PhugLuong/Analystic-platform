@@ -26,6 +26,7 @@ from viqa.bench.linking import extract_schema_refs
 from viqa.catalog import Catalog
 from viqa.chart import is_ordered as _is_ordered
 from viqa.chartedit import ChartEditError, edit_chart
+from viqa.columnlabels import column_labels
 from viqa.config import Settings
 from viqa.contracts import Answer, ColumnRef, Event, FollowUp, PageContext
 from viqa.executor import execute
@@ -487,7 +488,7 @@ def _sse(event: str, data: dict[str, object]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, separators=(',', ':'))}\n\n"
 
 
-def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, object]:
+def _answer_record(answer: Answer, question: str, model_id: str, currency: str = "") -> dict[str, object]:
     result = answer.result
     titles = dict(zip(answer.knowledge_ids, answer.knowledge_used, strict=False))
     sql = answer.sql or (answer.attempts[-1].sql if answer.attempts else None)
@@ -514,14 +515,18 @@ def _answer_record(answer: Answer, question: str, model_id: str) -> dict[str, ob
     truncated = False
     if result is not None:
         computed = computed_columns(sql or "", len(result.columns))
+        kinds = [column_kind(dtype) for dtype in result.column_types]
+        labels = column_labels(list(result.columns), kinds, answer.plan, currency)
         columns = [
             {
                 "name": name,
                 "duckdb_type": dtype,
-                "kind": column_kind(dtype),
+                "kind": kind,
                 "computed": is_computed,
+                **label,
             }
-            for name, dtype, is_computed in zip(result.columns, result.column_types, computed, strict=True)
+            for name, dtype, kind, is_computed, label
+            in zip(result.columns, result.column_types, kinds, computed, labels, strict=True)
         ]
         rows = _json_rows(result.rows)
         row_count = result.row_count
@@ -1459,7 +1464,7 @@ def create_app(
             raise HTTPException(status_code=404, detail="Không tìm thấy phiên") from exc
         built = chart_data(selected, request.table, request.fields)
         answer = Answer(question=request.title, sql=str(built["sql"]), result=built["result"])  # type: ignore[arg-type]
-        record = _answer_record(answer, request.title, "manual")
+        record = _answer_record(answer, request.title, "manual", selected.currency())
         record.update({"workspace_id": workspace_id, "origin": "manual", "sampled": built["sampled"],
                        "tables_used": built["tables_used"], "fanout": built["fanout"],
                        "encoding": request.encoding})
@@ -1577,7 +1582,7 @@ def create_app(
                 facts = compute_facts(step.result, step.plan, question, step.sql or "",
                                        column_meanings(question_catalog.schema_context()))
             step.facts = facts.lines
-            record = _answer_record(step, question, model_id)
+            record = _answer_record(step, question, model_id, question_catalog.currency())
             record["workspace_id"] = workspace_id
             record["origin"] = "report"
             result_id = store.add(sid, record)
@@ -1648,7 +1653,7 @@ def create_app(
             except Exception as error:  # noqa: BLE001 - the SSE contract converts all failures
                 answer.error = hidden(f"{type(error).__name__}: {error}", model_id)
                 yield _sse("error", {"message": answer.error, "internal": True})
-            record = _answer_record(answer, question, model_id)
+            record = _answer_record(answer, question, model_id, question_catalog.currency())
             record.update(fields)
             record["question_type"] = "report"
             record["workspace_id"] = workspace_id
@@ -1754,7 +1759,7 @@ def create_app(
             except Exception as error:  # noqa: BLE001 - the SSE contract converts all failures
                 answer.error = hidden(f"{type(error).__name__}: {error}", model_id)
                 yield _sse("error", {"message": answer.error, "internal": True})
-            record = _answer_record(answer, request.question, model_id)
+            record = _answer_record(answer, request.question, model_id, question_catalog.currency())
             record.update(fields)
             record["workspace_id"] = workspace_id
             try:

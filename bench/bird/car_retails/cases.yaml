@@ -51,7 +51,7 @@ cases:
 
     '
 - id: cr07
-  question: Tổng giá trị bán ra của dòng sản phẩm Motorcycles là bao nhiêu?
+  question: Tổng giá trị (số lượng nhân đơn giá) của mọi dòng hàng thuộc dòng sản phẩm Motorcycles, tính cả đơn đã hủy, là bao nhiêu?
   group: multi_table
   split: test
   source: bird-train/car_retails/16
@@ -67,7 +67,7 @@ cases:
 
     '
 - id: cr09
-  question: Giá trị trung bình mỗi đơn hàng đối với hàng của nhà cung cấp Exoto Designs trong năm 2005 là bao nhiêu?
+  question: Trong năm 2005, tính riêng phần hàng của nhà cung cấp Exoto Designs, giá trị trung bình mỗi đơn có hàng của nhà cung cấp này là bao nhiêu?
   group: time_window
   split: test
   source: bird-train/car_retails/19
@@ -125,7 +125,7 @@ cases:
 
     '
 - id: cr16
-  question: Mẫu 18th Century Vintage Horse Carriage đã bán tổng cộng bao nhiêu chiếc và giá bán bình quân mỗi chiếc là bao nhiêu?
+  question: Mẫu 18th Century Vintage Horse Carriage đã bán tổng cộng bao nhiêu chiếc, và giá bán bình quân mỗi chiếc (tổng tiền bán chia tổng số chiếc) là bao nhiêu?
   group: multi_table
   split: test
   source: bird-train/car_retails/64
@@ -225,7 +225,7 @@ cases:
 
     '
 - id: cr28
-  question: Doanh thu (số lượng nhân đơn giá) theo từng dòng sản phẩm, xếp từ cao xuống thấp.
+  question: Doanh thu (số lượng nhân đơn giá, tính mọi đơn kể cả đơn đã hủy) theo từng dòng sản phẩm, xếp từ cao xuống thấp.
   group: aggregate_rank
   split: test
   source: bird-pattern

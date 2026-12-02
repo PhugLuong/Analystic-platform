@@ -61,7 +61,7 @@ CASES: list[tuple[str, str, str, str, bool, str | None, int]] = [
     ("thanh_vien_long_bien", "Có bao nhiêu khách thành viên (không phải VIP) đã mua ở chi nhánh Long Biên (không tính đơn hủy)?", "multi_table",
      f"SELECT COUNT(DISTINCT k.ma_kh) AS so_khach FROM hoa_don o JOIN khach_hang k ON k.ma_kh = o.ma_kh WHERE k.nhom_khach = 'Thành viên' AND o.chi_nhanh = 'Chi nhánh Long Biên' AND {DONE}", False, None, 0),
     # time_window
-    ("thang_10_2025", "Tháng 10 năm 2025 cửa hàng bán được bao nhiêu tiền (không tính đơn hủy)?", "time_window",
+    ("thang_10_2025", "Tháng 10 năm 2025 cửa hàng bán được bao nhiêu tiền hàng (cộng thành tiền các dòng hàng, chưa trừ giảm giá, không tính đơn hủy)?", "time_window",
      f"SELECT SUM(d.thanh_tien) AS doanh_thu FROM chi_tiet_hoa_don d JOIN hoa_don o ON o.ma_hd = d.ma_hd WHERE {DONE} AND o.thoi_gian >= DATE '2025-10-01' AND o.thoi_gian < DATE '2025-11-01'", False, None, 0),
     ("khong_ban_2024", "Cả năm 2024 mặt hàng nào không bán được cái nào (không tính đơn hủy)? Liệt kê tên hàng.", "time_window",
      f"SELECT h.ten_hang FROM hang_hoa h WHERE NOT EXISTS (SELECT 1 FROM chi_tiet_hoa_don d JOIN hoa_don o ON o.ma_hd = d.ma_hd WHERE d.ma_hang = h.ma_hang AND {DONE} AND year(o.thoi_gian) = 2024) ORDER BY h.ten_hang", False, None, 0),
@@ -73,7 +73,7 @@ CASES: list[tuple[str, str, str, str, bool, str | None, int]] = [
      f"FROM chi_tiet_hoa_don d JOIN hoa_don o ON o.ma_hd = d.ma_hd WHERE {DONE} AND month(o.thoi_gian) IN (1, 2) AND year(o.thoi_gian) IN (2024, 2025)", False, None, 0),
     ("vip_quy_3_2025", "Quý 3 năm 2025 có bao nhiêu khách VIP đã mua hàng (không tính đơn hủy)?", "time_window",
      f"SELECT COUNT(DISTINCT k.ma_kh) AS so_khach FROM hoa_don o JOIN khach_hang k ON k.ma_kh = o.ma_kh WHERE k.nhom_khach = 'VIP' AND {DONE} AND o.thoi_gian >= DATE '2025-07-01' AND o.thoi_gian < DATE '2025-10-01'", False, None, 0),
-    ("tb_ngay_thang_12", "Trung bình mỗi ngày của tháng 12 năm 2024 cửa hàng bán được bao nhiêu tiền? (Lấy doanh thu cả tháng chia 31 ngày, không tính đơn hủy.)", "time_window",
+    ("tb_ngay_thang_12", "Trung bình mỗi ngày của tháng 12 năm 2024 cửa hàng bán được bao nhiêu tiền hàng? (Lấy tổng thành tiền các dòng hàng cả tháng, chưa trừ giảm giá, chia 31 ngày; không tính đơn hủy.)", "time_window",
      f"SELECT ROUND(SUM(d.thanh_tien) / 31.0, 2) AS doanh_thu_tb_ngay FROM chi_tiet_hoa_don d JOIN hoa_don o ON o.ma_hd = d.ma_hd WHERE {DONE} AND o.thoi_gian >= DATE '2024-12-01' AND o.thoi_gian < DATE '2025-01-01'", False, None, 0),
     ("san_tmdt_2025", "Bán qua sàn TMĐT chiếm bao nhiêu phần trăm doanh thu năm 2025 (không tính đơn hủy)?", "time_window",
      f"SELECT ROUND(SUM(CASE WHEN o.kenh_ban = 'Sàn TMĐT' THEN d.thanh_tien ELSE 0 END) * 100.0 / SUM(d.thanh_tien), 2) AS ty_trong FROM chi_tiet_hoa_don d JOIN hoa_don o ON o.ma_hd = d.ma_hd WHERE {DONE} AND year(o.thoi_gian) = 2025", False, None, 0),

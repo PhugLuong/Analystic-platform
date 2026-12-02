@@ -57,6 +57,8 @@ class SchemaContext(BaseModel):
     conventions: list[str] = Field(default_factory=list)
     # Domain knowledge retrieved for the current question (tier A, task T09); empty = section omitted.
     knowledge: list[str] = Field(default_factory=list)
+    # T67: the workspace's money unit ("BRL"); shown to the insight writer only, never printed by `to_prompt`.
+    currency: str = ""
 
     def table_names(self) -> set[str]:
         return {t.name for t in self.tables}

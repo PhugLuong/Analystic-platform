@@ -34,7 +34,7 @@ CASES = [
      "SELECT COUNT(*) FROM products WHERE product_photos_qty >= 5", {}),
     ("single_table", "tra-gop-dai-han", "Có bao nhiêu lượt thanh toán trả góp từ 10 kỳ trở lên?",
      "SELECT COUNT(*) FROM order_payments WHERE payment_installments >= 10", {}),
-    ("single_table", "mon-hang-gia-cao", "Có bao nhiêu món hàng có giá từ 1.000 BRL trở lên?",
+    ("single_table", "mon-hang-gia-cao", "Tính trên mọi đơn hàng, có bao nhiêu món hàng có giá từ 1.000 BRL trở lên?",
      "SELECT COUNT(*) FROM order_items WHERE price >= 1000", {}),
     ("single_table", "giao-tre-nhieu-ngay", "Có bao nhiêu đơn đã giao bị trễ từ 7 ngày trở lên so với ngày dự kiến?",
      "SELECT COUNT(*) FROM orders o WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL "
@@ -87,7 +87,7 @@ CASES = [
      f"SELECT (SUM(oi.price) FILTER (WHERE quarter(o.order_purchase_timestamp) = 2) - SUM(oi.price) FILTER (WHERE quarter(o.order_purchase_timestamp) = 1)) * 100.0 "
      f"/ SUM(oi.price) FILTER (WHERE quarter(o.order_purchase_timestamp) = 1) FROM {OI_O} WHERE {DELIVERED} AND year(o.order_purchase_timestamp) = 2018 "
      "AND quarter(o.order_purchase_timestamp) IN (1, 2)", {}),
-    ("time_window", "don-theo-quy-2017", "Mỗi quý của năm 2017 có bao nhiêu đơn hàng?",
+    ("time_window", "don-theo-quy-2017", "Mỗi quý của năm 2017 (quý 1 đến 4) có bao nhiêu đơn hàng?",
      "SELECT quarter(order_purchase_timestamp) AS quy, COUNT(*) AS so_don FROM orders WHERE year(order_purchase_timestamp) = 2017 GROUP BY quy ORDER BY quy", {}),
     ("time_window", "don-cuoi-tuan-2018", "Trong năm 2018, các đơn đặt vào cuối tuần (thứ Bảy và Chủ nhật) chiếm bao nhiêu phần trăm tổng số đơn của năm?",
      "SELECT COUNT(*) FILTER (WHERE isodow(order_purchase_timestamp) >= 6) * 100.0 / COUNT(*) FROM orders WHERE year(order_purchase_timestamp) = 2018", {}),

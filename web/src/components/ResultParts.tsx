@@ -6,6 +6,7 @@ import { ApiError, api } from "../api/client";
 import { buildSpec } from "../chart/buildSpec";
 import type { ChartEncoding } from "../chart/defaultEncoding";
 import { kpiLabel } from "../chart/kpiLabel";
+import { chartTitle, columnTitle } from "../chart/title";
 import { displayValue, formatNumber } from "../format";
 import { useAppDispatch, useAppSelector } from "../store";
 import { resultLoaded } from "../store/appSlice";
@@ -83,6 +84,7 @@ export function ResultBody({ record, encoding, onEncoding, showEncoding, onClose
   if (record.document) return <DataDocumentView document={record.document} />;
   const kpiField = encoding.channels.y?.field;
   const kpiValue = displayValue(rows[0]?.[record.columns.findIndex((column) => column.name === kpiField)]).text;
+  const kpiTitle = columnTitle(record.columns.find((column) => column.name === kpiField), kpiField ?? "");
   const kpiName = kpiLabel(encoding, record.columns, rows[0]);
   const isKpi = encoding.chartKind === "kpi";
   const split = !maximized && !isKpi && hasChart;
@@ -96,10 +98,10 @@ export function ResultBody({ record, encoding, onEncoding, showEncoding, onClose
           <input type="range" aria-label="Mức thu phóng biểu đồ" min={MIN_ZOOM} max={MAX_ZOOM} step={ZOOM_STEP} value={zoom} onChange={(event) => setZoom(Number(event.target.value))} onDoubleClick={() => setZoom(100)} />
           <button className="icon-button" type="button" aria-label="Phóng to biểu đồ" title="Phóng to biểu đồ" disabled={zoom >= MAX_ZOOM} onClick={() => setZoom(zoom + ZOOM_STEP)}><ZoomIn size={14} strokeWidth={1.75} /></button>
         </div>}
-        <h2 className="stage-title">{record.question}</h2>
+        <h2 className="stage-title">{chartTitle(record.question)}</h2>
         {record.parent_id && <p className="stage-parent">Hỏi tiếp từ <button className="parent-result" type="button" onClick={() => onOpenParent?.(record.parent_id!)}>{parentLabel}</button></p>}
         {encoding.chartKind === "kpi"
-          ? <div className="kpi">{kpiName && <b className="kpi-label">{kpiName}</b>}<strong>{kpiValue}</strong><span>{kpiField}</span></div>
+          ? <div className="kpi">{kpiName && <b className="kpi-label">{kpiName}</b>}<strong>{kpiValue}</strong><span>{kpiTitle}</span></div>
           : spec ? <div className="chart-fill"><ChartView id={record.id} spec={spec} onView={onView} thumbnailKey={`${sid}/${record.id}`} /></div> : null}
       </section>
       {showEncoding && <aside className="encoding-drawer" aria-label="Tùy chỉnh biểu đồ">

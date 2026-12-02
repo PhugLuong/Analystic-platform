@@ -79,7 +79,7 @@ cases:
 
     '
 - id: v4_10
-  question: Ba tháng của quý 2 năm 2025, mỗi tháng cửa hàng bán được bao nhiêu tiền (không tính đơn hủy)?
+  question: Ba tháng của quý 2 năm 2025, mỗi tháng cửa hàng bán được bao nhiêu tiền hàng (cộng thành tiền các dòng hàng, chưa trừ giảm giá, không tính đơn hủy)?
   group: time_window
   split: test
   source: vnstore-2111:doanh_thu_quy_2_2025

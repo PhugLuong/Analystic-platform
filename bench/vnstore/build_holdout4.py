@@ -48,7 +48,7 @@ CASES: list[tuple[str, str, str, str, bool, str | None, int]] = [
     # time_window (3)
     ("long_bien_t11_2024", "Tháng 11 năm 2024 chi nhánh Long Biên xuất được bao nhiêu hóa đơn (không tính đơn hủy)?", "time_window",
      f"SELECT COUNT(*) AS so_hoa_don FROM hoa_don o WHERE o.chi_nhanh = 'Chi nhánh Long Biên' AND {DONE} AND o.thoi_gian >= DATE '2024-11-01' AND o.thoi_gian < DATE '2024-12-01'", False, None, 0),
-    ("doanh_thu_quy_2_2025", "Ba tháng của quý 2 năm 2025, mỗi tháng cửa hàng bán được bao nhiêu tiền (không tính đơn hủy)?", "time_window",
+    ("doanh_thu_quy_2_2025", "Ba tháng của quý 2 năm 2025, mỗi tháng cửa hàng bán được bao nhiêu tiền hàng (cộng thành tiền các dòng hàng, chưa trừ giảm giá, không tính đơn hủy)?", "time_window",
      f"SELECT month(o.thoi_gian) AS thang, SUM(d.thanh_tien) AS doanh_thu FROM {OD} WHERE {DONE} AND o.thoi_gian >= DATE '2025-04-01' AND o.thoi_gian < DATE '2025-07-01' GROUP BY thang ORDER BY thang", False, None, 0),
     ("san_tmdt_theo_thang_2025", "Từ tháng 1 đến hết tháng 10 năm 2025, mỗi tháng có bao nhiêu hóa đơn bán qua sàn TMĐT? Không tính đơn hủy.", "time_window",
      f"SELECT month(o.thoi_gian) AS thang, COUNT(*) AS so_hoa_don FROM hoa_don o WHERE o.kenh_ban = 'Sàn TMĐT' AND {DONE} AND year(o.thoi_gian) = 2025 GROUP BY thang ORDER BY thang", False, None, 0),

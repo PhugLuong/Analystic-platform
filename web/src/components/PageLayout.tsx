@@ -3,6 +3,7 @@ import { GripVertical } from "lucide-react";
 
 import type { PageCard } from "../api/types";
 import type { VegaLiteSpec } from "../chart/buildSpec";
+import { chartTitle } from "../chart/title";
 import { COLS, GAP, ROW_HEIGHT, MIN_H, MIN_W, autoPlace, boardRows, layoutAfter, type Placed, type Rect } from "../page/grid";
 import { ChartView } from "./ChartView";
 import { Kpi, useCardModel } from "./PageNotebook";
@@ -127,7 +128,7 @@ function PageTile({ card, style, dragging, edit, chartHeight, onGrip, onHandle, 
 }) {
   const { record, rows, spec } = useCardModel(card);
   const sized = useMemo<VegaLiteSpec | null>(() => spec ? { ...spec, height: chartHeight } : null, [spec, chartHeight]);
-  const title = card.missing ? "Kết quả đã bị xóa" : card.kind === "note" ? "Ghi chú" : record?.question ?? card.result_id ?? "Kết quả";
+  const title = card.missing ? "Kết quả đã bị xóa" : card.kind === "note" ? "Ghi chú" : (record ? chartTitle(record.question) : card.result_id) ?? "Kết quả";
   return <div className={dragging ? "page-tile dragging" : "page-tile"} data-card-id={card.id} style={style}>
     <header className="tile-head">
       {edit && <button className="tile-grip" type="button" aria-label="Kéo để di chuyển" title="Kéo để di chuyển" onPointerDown={onGrip} onKeyDown={onKey}><GripVertical size={16} strokeWidth={1.75} /></button>}

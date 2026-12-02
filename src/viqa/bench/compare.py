@@ -206,6 +206,47 @@ def _transposed(gold_rows: list[tuple[Any, ...]], pred_rows: list[tuple[Any, ...
     return False
 
 
+def _full_name_match(
+    gold: ExecutionResult,
+    pred: ExecutionResult,
+    gold_rows: list[tuple[Any, ...]],
+    pred_rows: list[tuple[Any, ...]],
+    ordered: bool,
+) -> bool:
+    """Two gold text columns a, b may be answered by one column holding 'a b' or 'b a' on every row."""
+    gold_count, pred_count = len(gold.columns), len(pred.columns)
+    if len(gold_rows) != len(pred_rows) or not gold_rows or gold_count < 2:
+        return False
+
+    def is_text(rows: list[tuple[Any, ...]], index: int) -> bool:
+        return all(isinstance(row[index], str) for row in rows)
+
+    for first in range(gold_count):
+        for second in range(first + 1, gold_count):
+            if not (is_text(gold_rows, first) and is_text(gold_rows, second)):
+                continue
+            joined = [f"{row[first]} {row[second]}" for row in gold_rows]
+            reverse = {f"{row[second]} {row[first]}": f"{row[first]} {row[second]}" for row in gold_rows}
+            kept = [index for index in range(gold_count) if index not in (first, second)]
+            reduced_gold = [
+                (*(row[index] for index in kept), name) for row, name in zip(gold_rows, joined, strict=True)
+            ]
+            reduced_names = [gold.columns[index] for index in kept] + ["ho_ten"]
+            for pred_index in range(pred_count):
+                if not is_text(pred_rows, pred_index):
+                    continue
+                canonical = [
+                    (*row[:pred_index], reverse.get(row[pred_index], row[pred_index]), *row[pred_index + 1 :])
+                    for row in pred_rows
+                ]
+                if _match_columns(
+                    reduced_gold, canonical, len(reduced_names), pred_count, ordered, True,
+                    reduced_names, list(pred.columns),
+                )[0]:
+                    return True
+    return False
+
+
 def _equivalent(
     gold: ExecutionResult,
     pred: ExecutionResult,
@@ -220,6 +261,8 @@ def _equivalent(
             gold_rows, pred_rows, gold_count, pred_count, ordered, True, list(gold.columns), list(pred.columns)
         )[0]:
             return "tương đương: tháng"
+    if _full_name_match(gold, pred, gold_rows, pred_rows, ordered):
+        return "tương đương: ghép họ tên"
     if not ordered and gold_count > 0 and _transposed(gold_rows, pred_rows, pred_count):
         return "tương đương: chuyển vị"
     return ""
