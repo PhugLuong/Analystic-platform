@@ -14,7 +14,7 @@ from typing import Any
 from viqa.contracts import ExecutionResult
 from viqa.insight import Facts, fmt, period_label
 from viqa.kinds import column_kind
-from viqa.metricname import alias_words, is_identifier
+from viqa.metricname import alias_words, display_name, is_identifier
 
 NO_CHART = "bang"
 PLAIN_KINDS = frozenset({"kpi", "table", NO_CHART})  # T56i: the reader sees numbers or a table, no figure
@@ -80,7 +80,7 @@ def _meaning(field_name: str, kind: str, facts: Facts, meanings: dict[str, str],
             return facts.metric_vi
         if words := alias_words(facts.sql, field_name, meanings):
             return words
-    if meaning := meanings.get(field_name, "").strip():
+    if meaning := display_name(meanings.get(field_name, "")):
         return meaning
     return "thời gian" if time_axis or kind == "time" else {"num": "giá trị"}.get(kind, "mục")
 

@@ -38,6 +38,7 @@ from viqa.insight import (
     sentence_problem,
     split_sentences,
     with_currency,
+    with_name_numbers,
 )
 from viqa.knowledge.model import KnowledgeItem
 from viqa.knowledge.styles import ChartCard, chart_cards_block
@@ -164,6 +165,7 @@ def write_insight_v3(llm: LLMClient, question: str, facts: Facts, schema: Schema
         for part in resolve_names(facts, schema, names).split(", "))
     system = prompts.render("insight_v3", facts=with_currency(keyed_facts(facts, names), schema.currency),
                             tables=_tables(schema), methods=guide, vocab=vocab.block(), cards=chart_cards_block(cards))
+    facts = with_name_numbers(facts, names)  # T70: a number inside a display name is not a stray number
     messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
 
     def made(text: str, source: str, questions: list[str], usage: Any, parts: dict[str, Any], dropped: int = 0,

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 import statistics
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Any
 
@@ -22,6 +22,7 @@ from viqa.knowledge.model import KnowledgeItem
 from viqa.knowledge.search import fold
 from viqa.knowledge.styles import StyleCard, style_cards_block
 from viqa.llm import LLMClient, LLMError
+from viqa.metricname import display_name
 
 MAX_FACTS = 14
 MAX_LAN_1_CUOI = 20  # T53g: a first-over-last multiple above this is a lopsided result, not a useful figure
@@ -1567,7 +1568,8 @@ def _expression_meaning(facts: Facts, schema: SchemaContext) -> str:
     if match is not None:
         for table in schema.tables:
             for column in table.columns:
-                if column.name.lower() == match.group(1).lower() and (meaning := _meaning(column.description_vi)):
+                if (column.name.lower() == match.group(1).lower()
+                        and (meaning := display_name(_meaning(column.description_vi)))):
                     return meaning
     return "giá trị"
 
@@ -1582,11 +1584,18 @@ def resolve_names(facts: Facts, schema: SchemaContext, names: str) -> str:
     column in the catalog (T55f); a count the planner called a rate loses its rate words."""
     if is_sql_expression(facts.metric) and names.strip() in {"", "giá trị"}:
         names = _expression_meaning(facts, schema)
-    elif names.strip() in {"", "giá trị"} and facts.metric in (meanings := column_meanings(schema)):
-        names = meanings[facts.metric]  # T55f: no usable display name: the meaning of the column in the catalog
+    elif names.strip() in {"", "giá trị"} and (
+            short := display_name(column_meanings(schema).get(facts.metric, ""))):
+        names = short  # T55f/T70: no usable display name: the short name part of the column's catalog meaning
     if facts.count_like:  # T55f: a count the planner called a rate must not read as one
         names = ", ".join(count_name(part) if _RATE_WORDS.search(part) else part for part in names.split(", "))
     return names
+
+
+def with_name_numbers(facts: Facts, names: str) -> Facts:
+    """T70: `facts` that also allow the numbers written in the display names given to the writer ("Top 5 danh mục")."""
+    extra = parse_numbers(names)
+    return replace(facts, label_numbers=[*facts.label_numbers, *extra]) if extra else facts
 
 
 def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: SchemaContext, names: str = "",
@@ -1603,6 +1612,7 @@ def write_insight_v2(llm: LLMClient, question: str, facts: Facts, schema: Schema
     names = resolve_names(facts, schema, names)
     system = prompts.render("insight_v2", facts=with_currency(keyed_facts(facts, names), schema.currency),
                             tables=_tables(schema), methods=guide, cards=style_cards_block(cards or []))
+    facts = with_name_numbers(facts, names)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
     try:
         output, usage = llm.complete(messages, InsightOutputV2)

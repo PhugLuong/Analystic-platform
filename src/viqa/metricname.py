@@ -12,6 +12,8 @@ from collections.abc import Iterable
 from sqlglot import exp, parse_one
 from sqlglot.errors import SqlglotError
 
+from viqa.knowledge.fields import GENERAL_MARK
+
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _PREFIXED = {exp.Avg: ("trung bình", ("trung bình", "tb")), exp.Sum: ("tổng", ("tổng",)),
              exp.Count: ("số", ("số",))}
@@ -26,15 +28,43 @@ def is_identifier(text: str, known: Iterable[str] = ()) -> bool:
     return "_" in word or word.lower() in {name.lower() for name in known}
 
 
+_CLAUSE_BREAK = re.compile(r"[,;:(]|\.(?=\s|$)|\s[–—-]\s")
+_CONNECTORS = {"gồm", "là", "có", "từ", "theo", "bằng", "khoảng"}
+_NAME_CHARS = 50
+
+
+def display_name(description: str) -> str:
+    """T70: the short name part of a catalog description, for use as a display name: without the "(tri thức chung)"
+    mark, cut at the first clause break (`,` `;` `:` `(` a closing full stop, ` - `), and before the first number (with
+    the linking word in front of it: "gồm 2 chữ cái", "từ 1 đến 5"). "" when nothing of a name is left."""
+    text = description.strip()
+    if text.endswith(GENERAL_MARK):
+        text = text[: -len(GENERAL_MARK)].strip()
+    if match := _CLAUSE_BREAK.search(text):
+        text = text[: match.start()]
+    words = text.split()
+    for index, word in enumerate(words):
+        if any(char.isdigit() for char in word):  # a number (or a word with one): the name ends before it
+            words = words[:index]
+            while words and words[-1].lower() in _CONNECTORS:
+                words.pop()
+            break
+    text = " ".join(words).rstrip(" ,;:-–—(./…")
+    if len(text) > _NAME_CHARS:
+        text = text[:_NAME_CHARS].rsplit(" ", 1)[0].rstrip(" ,;:-–—(./…")
+    return text if sum(char.isalpha() for char in text) >= 2 else ""
+
+
 def _lower_first(text: str) -> str:
     return text[:1].lower() + text[1:] if text[1:2].islower() else text
 
 
 def _meaning_of(column: str, meanings: dict[str, str]) -> str:
+    """The display name of a column: the short name part of its catalog meaning (T70)."""
     if column in meanings:
-        return meanings[column].strip()
+        return display_name(meanings[column])
     folded = {name.lower(): value for name, value in meanings.items()}
-    return folded.get(column.lower(), "").strip()
+    return display_name(folded.get(column.lower(), ""))
 
 
 def alias_words(sql: str, alias: str, meanings: dict[str, str]) -> str:
