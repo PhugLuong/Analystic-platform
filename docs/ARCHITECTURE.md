@@ -2,7 +2,7 @@
 
 ViQA (Vietnamese Query Answering) là hệ thống **tự xây dựng từ đầu** cho đồ án tốt nghiệp.
 Data Formulator (Microsoft Research) chỉ được **tham khảo về tính năng** (hỏi bằng ngôn ngữ tự nhiên → bảng + biểu đồ Vega-Lite,
-hiển thị từng bước của tác tử) và dùng làm **hệ thống đối chứng** trong thực nghiệm. Repo không chứa mã nào của Data Formulator
+hiển thị từng bước của tác tử). Repo không chứa mã nào của Data Formulator
 hay của dự án khác.
 
 ## 1. Nguyên tắc
